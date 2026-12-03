@@ -1408,4 +1408,33 @@ export const translateTemperament = (temp?: string, lang?: string): string => {
   }
 
   return translated.charAt(0).toUpperCase() + translated.slice(1);
+
+
+  
+};
+
+export const translateColor = (color?: string, lang?: string): string => {
+  if (!color) return lang?.toLowerCase() === "en" ? "Unknown" : "Necunoscută";
+  if (lang?.toLowerCase() !== "en") return color;
+
+  const dictionary: [RegExp, string][] = [
+    [/portocaliu/gi, "orange"],
+    [/alb/gi, "white"],
+    [/negru/gi, "black"],
+    [/maro/gi, "brown"],
+    [/gri/gi, "gray"],
+    [/crem/gi, "cream"],
+    [/bej/gi, "beige"],
+    [/auriu/gi, "golden"],
+    [/roz/gi, "pink"],
+    [/verde/gi, "green"],
+    [/roșu|rosu/gi, "red"],
+  ];
+
+  let translated = color;
+  for (const [regex, enWord] of dictionary) {
+    translated = translated.replace(regex, enWord);
+  }
+
+  return translated.charAt(0).toUpperCase() + translated.slice(1);
 };

@@ -5,7 +5,7 @@ import { API_BASE_URL } from "../config";
 import { createPortal } from "react-dom";
 import { useLanguage } from "../useLanguage";
 import { useAuthSession } from "../useAuthSession";
-import { translations, translateTemperament } from "../translations";
+import { translations, translateTemperament, translateColor } from "../translations";
 import FavoriteBtn from "./FavoriteBtn";
 import "./AnimalModal.css";
 import AuthRequiredModal from "./AuthRequiredModal";
@@ -130,19 +130,7 @@ interface AnimalModalProps {
   };
    
 
-  // Funcție ajutătoare pentru traducerea culorii
-  const translateColor = (color: string) => {
-    if (!color) return t.colorBicolor || "Bicolor";
-    const lower = color.toLowerCase();
-    if (lower.includes("negru") || lower.includes("black")) return t.colorBlack || "Negru";
-    if (lower.includes("alb") || lower.includes("white")) return t.colorWhite || "Alb";
-    if (lower.includes("maro") || lower.includes("brown")) return t.colorBrown || "Maro";
-    if (lower.includes("portocal") || lower.includes("roscat") || lower.includes("orange")) return t.colorOrange || "Portocaliu";
-    if (lower.includes("gri") || lower.includes("grey") || lower.includes("gray")) return t.colorGrey || "Gri";
-    if (lower.includes("auriu") || lower.includes("golden")) return t.colorGolden || "Auriu";
-    if (lower.includes("tricolor")) return t.colorTricolor || "Tricolor";
-    return color;
-  };
+  
 
   // <-- ADAUGĂ ACESTE DOUĂ FUNCȚII
   const handleDonatieClick = () => {
@@ -290,8 +278,10 @@ interface AnimalModalProps {
                       <strong>{t.temperament || "Temperament"}:</strong> {translateTemperament(animal.temperament, lang)}
                     </li>
                     <li>
-                      <img src={dropIcon} alt="color" className="detail-icon-img" />
-                      <strong>{t.color || "Culoare"}:</strong> {translateColor(animal.color || '')}
+                      <li>
+  <img src={dropIcon} alt="color" className="detail-icon-img" />
+  <strong>{t.color || "Culoare"}:</strong> {translateColor(animal.color, lang)}
+</li>
                     </li>
                   </ul>
                 </div>

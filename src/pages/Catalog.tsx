@@ -219,6 +219,16 @@ export default function Catalog() {
   });*/
 
   const normalizeText = (value?: string) => (value || '').trim().toLowerCase();
+  const normalizeColorToken = (value?: string) =>
+    (value || '').trim().toLowerCase().replace(/ș/g, 's');
+
+  const extractAnimalColors = (colorString?: string): string[] => {
+    if (!colorString) return [];
+    return colorString
+      .split(/[-,\s]+/)
+      .map(normalizeColorToken)
+      .filter(Boolean);
+  };
 
   const animaleFiltrate = animals.filter((animal) => {
     const esteAnimalDistanta =
@@ -243,14 +253,21 @@ export default function Catalog() {
         normalizeText(filters.locationType)
       );
 
+    const matchesColor =
+      !filters.color ||
+      extractAnimalColors(animal.color).includes(
+        normalizeColorToken(filters.color)
+      );
+
     return (
       matchesAdoptionType &&
       matchesCounty &&
       matchesShelter &&
-      matchesLocationType
+      matchesLocationType &&
+      matchesColor
     );
   });
-
+  
   const sourceForOptions = allAnimals.length > 0 ? allAnimals : animals;
 
   const availableCounties = Array.from(

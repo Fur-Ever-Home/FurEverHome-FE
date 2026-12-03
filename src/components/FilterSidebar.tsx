@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../useLanguage';
-import { translations } from '../translations';
+import { translations, translateColor } from '../translations';
 import './FilterSidebar.css';
 
 export interface FilterState {
@@ -36,6 +36,7 @@ interface FilterSidebarProps {
   availableCounties?: string[];
   availableShelters?: string[];
   availableLocationTypes?: string[];
+  availableColors?: string[];
 }
 
 export const FilterSidebar: React.FC<FilterSidebarProps> = ({
@@ -49,6 +50,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   availableCounties = [],
   availableShelters = [],
   availableLocationTypes = [],
+  availableColors = [],
 }) => {
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
@@ -73,6 +75,8 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       [field]: value,
     });
   };
+
+  
 
   const renderFilterContent = () => (
     <div className="filter-body">
@@ -216,27 +220,26 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         </select>
 
         <select 
-          className="filter-select"
-          value={filters.color}
-          onChange={(e) => handleSelectChange('color', e.target.value)}
-        >
-          <option value="">{t.color || 'Culoare'}</option>
-          <option value="negru">{t.colorBlack || 'Negru'}</option>
-          <option value="alb">{t.colorWhite || 'Alb'}</option>
-          <option value="maro">{t.colorBrown || 'Maro'}</option>
-          <option value="portocaliu">{t.colorOrange || 'Portocaliu / Roșcat'}</option>
-          <option value="bicolor">{t.colorBicolor || 'Bicolor / Tricolor'}</option>
-          {/*daria*/}
-          <option value="gri">{lang === 'en' ? 'Grey' : 'Gri'}</option>
-          <option value="crem">{lang === 'en' ? 'Cream' : 'Crem'}</option>
-          <option value="bej">{lang === 'en' ? 'Beige' : 'Bej'}</option>
-          <option value="auriu">{lang === 'en' ? 'Golden' : 'Auriu'}</option>
-          <option value="tabby">Tabby</option>
-          <option value="tricolor">Tricolor</option>
-          <option value="sable">Sable</option>
-          <option value="verde">{lang === 'en' ? 'Green' : 'Verde'}</option>
-          <option value="roz">{lang === 'en' ? 'Pink' : 'Roz'}</option>
-        </select>
+  className="filter-select"
+  value={filters.color}
+  onChange={(e) => handleSelectChange('color', e.target.value)}
+>
+  <option value="">{t.color || 'Culoare'}</option>
+  {(availableColors.length > 0
+    ? availableColors
+    : ['alb', 'auriu', 'bej', 'crem', 'gri', 'maro', 'negru', 'portocaliu', 'rosu', 'roz', 'verde']
+  ).map((colorKey) => {
+    const displayRo =
+      colorKey === 'rosu'
+        ? 'Roșu'
+        : colorKey.charAt(0).toUpperCase() + colorKey.slice(1);
+    return (
+      <option key={colorKey} value={colorKey}>
+        {translateColor(displayRo, lang)}
+      </option>
+    );
+  })}
+</select>
       </div>
 
       {/* LOCAȚIE */}

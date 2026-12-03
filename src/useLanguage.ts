@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 
 export function useLanguage() {
+  // Pornește întotdeauna în română ('ro') la refresh / încărcarea paginii
   const [lang, setLang] = useState<'ro' | 'en'>(() => {
-    return (localStorage.getItem('site_lang') as 'ro' | 'en') || 'ro';
+    localStorage.setItem('site_lang', 'ro');
+    return 'ro';
   });
 
   const changeLanguage = (newLang: 'ro' | 'en') => {
