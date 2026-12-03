@@ -80,7 +80,50 @@ export default function Colaborari() {
     adapost: 'oricare',
   });
   const [donSubmitted, setDonSubmitted] = useState(false);
+interface CentruOption {
+    id: number;
+    nume: string;
+  }
+  const [centre, setCentre] = useState<CentruOption[]>([]);
 
+  useEffect(() => {
+    // Dacă ai un endpoint dedicat pentru centre (ex. /api/shelters sau /api/centre), îl încercăm pe acela;
+    // altfel le extragem automat din /api/animals, exact ca în Catalog.tsx
+    fetch(`${API_BASE_URL}/api/shelters`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          const mapped = data
+            .map((c: any) => ({
+              id: Number(c.id ?? c.idCentru ?? c.id_centru),
+              nume: String(c.name ?? c.nume ?? c.numeCentru ?? '').trim(),
+            }))
+            .filter((c) => c.id > 0 && c.nume);
+          setCentre(mapped);
+          return;
+        }
+        throw new Error('Fallback to animals');
+      })
+      .catch(() => {
+        fetch(`${API_BASE_URL}/api/animals`)
+          .then((res) => (res.ok ? res.json() : []))
+          .then((animalsData) => {
+            if (!Array.isArray(animalsData)) return;
+            const map = new Map<number, string>();
+            animalsData.forEach((a: any) => {
+              const id = Number(a.shelterId ?? a.idCentru ?? a.id_centru);
+              const nume = String(a.shelter ?? a.numeCentru ?? '').trim();
+              if (id > 0 && nume && !map.has(id)) {
+                map.set(id, nume);
+              }
+            });
+            setCentre(
+              Array.from(map.entries()).map(([id, nume]) => ({ id, nume }))
+            );
+          })
+          .catch((err) => console.error('Eroare la încărcarea centrelor:', err));
+      });
+  }, []);
   // Calcul dinamic donație conform tarifelor exacte:
   // - Netopia Payments: 1.19% + 0.30 RON per tranzacție
   // - Comision platformă: 3%
@@ -165,14 +208,10 @@ export default function Colaborari() {
     }
 
     // Mapăm adăpostul selectat la id_centru din baza de date (null dacă e "oricare")
-    const centruMap: Record<string, number | null> = {
-      oricare: null,
-      labute: 1,
-      patrupede: 2,
-      comunitar: 3,
-    };
+    const idCentruSelectat =
+      donData.adapost === 'oricare' ? null : Number(donData.adapost);
 
-    try {
+   try {
       const response = await fetch(`${API_BASE_URL}/api/donatii`, {
         method: 'POST',
         headers: {
@@ -182,7 +221,7 @@ export default function Colaborari() {
           numeDonator: donData.nume,
           emailDonator: donData.email,
           suma: finalAmount,
-          idCentru: centruMap[donData.adapost] ?? null,
+          idCentru: idCentruSelectat,
           esteRecurenta: isRecurring,
         }),
       });
@@ -669,9 +708,11 @@ export default function Colaborari() {
                       onChange={(e) => setDonData({ ...donData, adapost: e.target.value })}
                     >
                       <option value="oricare">{t.donShelterAny}</option>
-                      <option value="labute">Adăpostul Lăbuțe</option>
-                      <option value="patrupede">Asociația Patrupede</option>
-                      <option value="comunitar">Centrul Comunitar Iași</option>
+                      {centre.map((centru) => (
+                        <option key={centru.id} value={String(centru.id)}>
+                          {centru.nume}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
