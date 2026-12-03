@@ -7,6 +7,9 @@ export type UserRole = 'adopter' | 'shelter';
 export interface SessionUser {
   email: string;
   role: UserRole;
+  firstName?: string | null;
+  lastName?: string | null;
+  shelterName?: string | null;
 }
 
 type AuthSession = {

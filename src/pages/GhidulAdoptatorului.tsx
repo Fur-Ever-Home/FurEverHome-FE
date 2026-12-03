@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -25,8 +25,6 @@ interface BrandItem {
   url: string;
 }
 
-const STORAGE_KEY = 'fureverhome_adopter_checklist_v1';
-
 const GhidulAdoptatorului: React.FC = () => {
   const navigate = useNavigate();
   const { lang } = useLanguage();
@@ -35,31 +33,10 @@ const GhidulAdoptatorului: React.FC = () => {
   const [adoptionMode, setAdoptionMode] = useState<AdoptionMode>('fizica');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [activeSpecies, setActiveSpecies] = useState<SpeciesKey>('caini');
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore storage errors
-    }
-    return {
-      'caini-before-0': true,
-      'caini-before-1': true,
-      'caini-before-2': true,
-      'caini-first-days-0': true,
-    };
-  });
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
   const brandsCarouselRef = useRef<HTMLDivElement | null>(null);
   const [brandScrollProgress, setBrandScrollProgress] = useState(28);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(checkedItems));
-    } catch {
-      // ignore storage errors
-    }
-  }, [checkedItems]);
 
   const scrollToSection = (id: string, mode?: AdoptionMode) => {
     if (mode) {

@@ -25,6 +25,7 @@ interface Shelter extends ShelterMapPoint {
   socialLinks: {
     instagram: string | null;
     facebook: string | null;
+    whatsapp?: string | null;
   };
 }
 
@@ -41,6 +42,12 @@ function locationOptions(shelters: Shelter[], field: 'county' | 'city'): string[
 
 function normalizeSearch(value: string): string {
   return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+function buildWhatsAppLink(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (!/^0[237]\d{8}$/.test(digits)) return null;
+  return `https://wa.me/4${digits}`;
 }
 
 export default function Adaposturi() {
@@ -311,10 +318,13 @@ export default function Adaposturi() {
                   shelter: shelter.name,
                 });
                 const catalogUrl = `/catalog?${params}`;
-                const socialLinks = [
-                  { key: 'instagram', icon: 'IG', label: t.instagramBtn, url: shelter.socialLinks.instagram },
-                  { key: 'facebook', icon: 'f', label: t.facebookBtn, url: shelter.socialLinks.facebook },
-                ].filter(({ url }) => url && /^https?:\/\//i.test(url));
+const whatsappUrl = buildWhatsAppLink(shelter.phone);
+
+const socialLinks = [
+  { key: 'instagram', icon: 'IG', label: t.instagramBtn, url: shelter.socialLinks.instagram },
+  { key: 'facebook', icon: 'f', label: t.facebookBtn, url: shelter.socialLinks.facebook },
+  { key: 'whatsapp', icon: 'WA', label: 'WhatsApp', url: whatsappUrl },
+].filter(({ url }) => url && /^https?:\/\//i.test(url));
 
                 return (
                   <div

@@ -1,0 +1,145 @@
+.phone-prefix-dropdown {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.phone-prefix-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  background-color: #efece4;
+  border: 1px solid #dcd5c9;
+  border-radius: 12px;
+  color: #3f2c20;
+  font-family: 'Libertinus Sans', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.phone-prefix-trigger:hover,
+.phone-prefix-trigger.is-open {
+  border-color: #c89551;
+  background-color: #ffffff;
+}
+
+.phone-flag-img {
+  width: 22px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(63, 44, 32, 0.14);
+  flex-shrink: 0;
+}
+
+.phone-dial-text {
+  letter-spacing: 0.2px;
+}
+
+.phone-chevron {
+  color: #7c6756;
+  transition: transform 0.2s ease;
+}
+
+.phone-prefix-trigger.is-open .phone-chevron {
+  transform: rotate(180deg);
+}
+
+.phone-prefix-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 275px;
+  background-color: #faf7f2;
+  border: 1.5px solid #dfd5c5;
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(63, 44, 32, 0.16);
+  z-index: 1200;
+  overflow: hidden;
+}
+
+.phone-prefix-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e8dfd1;
+  background-color: #f4efe6;
+  color: #7c6756;
+}
+
+.phone-prefix-search {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  color: #3f2c20;
+  font-family: 'Libertinus Sans', sans-serif;
+  font-size: 0.9rem;
+}
+
+.phone-prefix-search::placeholder {
+  color: #9b8878;
+}
+
+.phone-prefix-list {
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phone-prefix-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #3f2c20;
+  font-family: 'Libertinus Sans', sans-serif;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.phone-prefix-option:hover {
+  background-color: #efe7db;
+}
+
+.phone-prefix-option.is-selected {
+  background-color: #3f2c20;
+  color: #ffffff;
+}
+
+.phone-country-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.phone-country-dial {
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.phone-prefix-empty {
+  padding: 14px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: #8c7868;
+}

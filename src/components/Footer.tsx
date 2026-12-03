@@ -19,8 +19,8 @@ export default function Footer() {
           <p className="footer-description">
             {t.footerDesc}
           </p>
-          <a href="mailto:contact@fureverhome.ro" className="footer-contact-email">
-            contact@fureverhome.ro
+          <a href="mailto:fureverhome.contact@gmail.com" className="footer-contact-email">
+            fureverhome.contact@gmail.com
           </a>
         </div>
 
