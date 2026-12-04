@@ -8,7 +8,7 @@ export default function AuthSessionProvider({ children }: { children: ReactNode 
   const [session, setSession] = useState<VerifiedSession | null>(null);
   const pendingRequest = useRef<AbortController | null>(null);
 
-  const refreshSession = useCallback(async () => {
+const refreshSession = useCallback(async () => {
     pendingRequest.current?.abort();
     const controller = new AbortController();
     pendingRequest.current = controller;
@@ -25,8 +25,13 @@ export default function AuthSessionProvider({ children }: { children: ReactNode 
       if (!response.ok) throw new Error('Session lookup failed');
 
       const data = await response.json();
+      if (data?.authenticated === false || !data?.email) {
+        if (!controller.signal.aborted) setSession(null);
+        return null;
+      }
+
       const csrfToken = response.headers.get(CSRF_HEADER);
-      if (!csrfToken || typeof data?.email !== 'string' || !data.email
+      if (!csrfToken || typeof data.email !== 'string'
           || (data.role !== 'adopter' && data.role !== 'shelter')) {
         throw new Error('Invalid session response');
       }
