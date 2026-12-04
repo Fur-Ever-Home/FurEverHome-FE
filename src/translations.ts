@@ -771,6 +771,9 @@ export const translations: Record<string, TranslationKeys> = {
     speciesTurtle: "Turtle",
     speciesOther: "Other",
 
+    
+
+
     // Fur colors
     colorBlack: "Black",
     colorWhite: "White",
@@ -1332,10 +1335,42 @@ export const translations: Record<string, TranslationKeys> = {
 
 export const translateTemperament = (temp?: string, lang?: string): string => {
   if (!temp) return lang?.toLowerCase() === "en" ? "Playful" : "Jucăuș";
-  if (lang?.toLowerCase() !== "en") return temp;
 
+  const isEn = lang?.toLowerCase() === "en";
+
+  if (!isEn) {
+    // Traducere EN -> RO (pentru animalele salvate în engleză în baza de date)
+    const roDictionary: [RegExp, string][] = [
+      [/curious/gi, "curios"],
+      [/communicative/gi, "comunicativ"],
+      [/gentle/gi, "blând"],
+      [/playful/gi, "jucăuș"],
+      [/calm/gi, "calm"],
+      [/energetic/gi, "energic"],
+      [/shy/gi, "timid"],
+      [/friendly/gi, "prietenos"],
+      [/affectionate/gi, "afectuos"],
+      [/loving/gi, "iubitor"],
+      [/sociable/gi, "sociabil"],
+      [/quiet/gi, "liniștit"],
+      [/intelligent|smart/gi, "inteligent"],
+      [/protective/gi, "protector"],
+      [/loyal/gi, "loial"],
+      [/active/gi, "activ"],
+      [/independent/gi, "independent"],
+      [/adaptable/gi, "adaptabil"],
+      [/(^|[\s,])and(?=[\s,]|$)/gi, "$1și"],
+    ];
+
+    let translatedRo = temp;
+    for (const [regex, roWord] of roDictionary) {
+      translatedRo = translatedRo.replace(regex, roWord);
+    }
+    return translatedRo.charAt(0).toUpperCase() + translatedRo.slice(1);
+  }
+
+  // Traducere RO -> EN
   const dictionary: [RegExp, string][] = [
-    // Expresii compuse din baza de date
     [/foarte atașat de oameni|foarte atasat de oameni/gi, "very attached to people"],
     [/dependentă de oameni|dependenta de oameni|dependent de oameni/gi, "people-dependent"],
     [/plină de energie|plin de energie|plina de energie/gi, "full of energy"],
@@ -1351,7 +1386,6 @@ export const translateTemperament = (temp?: string, lang?: string): string => {
     [/senior înțelept|senior intelept/gi, "wise senior"],
     [/extrem de/gi, "extremely"],
 
-    // Cuvinte individuale
     [/luptătoare|luptător|luptatoare|luptator/gi, "fighter"],
     [/curajoasă|curajos|curajoasa/gi, "brave"],
     [/iubitoare|iubitor/gi, "loving"],
@@ -1372,7 +1406,7 @@ export const translateTemperament = (temp?: string, lang?: string): string => {
     [/echilibrată|echilibrat|echilibrata/gi, "balanced"],
     [/independentă|independent|independenta/gi, "independent"],
     [/energică|energic|energica/gi, "energetic"],
-    [/timidă|timid|timida/gi, "shy"],
+    [/\btimidă\b|\btimid\b|\btimida\b/gi, "shy"],
     [/pașnică|pașnic|pasnica|pasnic/gi, "peaceful"],
     [/loială|loial|loiala/gi, "loyal"],
     [/protectoare|protector/gi, "protective"],
@@ -1398,8 +1432,9 @@ export const translateTemperament = (temp?: string, lang?: string): string => {
     [/adaptabilă|adaptabil|adaptabila/gi, "adaptable"],
     [/foarte/gi, "very"],
     [/super/gi, "super"],
-    [/\bși\b|\bsi\b/gi, "and"],
-    [/\bdar\b/gi, "but"],
+    // Prinde "și" / "si" chiar dacă are diacritică (fără \b)
+    [/(^|[\s,])(?:și|si)(?=[\s,]|$)/gi, "$1and"],
+    [/(^|[\s,])dar(?=[\s,]|$)/gi, "$1but"],
   ];
 
   let translated = temp;
@@ -1408,9 +1443,6 @@ export const translateTemperament = (temp?: string, lang?: string): string => {
   }
 
   return translated.charAt(0).toUpperCase() + translated.slice(1);
-
-
-  
 };
 
 export const translateColor = (color?: string, lang?: string): string => {

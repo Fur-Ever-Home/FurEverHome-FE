@@ -84,7 +84,9 @@ interface AnimalModalProps {
 
     if (!initialAnimal?.id) return;
 
-    fetch(`${API_BASE_URL}/api/animals/${initialAnimal.id}`)
+    const currentLang = lang?.toLowerCase() === "en" ? "en" : "ro";
+
+    fetch(`${API_BASE_URL}/api/animals/${initialAnimal.id}?lang=${currentLang}`)
       .then((res) => {
         if (!res.ok) throw new Error("Eroare la incarcarea detaliilor animalului");
         return res.json();
@@ -93,8 +95,7 @@ interface AnimalModalProps {
         setAnimal((prev) => ({ ...prev, ...data }));
       })
       .catch((err) => console.error("[Agnes] Eroare fetch detalii animal:", err));
-  }, [initialAnimal]);
-
+  }, [initialAnimal, lang]);
   if (!animal) return null;
 
   const { user } = useAuthSession();
@@ -126,10 +127,49 @@ interface AnimalModalProps {
     if (lower.includes("iepur") || lower.includes("rabbit")) return t.speciesRabbit || "Iepure";
     if (lower.includes("papag") || lower.includes("parrot")) return t.speciesParrot || "Papagal";
     if (lower.includes("broasc") || lower.includes("turtle")) return t.speciesTurtle || "Broască țestoasă";
+    if (lower.includes("alt") || lower.includes("other")) return t.speciesOther || "Other";
     return species;
   };
    
+const translateAge = (age: string | number) => {
+    if (!age) return "";
+    const str = String(age);
+    if (lang?.toLowerCase() !== "en") return str;
+    return str
+      .replace(/\bani\b/gi, t.yearsOld || "years old")
+      .replace(/\ban\b/gi, t.yearOld || "year old")
+      .replace(/\bluni\b/gi, t.months || "months")
+      .replace(/\blună\b|\bluna\b/gi, "month");
+  };
 
+  const translateSize = (size: string) => {
+    if (!size) return "";
+    const lower = size.toLowerCase();
+    if (lower.includes("mic") || lower.includes("small")) return t.small || "Small";
+    if (lower.includes("med")) return t.medium || "Medium";
+    if (lower.includes("mar") || lower.includes("large")) return t.large || "Large";
+    return size;
+  };
+
+  const translateLocationType = (locType?: string) => {
+    const isEn = lang?.toLowerCase() === "en";
+    const val = locType || "Centru";
+    const lower = val.toLowerCase();
+
+    if (lower.includes("foster")) {
+      return "Foster";
+    }
+    if (
+      lower.includes("centr") ||
+      lower.includes("center") ||
+      lower.includes("adapost") ||
+      lower.includes("adăpost") ||
+      lower.includes("shelter")
+    ) {
+      return isEn ? "Shelter" : "Centru";
+    }
+    return val;
+  };
   
 
   // <-- ADAUGĂ ACESTE DOUĂ FUNCȚII
@@ -245,12 +285,12 @@ interface AnimalModalProps {
                 </span>
               )}
 
-              <p className="location-info">
-                <strong>{t.locationLabel || "Locație"}:</strong> {animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou"}
-              </p>
-              <p className="location-info">
-                <strong>{t.locationTypeLabel || "Tip locație"}:</strong> {animal.locationType || "Centru"}
-              </p>
+             <p className="location-info">
+  <strong>{t.locationLabel || "Locație"}:</strong> {animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou"}
+</p>
+<p className="location-info">
+  <strong>{t.locationTypeLabel || "Tip locație"}:</strong> {translateLocationType(animal.locationType)}
+</p>
 
               <div className="details-columns-container">
                 {/* Detalii cheie */}
@@ -267,22 +307,20 @@ interface AnimalModalProps {
                     </li>
                     <li>
                       <img src={clockIcon} alt="age" className="detail-icon-img" />
-                      <strong>{t.age || "Vârstă"}:</strong> {animal.age}
+                      <strong>{t.age || "Vârstă"}:</strong> {translateAge(animal.age)}
                     </li>
                     <li>
                       <img src={rulerIcon} alt="size" className="detail-icon-img" />
-                      <strong>{t.size || "Talie"}:</strong> {t[animal.size?.toLowerCase() as keyof typeof t] || animal.size}
+                      <strong>{t.size || "Talie"}:</strong> {translateSize(animal.size)}
                     </li>
                     <li>
                       <img src={smileIcon} alt="temperament" className="detail-icon-img" />
                       <strong>{t.temperament || "Temperament"}:</strong> {translateTemperament(animal.temperament, lang)}
                     </li>
                     <li>
-                      <li>
   <img src={dropIcon} alt="color" className="detail-icon-img" />
   <strong>{t.color || "Culoare"}:</strong> {translateColor(animal.color, lang)}
 </li>
-                    </li>
                   </ul>
                 </div>
 
@@ -327,10 +365,10 @@ interface AnimalModalProps {
                   {lang?.toLowerCase() === "en" ? `${animal.name}'s Story` : `Povestea lui ${animal.name}`}
                 </h3>
                 <p style={{ fontSize: "0.92rem", lineHeight: "1.6", color: "#5d534a", marginBottom: isDistanceMode ? "0" : "14px", whiteSpace: "pre-line" }}>
-                  {lang?.toLowerCase() === "en"
-                    ? (animal.descriptionEn || animal.description || `${animal.name} is a gentle and lively soul eagerly waiting for a loving family.`)
-                    : (animal.description || animal.descriptionRo || `${animal.name} este un suflet blând și plin de viață care așteaptă cu nerăbdare o familie iubitoare.`)}
-                </p>
+  {lang?.toLowerCase() === "en"
+    ? (animal.descriptionEn || animal.description || `${animal.name} is a gentle and lively soul eagerly waiting for a loving family.`)
+    : (animal.descriptionRo || animal.description || `${animal.name} este un suflet blând și plin de viață care așteaptă cu nerăbdare o familie iubitoare.`)}
+</p>
 
                 {!isDistanceMode && (
                   <div style={{ backgroundColor: "#f7f3ed", padding: "12px 14px", borderRadius: "10px", fontSize: "0.88rem", color: "#5d534a" }}>

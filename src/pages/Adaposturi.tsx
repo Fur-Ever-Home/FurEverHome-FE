@@ -190,6 +190,29 @@ export default function Adaposturi() {
     }
   };
 
+  const formatSchedule = (schedule: string | null) => {
+    if (!schedule) return t.unavailable;
+    if (lang !== 'en') return schedule;
+
+    const daysMap: [RegExp, string][] = [
+      [/Luni/gi, 'Monday'],
+      [/Marți|Marti/gi, 'Tuesday'],
+      [/Miercuri/gi, 'Wednesday'],
+      [/Joi/gi, 'Thursday'],
+      [/Vineri/gi, 'Friday'],
+      [/Sâmbătă|Sambata/gi, 'Saturday'],
+      [/Duminică|Duminica/gi, 'Sunday'],
+      [/Închis|Inchis/gi, 'Closed'],
+      [/Non-stop/gi, '24/7'],
+    ];
+
+    let translated = schedule;
+    for (const [regex, enDay] of daysMap) {
+      translated = translated.replace(regex, enDay);
+    }
+    return translated;
+  };
+
   return (
     <>
       <div className="adaposturi-page">
@@ -400,7 +423,7 @@ const socialLinks = [
                         <div className="shelter-card-info">
                           <div className="info-row">
                             <span className="info-label">{t.scheduleLabel}</span>
-                            <span className="info-val">{shelter.schedule || t.unavailable}</span>
+                            <span className="info-val">{formatSchedule(shelter.schedule)}</span>
                           </div>
                           <div className="info-row">
                             <span className="info-label">{t.emailLabel}</span>
