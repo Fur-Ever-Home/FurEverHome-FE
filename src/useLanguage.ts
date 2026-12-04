@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react';
 
+// Se execută o singură dată la încărcarea/refresh-ul paginii
+if (typeof window !== 'undefined') {
+  localStorage.setItem('site_lang', 'ro');
+}
+
 export function useLanguage() {
-  // Pornește întotdeauna în română ('ro') la refresh / încărcarea paginii
   const [lang, setLang] = useState<'ro' | 'en'>(() => {
-    localStorage.setItem('site_lang', 'ro');
-    return 'ro';
+    const saved = localStorage.getItem('site_lang');
+    return saved === 'en' ? 'en' : 'ro';
   });
 
   const changeLanguage = (newLang: 'ro' | 'en') => {

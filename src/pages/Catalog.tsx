@@ -328,6 +328,22 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
       setSelectedAnimal(animalDataForModal);
     }
   };
+  const getCategoryLabel = (speciesValue: string) => {
+    const normalized = speciesValue.trim().toLowerCase();
+    const isEn = lang?.toLowerCase() === 'en';
+
+    if (normalized.includes('cain') || normalized.includes('câin') || normalized.includes('dog')) {
+      return isEn ? 'DOG' : 'CÂINE';
+    }
+    if (normalized.includes('pisic') || normalized.includes('cat')) {
+      return isEn ? 'CAT' : 'PISICĂ';
+    }
+    if (normalized.includes('alt') || normalized.includes('other')) {
+      return isEn ? 'OTHER' : 'ALTELE';
+    }
+    return speciesValue.toUpperCase();
+  };
+
   return (
     <div className="catalog-page">
       <style>{`
@@ -495,7 +511,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
                   backgroundColor: '#FFFDF8', color: '#3F2C20', fontSize: '12px', fontWeight: '500', cursor: 'pointer'
                 }}
               >
-                <option value="noi">{lang === 'en' ? 'Sort' : 'Sortează'}</option>
+                <option value="noi">{lang === 'en' ? 'Newest' : 'Cele mai noi'}</option>
                 <option value="vechi">{lang === 'en' ? 'Oldest' : 'Cele mai vechi'}</option>
               </select>
             </div>
@@ -583,10 +599,10 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
             </div>
           )}
           
-          {filters.species && !isDistanceMode && (
+         {filters.species && !isDistanceMode && (
             <div className="catalog-filter-badge">
               {lang === 'en' ? 'Active filter: Showing category' : 'Filtru activ: Se afișează categoria'}{' '}
-              <span className="catalog-filter-highlight">{filters.species}</span>.
+              <span className="catalog-filter-highlight">{getCategoryLabel(filters.species)}</span>.
             </div>
           )}
 
