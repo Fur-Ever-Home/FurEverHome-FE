@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
+import PhonePrefixSelect from '../components/PhonePrefixSelect';
 import { useLanguage } from '../useLanguage';
 import { useAuthSession, type UserRole } from '../useAuthSession';
 import { translations } from '../translations';
@@ -514,19 +515,11 @@ export default function Login() {
                     {t.phoneLabel}
                   </label>
                   <div className="auth-phone-group">
-                    <select
-                      className="auth-prefix-select"
-                      aria-label={t.phonePrefixAria}
-                      value={phonePrefix}
-                      onChange={(e) => setPhonePrefix(e.target.value)}
-                    >
-                      <option value="+40">+40</option>
-                      <option value="+373">+373</option>
-                      <option value="+44">+44</option>
-                      <option value="+39">+39</option>
-                      <option value="+34">+34</option>
-                      <option value="+49">+49</option>
-                    </select>
+                    <PhonePrefixSelect
+  value={phonePrefix}
+  onChange={setPhonePrefix}
+  ariaLabel={t.phonePrefixAria}
+/>
                     <div className="auth-input-wrap">
                       <input
                         id="reg-phone-adopter"
@@ -692,19 +685,11 @@ export default function Login() {
                       {t.phoneLabel}
                     </label>
                     <div className="auth-phone-group">
-                      <select
-                        className="auth-prefix-select"
-                        aria-label={t.phonePrefixAria}
+                      <PhonePrefixSelect
                         value={phonePrefix}
-                        onChange={(e) => setPhonePrefix(e.target.value)}
-                      >
-                        <option value="+40">+40</option>
-                        <option value="+373">+373</option>
-                        <option value="+44">+44</option>
-                        <option value="+39">+39</option>
-                        <option value="+34">+34</option>
-                        <option value="+49">+49</option>
-                      </select>
+                        onChange={setPhonePrefix}
+                        ariaLabel={t.phonePrefixAria}
+                      />
                       <div className="auth-input-wrap">
                         <input
                           id="reg-phone-shelter"

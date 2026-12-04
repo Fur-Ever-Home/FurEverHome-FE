@@ -30,7 +30,15 @@ export default function AuthSessionProvider({ children }: { children: ReactNode 
           || (data.role !== 'adopter' && data.role !== 'shelter')) {
         throw new Error('Invalid session response');
       }
-      const signedInUser: SessionUser = { email: data.email, role: data.role };
+
+      const signedInUser: SessionUser = {
+        email: data.email,
+        role: data.role,
+        firstName: typeof data.firstName === 'string' ? data.firstName : null,
+        lastName: typeof data.lastName === 'string' ? data.lastName : null,
+        shelterName: typeof data.shelterName === 'string' ? data.shelterName : null,
+      };
+
       if (controller.signal.aborted) return null;
       setSession({ user: signedInUser, csrfToken });
       return signedInUser;

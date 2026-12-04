@@ -195,9 +195,15 @@
 
 /* Grup Telefon (+40 + input) */
 .auth-phone-group {
-  display: grid;
-  grid-template-columns: 78px 1fr;
-  gap: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+}
+
+.auth-phone-group .auth-input-wrap {
+  flex: 1;
+  min-width: 0;
 }
 
 .auth-prefix-select {
