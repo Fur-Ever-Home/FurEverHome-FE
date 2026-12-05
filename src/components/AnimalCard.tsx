@@ -98,7 +98,15 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
   </span>
 )}
         
-        <img src={imageSrc} alt={animal.name} className="animal-card-img" />
+        <img 
+          src={imageSrc} 
+          alt={animal.name} 
+          className="animal-card-img"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = dogIcon;
+          }}
+        />
 
         <div className="card-fav-btn">
           <FavoriteBtn animal={animal} isLoggedIn={Boolean(user)} />

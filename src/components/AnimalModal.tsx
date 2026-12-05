@@ -9,6 +9,7 @@ import { translations, translateTemperament, translateColor } from "../translati
 import FavoriteBtn from "./FavoriteBtn";
 import "./AnimalModal.css";
 import AuthRequiredModal from "./AuthRequiredModal";
+import dogIcon from "../assets/dog-icon.svg";
 
 // Importuri pentru iconițele din folderul assets
 import chipIcon from "../assets/chip.png";
@@ -106,7 +107,7 @@ interface AnimalModalProps {
   const imagesList: string[] =
     animal.images && animal.images.length > 0
       ? animal.images
-      : [animal.imageUrl || animal.image || ""];
+      : [animal.imageUrl || animal.image || dogIcon];
 
   const handleNextImage = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -240,9 +241,13 @@ const translateAge = (age: string | number) => {
               )}
 
               <img 
-                src={imagesList[currentImageIndex]} 
+                src={imagesList[currentImageIndex] || dogIcon} 
                 alt={animal.name} 
                 className="modal-main-img"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = dogIcon;
+                }}
               />
               
               <div className="image-dots">
@@ -260,10 +265,14 @@ const translateAge = (age: string | number) => {
               {imagesList.map((img, idx) => (
                 <img 
                   key={idx}
-                  src={img}
+                  src={img || dogIcon}
                   alt={`thumbnail-${idx}`}
                   className={`thumb ${idx === currentImageIndex ? "selected" : ""}`}
                   onClick={() => setCurrentImageIndex(idx)}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = dogIcon;
+                  }}
                 />
               ))}
             </div>
