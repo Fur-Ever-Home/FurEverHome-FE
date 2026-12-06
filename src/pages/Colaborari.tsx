@@ -42,10 +42,13 @@ export default function Colaborari() {
   }, [t]);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/colaborari/stats`)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+    fetch(`${API_BASE_URL}/api/colaborari/stats`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) {
+        if (data && !controller.signal.aborted) {
           setStats({
             partners: String(data.partners ?? data.parteneri ?? t.statPartnersNum),
             sponsors: String(data.sponsors ?? data.sponsori ?? t.statSponsorsNum),
@@ -54,8 +57,14 @@ export default function Colaborari() {
         }
       })
       .catch(() => {
-        // Backend endpoint-ul nu este încă creat; se păstrează cifrele din Figma ca fallback
-      });
+        // Păstrează valorile implicite dacă backend-ul este în cold-start
+      })
+      .finally(() => clearTimeout(timeoutId));
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [t]);
 
   // Formular Voluntar
@@ -87,12 +96,13 @@ interface CentruOption {
   const [centre, setCentre] = useState<CentruOption[]>([]);
 
   useEffect(() => {
-    // Dacă ai un endpoint dedicat pentru centre (ex. /api/shelters sau /api/centre), îl încercăm pe acela;
-    // altfel le extragem automat din /api/animals, exact ca în Catalog.tsx
-    fetch(`${API_BASE_URL}/api/shelters`)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+    fetch(`${API_BASE_URL}/api/shelters`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (!controller.signal.aborted && Array.isArray(data) && data.length > 0) {
           const mapped = data
             .map((c: any) => ({
               id: Number(c.id ?? c.idCentru ?? c.id_centru),
@@ -100,29 +110,17 @@ interface CentruOption {
             }))
             .filter((c) => c.id > 0 && c.nume);
           setCentre(mapped);
-          return;
         }
-        throw new Error('Fallback to animals');
       })
       .catch(() => {
-        fetch(`${API_BASE_URL}/api/animals`)
-          .then((res) => (res.ok ? res.json() : []))
-          .then((animalsData) => {
-            if (!Array.isArray(animalsData)) return;
-            const map = new Map<number, string>();
-            animalsData.forEach((a: any) => {
-              const id = Number(a.shelterId ?? a.idCentru ?? a.id_centru);
-              const nume = String(a.shelter ?? a.numeCentru ?? '').trim();
-              if (id > 0 && nume && !map.has(id)) {
-                map.set(id, nume);
-              }
-            });
-            setCentre(
-              Array.from(map.entries()).map(([id, nume]) => ({ id, nume }))
-            );
-          })
-          .catch((err) => console.error('Eroare la încărcarea centrelor:', err));
-      });
+        // Evită blocarea paginii în cascadă dacă serverul răspunde greu
+      })
+      .finally(() => clearTimeout(timeoutId));
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
   // Calcul dinamic donație conform tarifelor exacte:
   // - Netopia Payments: 1.19% + 0.30 RON per tranzacție
