@@ -1,0 +1,230 @@
+.adopter-profile-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f7f4ed;
+  color: #3f2c20;
+  font-family: 'Libertinus Sans', Georgia, sans-serif;
+}
+
+.adopter-profile-main {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) 0;
+  flex: 1;
+}
+
+.adopter-profile-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: clamp(22px, 4vw, 38px);
+  border-radius: 20px;
+  background: #3f2c20;
+  color: #fffaf1;
+}
+
+.adopter-profile-hero h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  margin: 0 0 8px;
+}
+
+.adopter-profile-hero p {
+  margin: 0;
+  color: #f3e7d8;
+  line-height: 1.5;
+}
+
+.adopter-profile-progress {
+  flex: 0 1 270px;
+  background: #fffaf1;
+  color: #3f2c20;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.adopter-profile-progress label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+}
+
+.adopter-profile-progress progress {
+  display: block;
+  width: 100%;
+  accent-color: #52774a;
+}
+
+.adopter-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(155px, 218px) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+  margin-top: 24px;
+}
+
+.adopter-profile-sections,
+.adopter-profile-card {
+  background: #fffdf9;
+  border: 1px solid #e6dbcd;
+  border-radius: 16px;
+}
+
+.adopter-profile-sections {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  padding: 8px;
+}
+
+.adopter-profile-sections a {
+  color: inherit;
+  padding: 12px;
+  border-radius: 9px;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.adopter-profile-sections a:hover,
+.adopter-profile-sections a:focus-visible {
+  background: #f2e9db;
+  text-decoration: underline;
+}
+
+.adopter-profile-form {
+  display: grid;
+  gap: 16px;
+}
+
+.adopter-profile-card {
+  padding: clamp(16px, 3vw, 26px);
+  scroll-margin-top: 16px;
+}
+
+.adopter-profile-card h2 {
+  margin: 0 0 18px;
+  font-size: 1.35rem;
+}
+
+.adopter-profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+}
+
+.adopter-profile-field-wide {
+  grid-column: 1 / -1;
+}
+
+.adopter-profile-fields label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.adopter-profile-fields input,
+.adopter-profile-fields select,
+.adopter-profile-fields textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #bcae9e;
+  border-radius: 10px;
+  background: #faf7f1;
+  color: #3f2c20;
+  font: inherit;
+}
+
+.adopter-profile-fields textarea {
+  resize: vertical;
+}
+
+.adopter-profile-fields input[readonly] {
+  background: #eee8df;
+}
+
+.adopter-profile-phone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.adopter-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.adopter-profile-actions button {
+  min-height: 44px;
+  padding: 9px 18px;
+  border: 1px solid #3f2c20;
+  border-radius: 24px;
+  background: #fffdf9;
+  color: #3f2c20;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.adopter-profile-actions button[type='submit'] {
+  background: #3f2c20;
+  color: #fffaf1;
+}
+
+.adopter-profile-actions button:disabled {
+  opacity: 0.66;
+  cursor: default;
+}
+
+.adopter-profile-actions p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #345b2d;
+}
+
+.adopter-profile-actions p[role='alert'] {
+  color: #963224;
+}
+
+.adopter-profile-page :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #875a2b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .adopter-profile-main {
+    width: calc(100% - 28px);
+  }
+
+  .adopter-profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .adopter-profile-sections {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .adopter-profile-sections a {
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .adopter-profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adopter-profile-progress {
+    flex-basis: 100%;
+  }
+}

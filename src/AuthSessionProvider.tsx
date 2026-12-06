@@ -6,6 +6,7 @@ type VerifiedSession = { user: SessionUser; csrfToken: string };
 
 export default function AuthSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<VerifiedSession | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const pendingRequest = useRef<AbortController | null>(null);
 
 const refreshSession = useCallback(async () => {
@@ -48,7 +49,10 @@ const refreshSession = useCallback(async () => {
       setSession({ user: signedInUser, csrfToken });
       return signedInUser;
     } finally {
-      if (pendingRequest.current === controller) pendingRequest.current = null;
+      if (pendingRequest.current === controller) {
+        pendingRequest.current = null;
+        if (!controller.signal.aborted) setIsCheckingSession(false);
+      }
     }
   }, []);
 
@@ -59,6 +63,7 @@ const refreshSession = useCallback(async () => {
 
   return (
     <AuthSessionContext.Provider value={{
+      isCheckingSession,
       user: session?.user ?? null,
       csrfToken: session?.csrfToken ?? null,
       refreshSession,

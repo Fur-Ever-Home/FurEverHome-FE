@@ -13,6 +13,7 @@ export interface SessionUser {
 }
 
 type AuthSession = {
+  isCheckingSession: boolean;
   user: SessionUser | null;
   csrfToken: string | null;
   refreshSession: () => Promise<SessionUser | null>;

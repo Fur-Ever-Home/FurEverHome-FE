@@ -8,6 +8,7 @@ import { useLanguage } from '../useLanguage';
 import { useAuthSession, type UserRole } from '../useAuthSession';
 import { translations } from '../translations';
 import { API_BASE_URL } from '../config';
+import { adopterProfilePath } from '../data/adopterProfile';
 import './Login.css';
 
 type AuthView = 'login' | 'register';
@@ -214,7 +215,8 @@ export default function Login() {
         setErrorMsg(t.errGeneric);
         return;
       }
-      navigate('/', { replace: true });
+      const returnToProfile = user.role === 'adopter' && location.state?.returnTo === adopterProfilePath;
+      navigate(returnToProfile ? adopterProfilePath : '/', { replace: true });
     } catch {
       setErrorMsg(t.errGeneric);
     } finally {

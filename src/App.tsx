@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { API_BASE_URL } from './config';
+import { adopterProfilePath } from './data/adopterProfile';
 import './components/Header.css';
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -12,6 +13,7 @@ const Adaposturi = lazy(() => import('./pages/Adaposturi'));
 const Colaborari = lazy(() => import('./pages/Colaborari'));
 const DespreNoi = lazy(() => import('./pages/DespreNoi'));
 const Login = lazy(() => import('./pages/Login'));
+const AdopterProfile = lazy(() => import('./pages/AdopterProfile'));
 const AnimalProfile = lazy(() => import('./pages/AnimalProfile'));
 
 // Pagini legale
@@ -36,6 +38,8 @@ export default function App() {
         <Route path="/colaborari" element={<Colaborari />} />
         <Route path="/despre-noi" element={<DespreNoi />} />
         <Route path="/login" element={<Login />} />
+        <Route path={adopterProfilePath} element={<AdopterProfile />} />
+        <Route path="/profilul-meu" element={<AdopterProfile />} />
         <Route path="/animal/:id" element={<AnimalProfile />} />
 
         {/* Rutele pentru paginile legale */}
