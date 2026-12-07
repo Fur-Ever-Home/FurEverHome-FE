@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
+/*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import heroImage from '../assets/hero-adopted-pets.jpg';
@@ -79,7 +79,7 @@ export default function DespreNoi() {
 
   return (
     <div className="despre-noi-page">
-      <Header />
+     {/* <Header />*/}
 
       <main className="dn-container">
         {/* ================= BREADCRUMBS ================= */}

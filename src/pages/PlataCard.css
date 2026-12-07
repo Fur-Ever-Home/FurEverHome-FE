@@ -1,0 +1,660 @@
+.plata-card-page {
+  min-height: 100vh;
+  background-color: #f8f5ef;
+  color: #2f2015;
+  display: flex;
+  flex-direction: column;
+}
+
+.plata-card-container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 36px 24px 64px;
+  flex: 1;
+}
+
+.plata-card-header {
+  margin-bottom: 24px;
+}
+
+.plata-card-eyebrow {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b7792b;
+  margin-bottom: 6px;
+}
+
+.plata-card-title {
+  margin: 0;
+  font-size: 2.1rem;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #26180f;
+}
+
+.plata-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.82fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.plata-card-left {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.checkout-card-box {
+  background-color: #ffffff;
+  border: 1px solid #ede6da;
+  border-radius: 18px;
+  padding: 24px 26px;
+  box-shadow: 0 4px 18px rgba(47, 32, 21, 0.03);
+}
+
+.checkout-step-heading {
+  margin: 0 0 16px;
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #2a1b11;
+}
+
+/* Pasul 1: Frecvența */
+.frequency-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.frequency-option-card {
+  text-align: left;
+  background-color: #fffdfa;
+  border: 1.5px solid #e6dfd3;
+  border-radius: 14px;
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.frequency-option-card:hover {
+  border-color: #c59856;
+}
+
+.frequency-option-card.is-selected {
+  border-color: #c69244;
+  background-color: #fffcf6;
+  box-shadow: 0 0 0 1px #c69244;
+}
+
+.frequency-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.frequency-option-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #2a1b11;
+}
+
+.frequency-badge-recommended {
+  background-color: #2f6f3e;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.frequency-badge-once {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #8c7b6b;
+  white-space: nowrap;
+}
+
+.frequency-option-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #6d5e51;
+}
+
+/* Pasul 2: Suma */
+.preset-amounts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.preset-amount-btn {
+  height: 46px;
+  border-radius: 10px;
+  border: 1.5px solid #e3dcd0;
+  background-color: #fbf8f3;
+  color: #2f2015;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.preset-amount-btn:hover {
+  border-color: #b7792b;
+}
+
+.preset-amount-btn.is-active {
+  background-color: #3a2416;
+  border-color: #3a2416;
+  color: #ffffff;
+}
+
+.custom-amount-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.custom-amount-label {
+  font-size: 0.9rem;
+  color: #5c4d40;
+  font-weight: 500;
+}
+
+.custom-amount-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 170px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e2dacd;
+  background-color: #ffffff;
+}
+
+.custom-amount-input-wrap:focus-within {
+  border-color: #b7792b;
+}
+
+.custom-amount-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #2f2015;
+}
+
+.custom-amount-input::placeholder {
+  color: #b2a598;
+  font-weight: 400;
+}
+
+.custom-amount-currency {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #8c7b6b;
+  margin-left: 8px;
+}
+
+/* Banner verde fără emoji */
+.impact-quote-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background-color: #edf6ee;
+  border: 1px solid #cce3cf;
+  border-radius: 12px;
+  padding: 13px 16px;
+}
+
+.impact-quote-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #2e7d32;
+  flex-shrink: 0;
+}
+
+.impact-quote-text {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #26592b;
+  line-height: 1.45;
+}
+
+/* Pasul 3: Date card */
+.card-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.card-section-header .checkout-step-heading {
+  margin-bottom: 4px;
+}
+
+.card-section-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #776759;
+}
+
+.fill-demo-btn {
+  background-color: #fbf7f0;
+  border: 1px solid #e5d8c3;
+  color: #b7792b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.fill-demo-btn:hover {
+  background-color: #f4ebd9;
+  border-color: #c69244;
+}
+
+.card-details-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.card-inputs-column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #3a291d;
+}
+
+.input-with-badge {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid #e2dacd;
+  border-radius: 10px;
+  background-color: #ffffff;
+  padding-right: 10px;
+}
+
+.input-with-badge:focus-within {
+  border-color: #b7792b;
+}
+
+.input-with-badge .text-field {
+  border: none;
+  background: transparent;
+}
+
+.card-brand-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #5a4b3f;
+  background-color: #f3efe8;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.text-field {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e2dacd;
+  background-color: #ffffff;
+  font-size: 0.9rem;
+  color: #2f2015;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.text-field:focus {
+  border-color: #b7792b;
+}
+
+.text-field::placeholder {
+  color: #b8aba0;
+}
+
+.expiry-cvv-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.save-card-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 4px;
+  font-size: 0.84rem;
+  color: #4f4033;
+  cursor: pointer;
+}
+
+.save-card-checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #3a2416;
+  cursor: pointer;
+}
+
+/* Card vizual & securitate */
+.card-preview-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.virtual-card-preview {
+  background: linear-gradient(135deg, #4b311d 0%, #2b1a0e 100%);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 18px 20px;
+  min-height: 158px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 10px 24px rgba(43, 26, 14, 0.18);
+}
+
+.virtual-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.virtual-card-chip {
+  width: 30px;
+  height: 22px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #e7c675 0%, #b88a36 100%);
+}
+
+.virtual-card-network {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f3d692;
+}
+
+.virtual-card-micro-label {
+  display: block;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+  margin-bottom: 3px;
+}
+
+.virtual-card-number {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.virtual-card-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.virtual-card-holder {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.virtual-card-expiry-wrap {
+  text-align: right;
+}
+
+.virtual-card-expiry {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.security-info-box {
+  background-color: #fbf8f3;
+  border: 1px solid #ece4d8;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.security-info-title {
+  margin: 0 0 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #3a291d;
+}
+
+.security-info-desc {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #776759;
+}
+
+.checkout-error-message {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: #fdecec;
+  border: 1px solid #f5c2c2;
+  color: #a12323;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.confirm-donation-submit-btn {
+  width: 100%;
+  height: 50px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c98a36 0%, #b47322 100%);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(180, 115, 34, 0.25);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.confirm-donation-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.confirm-donation-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Coloana dreaptă: card animal & sumar */
+.animal-summary-card {
+  background-color: #ffffff;
+  border: 1px solid #ede6da;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 4px 18px rgba(47, 32, 21, 0.04);
+}
+
+.animal-summary-photo-wrap {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  background-color: #ef6c19;
+}
+
+.animal-summary-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.animal-summary-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  background-color: #ffffff;
+  color: #2f2015;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.animal-summary-body {
+  padding: 20px 22px 24px;
+}
+
+.animal-summary-name {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #26180f;
+}
+
+.animal-summary-meta {
+  margin: 0 0 16px;
+  font-size: 0.84rem;
+  color: #776759;
+}
+
+.animal-goal-block {
+  margin-bottom: 16px;
+}
+
+.animal-goal-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: #6d5e51;
+  margin-bottom: 7px;
+}
+
+.animal-goal-labels strong {
+  color: #2f2015;
+}
+
+.animal-goal-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background-color: #efe9de;
+  overflow: hidden;
+}
+
+.animal-goal-fill {
+  height: 100%;
+  background-color: #2e7d32;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.summary-divider {
+  border: none;
+  border-top: 1px solid #efe9de;
+  margin: 16px 0;
+}
+
+.summary-section-title {
+  margin: 0 0 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b7792b;
+}
+
+.summary-line-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  color: #5c4d40;
+  margin-bottom: 10px;
+}
+
+.summary-line-row strong {
+  color: #26180f;
+  text-align: right;
+}
+
+.summary-zero-fee {
+  color: #2e7d32 !important;
+}
+
+.summary-footnote {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #776759;
+}
+
+@media (max-width: 960px) {
+  .plata-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .card-details-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .plata-card-title {
+    font-size: 1.65rem;
+  }
+
+  .frequency-options-grid,
+  .preset-amounts-grid,
+  .expiry-cvv-row {
+    grid-template-columns: 1fr;
+  }
+
+  .card-section-header {
+    flex-direction: column;
+  }
+}

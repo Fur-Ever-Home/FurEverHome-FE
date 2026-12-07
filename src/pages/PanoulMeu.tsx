@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import HeaderLogin from '../components/headerLogin';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+/*import HeaderLogin from '../components/headerLogin';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { AnimalCard } from '../components/AnimalCard';
@@ -10,6 +10,7 @@ import dogIcon from '../assets/dog-icon.svg';
 import { useLanguage } from '../useLanguage';
 import { panoulMeuTranslations } from '../panoulMeuTranslations';
 import { useAuthSession } from '../useAuthSession';
+import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
 import { API_BASE_URL } from '../config';
 import './PanoulMeu.css';
 
@@ -39,19 +40,162 @@ interface Animal {
   noAllergies?: boolean;
 }
 
-type RequestStatus = 'pending' | 'approved' | 'rejected';
+type ActiveSummaryTab = 'physical' | 'distance';
+type RequestStageKey = 'submitted' | 'review' | 'visited';
 
 interface AdoptionRequestItem {
-  id: number | string;
+  id: string;
+  animalId: string | number;
   animalName: string;
+  animalImage: string;
   shelterName: string;
-  status: RequestStatus;
-  // 1 = Trimis, 2 = În analiză, 3 = Vizită
-  currentStep: 1 | 2 | 3;
+  proposedVisit: string;
+  statusBadge: string;
+  stage: RequestStageKey;
+  submittedDate?: string;
+  reviewNote?: string;
+  visitNote?: string;
+}
+
+interface DistanceDonationItem {
+  id: string;
+  animalId: string | number;
+  animalName: string;
+  animalImage: string;
+  shelterName: string;
+  amount: number;
+  currency?: string;
+  frequency: 'monthly' | 'once';
+  status: 'active' | 'completed';
+  statusBadge: string;
+  nextPaymentDate?: string;
+  totalDonated?: number;
+  cardLabel?: string;
+}
+
+const DONATIONS_STORAGE_KEY = 'fureverhome_completed_donations';
+const SAVED_CARDS_COUNT_KEY = 'fureverhome_saved_cards_count';
+const ACTIVE_CARD_LABEL_KEY = 'fureverhome_active_card_label';
+
+const STAGE_ORDER: Record<RequestStageKey, number> = {
+  submitted: 1,
+  review: 2,
+  visited: 3,
+};
+
+function readStoredDonations(): DistanceDonationItem[] {
+  try {
+    const raw = sessionStorage.getItem(DONATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredDonations(items: DistanceDonationItem[]): void {
+  try {
+    sessionStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
+function readStoredCardsCount(): number {
+  try {
+    const raw = sessionStorage.getItem(SAVED_CARDS_COUNT_KEY);
+    const num = raw ? Number(raw) : 0;
+    return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredCardsCount(count: number): void {
+  try {
+    sessionStorage.setItem(SAVED_CARDS_COUNT_KEY, String(Math.max(0, Math.floor(count))));
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
+function readStoredActiveCardLabel(): string {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_CARD_LABEL_KEY);
+    return raw && raw.trim() !== '' ? raw.trim() : 'Visa •••• 4242';
+  } catch {
+    return 'Visa •••• 4242';
+  }
+}
+
+function writeStoredActiveCardLabel(label: string): void {
+  try {
+    sessionStorage.setItem(ACTIVE_CARD_LABEL_KEY, label);
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
+function findAnimalInList(
+  list: any[],
+  intent: PendingIntent | null
+): any | null {
+  if (!intent || !Array.isArray(list)) return null;
+
+  const targetId = String(intent.animalId ?? '').trim();
+  const targetName = String(intent.animalName ?? '').trim().toLowerCase();
+
+  return (
+    list.find((item) => {
+      const sameId = targetId !== '' && String(item?.id ?? '').trim() === targetId;
+      const sameName =
+        targetName !== '' && String(item?.name ?? '').trim().toLowerCase() === targetName;
+      return sameId || sameName;
+    }) || null
+  );
+}
+
+function resolveAnimalPhoto(
+  intent: PendingIntent | null,
+  matchedAnimal: any | null
+): string {
+  const fromIntent = (intent as any)?.animalImage || (intent as any)?.imageUrl;
+  if (typeof fromIntent === 'string' && fromIntent.trim() !== '') {
+    return fromIntent.trim();
+  }
+
+  if (Array.isArray(matchedAnimal?.images)) {
+    const firstValid = matchedAnimal.images.find(
+      (img: any) => typeof img === 'string' && img.trim() !== ''
+    );
+    if (firstValid) return firstValid.trim();
+  }
+
+  if (typeof matchedAnimal?.imageUrl === 'string' && matchedAnimal.imageUrl.trim() !== '') {
+    return matchedAnimal.imageUrl.trim();
+  }
+
+  if (typeof matchedAnimal?.image === 'string' && matchedAnimal.image.trim() !== '') {
+    return matchedAnimal.image.trim();
+  }
+
+  return dogIcon;
+}
+
+function getNextMonthFormatted(): string {
+  const next = new Date();
+  next.setMonth(next.getMonth() + 1);
+  return next.toLocaleDateString('ro-RO', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 export default function PanoulMeu() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { lang } = useLanguage();
   const p = panoulMeuTranslations[lang as keyof typeof panoulMeuTranslations] || panoulMeuTranslations.ro;
   const { user } = useAuthSession();
@@ -59,30 +203,147 @@ export default function PanoulMeu() {
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() =>
+    readStoredDonations().length > 0 ? 'distance' : 'physical'
+  );
   const carouselRef = useRef<HTMLDivElement>(null);
+  const requestsSectionRef = useRef<HTMLElement>(null);
+  const processedConfirmationRef = useRef<string | null>(null);
 
-  // Date utilizator (pregătite să vină din backend prin useAuthSession)
+  const [pendingIntents, setPendingIntents] = useState<PendingIntent[]>(() => getPendingIntents());
+
+  // Înlocuiește / populează aceste liste din API sau din datele utilizatorului logat
+  const [existingRequests, setExistingRequests] = useState<AdoptionRequestItem[]>([]);
+  const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
+    readStoredDonations()
+  );
+  const [savedCardsCount, setSavedCardsCount] = useState<number>(() => readStoredCardsCount());
+  const [activeCardLabel, setActiveCardLabel] = useState<string>(() => readStoredActiveCardLabel());
+
+  useEffect(() => {
+    const syncIntents = () => setPendingIntents(getPendingIntents());
+    window.addEventListener('focus', syncIntents);
+    window.addEventListener('storage', syncIntents);
+    return () => {
+      window.removeEventListener('focus', syncIntents);
+      window.removeEventListener('storage', syncIntents);
+    };
+  }, []);
+
+  useEffect(() => {
+    setPendingIntents(getPendingIntents());
+  }, [selectedAnimal]);
+
+  useEffect(() => {
+    const stateObj = (location.state as any) || {};
+    const completedDonation = stateObj.latestDonation || stateObj.donationSummary;
+
+    if (!stateObj.donationCompleted || !completedDonation) {
+      return;
+    }
+
+    const dedupKey = String(
+      completedDonation.id ||
+        completedDonation.receiptNumber ||
+        `${completedDonation.animalName || 'barika'}-${completedDonation.amount || 50}-${completedDonation.frequency || 'monthly'}`
+    );
+
+    if (processedConfirmationRef.current === dedupKey) {
+      return;
+    }
+    processedConfirmationRef.current = dedupKey;
+
+    const freq: 'monthly' | 'once' =
+      completedDonation.frequency === 'once' ? 'once' : 'monthly';
+    const amount = Number(completedDonation.amount) > 0 ? Number(completedDonation.amount) : 50;
+    const animalName = completedDonation.animalName || 'Barika';
+    const shelterName = completedDonation.shelterName || 'Fundația Sky';
+    const resolvedCardLabel = completedDonation.cardLabel || activeCardLabel;
+
+    const newDonation: DistanceDonationItem = {
+      id: completedDonation.id || completedDonation.receiptNumber || `don-${Date.now()}`,
+      animalId: completedDonation.animalId ?? animalName.toLowerCase(),
+      animalName,
+      animalImage: completedDonation.animalImage || dogIcon,
+      shelterName,
+      amount,
+      currency: 'RON',
+      frequency: freq,
+      status: 'active',
+      statusBadge: freq === 'monthly' ? 'Activă' : 'Finalizată',
+      nextPaymentDate: freq === 'monthly' ? getNextMonthFormatted() : undefined,
+      totalDonated: amount,
+      cardLabel: resolvedCardLabel,
+    };
+
+    setExistingDonations((prev) => {
+      const alreadyExists = prev.some(
+        (item) =>
+          item.id === newDonation.id ||
+          (item.animalName === newDonation.animalName &&
+            item.amount === newDonation.amount &&
+            item.frequency === newDonation.frequency &&
+            item.nextPaymentDate === newDonation.nextPaymentDate)
+      );
+      const nextList = alreadyExists ? prev : [...prev, newDonation];
+      writeStoredDonations(nextList);
+      return nextList;
+    });
+
+    if (completedDonation.cardLabel) {
+      setActiveCardLabel(completedDonation.cardLabel);
+      writeStoredActiveCardLabel(completedDonation.cardLabel);
+    }
+    if (completedDonation.savedCard) {
+      setSavedCardsCount((prev) => {
+        const nextCount = prev === 0 ? 1 : prev;
+        writeStoredCardsCount(nextCount);
+        return nextCount;
+      });
+    }
+
+    clearDonationIntent({
+      animalId: completedDonation.animalId,
+      animalName,
+    });
+    setPendingIntents(getPendingIntents());
+
+    setActiveTab('distance');
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [location.state, location.pathname, navigate, activeCardLabel]);
+
   const firstName =
     (user as any)?.firstName?.trim() ||
     user?.email?.split('@')[0] ||
-    'Andrei';
+    'Elena';
   const city = (user as any)?.city?.trim() || 'Iași';
 
-  // Contoarele din cardul maro (înlocuiește cu datele reale din backend / context)
-  const activeRequestsCount = 1;
-  const favoritesCount = 3;
-  const profileCompletion = 100;
+  const visitIntents = pendingIntents.filter((item) => item.type === 'visit');
+  const donationIntents = pendingIntents.filter((item) => item.type === 'donation');
 
-  // Cererile mele (stările și pașii sunt pregătiți pentru update din backend)
-  const [adoptionRequests] = useState<AdoptionRequestItem[]>([
-    {
-      id: 1,
-      animalName: 'Bruno',
-      shelterName: 'Adăpostul Lăbuțe din Copou',
-      status: 'pending', // 'pending' | 'approved' | 'rejected'
-      currentStep: 2, // 1 = Trimis, 2 = În analiză, 3 = Vizită
-    },
-  ]);
+  const hasExistingRequests = existingRequests.length > 0;
+  const hasExistingDonations = existingDonations.length > 0;
+
+  const physicalCount = hasExistingRequests ? existingRequests.length : visitIntents.length;
+  const distanceCount = hasExistingDonations ? existingDonations.length : donationIntents.length;
+
+  const profileCompletion = 25;
+
+  // Calcule pentru rezumatul donațiilor (recurente și unice)
+  const activeRecurringDonations = existingDonations.filter(
+    (d) => d.frequency === 'monthly' && d.status === 'active'
+  );
+  const hasActiveRecurring = activeRecurringDonations.length > 0;
+  const monthlyActiveAmount = activeRecurringDonations.reduce(
+    (sum, d) => sum + (Number(d.amount) || 0),
+    0
+  );
+  const nextDebitDate =
+    activeRecurringDonations.find((d) => d.nextPaymentDate)?.nextPaymentDate || '—';
+  const totalDonatedAmount = existingDonations.reduce(
+    (sum, d) => sum + (Number(d.totalDonated ?? d.amount) || 0),
+    0
+  );
 
   useEffect(() => {
     const url = `${API_BASE_URL}/api/animals?adoptionType=fizica&limit=10`;
@@ -109,6 +370,44 @@ export default function PanoulMeu() {
     }
   };
 
+  const handleSelectSummaryTab = (tab: ActiveSummaryTab) => {
+    setActiveTab(tab);
+    requestsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handleContinuePhysicalAdoption = () => {
+    if (!hasExistingRequests && visitIntents.length > 0) {
+      const targetIntent = visitIntents[visitIntents.length - 1];
+      const matchedAnimal =
+        findAnimalInList(animals, targetIntent) ||
+        findAnimalInList(animalsMock as any[], targetIntent);
+
+      const targetAnimalId = targetIntent.animalId ?? matchedAnimal?.id ?? 'animal';
+      const targetAnimalName =
+        targetIntent.animalName || matchedAnimal?.name || 'Animăluț';
+      const targetShelterName =
+        targetIntent.shelterName ||
+        matchedAnimal?.shelter ||
+        matchedAnimal?.location ||
+        'Adăpostul Lăbuțe din Copou';
+      const targetAnimalImage = resolveAnimalPhoto(targetIntent, matchedAnimal);
+
+      navigate(`/formular-adoptie/${encodeURIComponent(String(targetAnimalId))}`, {
+        state: {
+          animal: matchedAnimal || {
+            id: targetAnimalId,
+            name: targetAnimalName,
+            shelter: targetShelterName,
+            imageUrl: targetAnimalImage,
+          },
+        },
+      });
+      return;
+    }
+
+    handleSelectSummaryTab('physical');
+  };
+
   const handleCardClick = (animalId: number, animalDataForModal: any) => {
     if (window.innerWidth <= 768) {
       navigate(`/animal/${animalId}`, {
@@ -119,50 +418,220 @@ export default function PanoulMeu() {
     }
   };
 
-  const getStatusLabel = (status: RequestStatus) => {
-    if (status === 'approved') return p.statusApproved;
-    if (status === 'rejected') return p.statusRejected;
-    return p.statusPending;
+  // Navighează spre PlataCard.tsx (/plata-card)
+  const handleGoToCardPage = (animal?: any) => {
+    navigate('/plata-card', {
+      state: {
+        ...(animal ? { animal } : {}),
+        from: 'panoul-meu',
+      },
+    });
   };
 
-  const steps = [
-    { stepNumber: 1 as const, label: p.stepSubmitted },
-    { stepNumber: 2 as const, label: p.stepInReview },
-    { stepNumber: 3 as const, label: p.stepVisit },
-  ];
+  // Navighează spre Catalog.tsx (/catalog)
+  const handleGoToCatalog = () => {
+    navigate('/catalog', {
+      state: {
+        adoptionType: 'distanta',
+        from: 'panoul-meu',
+      },
+    });
+  };
+
+  const handleOpenRequestDetails = (reqItem: AdoptionRequestItem) => {
+    navigate(`/detalii-cerere/${encodeURIComponent(String(reqItem.id))}`, {
+      state: {
+        request: reqItem,
+        from: 'panoul-meu',
+      },
+    });
+  };
+
+  const handleOpenSingleDonationDetails = (donationItem: DistanceDonationItem) => {
+    navigate(`/detalii-donatie/${encodeURIComponent(String(donationItem.id))}`, {
+      state: {
+        donation: donationItem,
+        donations: existingDonations,
+        from: 'panoul-meu',
+      },
+    });
+  };
+
+  const handleOpenAllDonationsDetails = () => {
+    navigate('/detalii-donatie', {
+      state: {
+        donations: existingDonations,
+        from: 'panoul-meu',
+      },
+    });
+  };
+
+  const formatUnfinishedCount = (count: number) =>
+    count === 1 ? '1 nefinalizată' : `${count} nefinalizate`;
+
+  const physicalEmptyText =
+    lang === 'en' ? 'No active request' : 'Nicio cerere activă';
+  const distanceEmptyText =
+    lang === 'en' ? 'No active donation' : 'Nicio donație activă';
+
+  const physicalSubtitleText =
+    physicalCount === 0
+      ? physicalEmptyText
+      : hasExistingRequests
+        ? 'Vezi cererile →'
+        : lang === 'en'
+          ? 'Continue application →'
+          : 'Continuă cererea →';
+
+  const distanceSubtitleText =
+    distanceCount === 0
+      ? distanceEmptyText
+      : hasExistingDonations
+        ? 'Vezi donațiile →'
+        : lang === 'en'
+          ? 'Continue donation →'
+          : 'Continuă donația →';
+
+  const renderRequestSteps = (stage: RequestStageKey) => {
+    const currentStep = STAGE_ORDER[stage];
+
+    const step1Done = currentStep >= 1;
+    const step2Done = currentStep >= 2;
+    const step3Done = currentStep >= 3;
+
+    return (
+      <div className="request-stepper">
+        <div className="step-item">
+          <span className={`step-dot ${step1Done ? 'is-green' : ''}`}>
+            {step1Done ? '✓' : '1'}
+          </span>
+          <span className={`step-label ${step1Done ? 'is-active' : ''}`}>
+            Trimite cerere
+          </span>
+        </div>
+
+        <div className={`step-connector ${step2Done ? 'is-green' : ''}`} />
+
+        <div className="step-item">
+          <span className={`step-dot ${step2Done ? 'is-green' : ''}`}>
+            {step2Done ? '✓' : '2'}
+          </span>
+          <span className={`step-label ${step2Done ? 'is-active' : ''}`}>
+            În analiză
+          </span>
+        </div>
+
+        <div className={`step-connector ${step3Done ? 'is-green' : ''}`} />
+
+        <div className="step-item">
+          <span className={`step-dot ${step3Done ? 'is-green' : ''}`}>
+            {step3Done ? '✓' : '3'}
+          </span>
+          <span className={`step-label ${step3Done ? 'is-active' : ''}`}>
+            Vizitează
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
       <div className="panoul-meu-page">
-        <HeaderLogin />
+       {/* <HeaderLogin />*/}
 
         <main className="panoul-meu-container">
-          {/* Cardul maro de sus cu chenarele albe clicabile */}
+          {/* Bannerul maro de sus */}
           <section className="dashboard-hero-card">
             <span className="dashboard-eyebrow">{p.eyebrow}</span>
             <h1 className="dashboard-welcome">
               {p.welcomeBack}, {firstName}!
             </h1>
-            <p className="dashboard-subtitle">{p.subtitle(city)}</p>
 
             <div className="dashboard-stats-grid">
-              <Link to="/cereri-adoptie" className="dashboard-stat-box">
-                <span className="stat-number">{activeRequestsCount}</span>
-                <span className="stat-label">
-                  {activeRequestsCount === 1
-                    ? p.activeAdoptionRequestSingular
-                    : p.activeAdoptionRequestsPlural}
+              {/* 1. Cereri adopție fizică */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={handleContinuePhysicalAdoption}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleContinuePhysicalAdoption();
+                  }
+                }}
+                className="dashboard-stat-box"
+                style={{ cursor: 'pointer' }}
+              >
+                <span className="stat-eyebrow">CERERI ADOPȚIE FIZICĂ</span>
+                <span className="stat-number">
+                  {physicalCount === 0
+                    ? '0'
+                    : hasExistingRequests
+                      ? `${physicalCount}`
+                      : formatUnfinishedCount(physicalCount)}
                 </span>
-              </Link>
+                <span className="stat-subtext">{physicalSubtitleText}</span>
+              </div>
 
-              <Link to="/favorite" className="dashboard-stat-box">
-                <span className="stat-number">{favoritesCount}</span>
-                <span className="stat-label">{p.favoriteAnimalsLabel}</span>
-              </Link>
+              {/* 2. Adopții la distanță / donații */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => handleSelectSummaryTab('distance')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectSummaryTab('distance');
+                  }
+                }}
+                className="dashboard-stat-box"
+                style={{ cursor: 'pointer' }}
+              >
+                <span className="stat-eyebrow">ADOPȚII LA DISTANȚĂ</span>
+                <span className="stat-number">
+                  {distanceCount === 0
+                    ? '0'
+                    : hasExistingDonations
+                      ? `${distanceCount}`
+                      : formatUnfinishedCount(distanceCount)}
+                </span>
+                <span className="stat-subtext">{distanceSubtitleText}</span>
+              </div>
 
+              {/* 3. Metode de plată -> PlataCard.tsx */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => handleGoToCardPage()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleGoToCardPage();
+                  }
+                }}
+                className="dashboard-stat-box"
+                style={{ cursor: 'pointer' }}
+              >
+                <span className="stat-eyebrow">METODE DE PLATĂ</span>
+                <span className="stat-number">
+                  {savedCardsCount === 0
+                    ? 'Niciun card'
+                    : savedCardsCount === 1
+                      ? '1 card salvat'
+                      : `${savedCardsCount} carduri salvate`}
+                </span>
+                <span className="stat-action-link">
+                  {savedCardsCount === 0 ? 'Adaugă un card bancar →' : 'Gestionează cardurile →'}
+                </span>
+              </div>
+
+              {/* 4. Nivel completare profil */}
               <Link to="/profilul-meu" className="dashboard-stat-box">
-                <span className="stat-number">{profileCompletion}%</span>
-                <span className="stat-label">{p.profileCompletedLabel}</span>
+                <div className="stat-top-row">
+                  <span className="stat-eyebrow">PROFIL COMPLETAT</span>
+                  <span className="stat-percent">{profileCompletion}%</span>
+                </div>
                 <div className="profile-progress-track">
                   <div
                     className="profile-progress-fill"
@@ -173,77 +642,404 @@ export default function PanoulMeu() {
             </div>
           </section>
 
-          {/* Secțiunea Cererile mele */}
-          <section className="my-requests-section">
-            <div className="section-header-row">
-              <h2 className="section-heading">{p.myRequestsTitle}</h2>
-              <Link to="/cereri-adoptie" className="view-all-link">
-                {p.viewAllRequests}
-              </Link>
+          {/* Secțiunea status cerere: Adopție fizică / Adopție la distanță & Donații */}
+          <section ref={requestsSectionRef} className="my-requests-section">
+            <div className="summary-tabs-row">
+              <button
+                type="button"
+                onClick={() => setActiveTab('physical')}
+                className={`summary-tab-btn ${activeTab === 'physical' ? 'is-active' : ''}`}
+              >
+                <span>Adopție fizică</span>
+                <span className="summary-tab-count">{physicalCount}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('distance')}
+                className={`summary-tab-btn ${activeTab === 'distance' ? 'is-active' : ''}`}
+              >
+                <span>Adopție la distanță &amp; Donații</span>
+                <span className="summary-tab-count">{distanceCount}</span>
+              </button>
             </div>
 
-            {adoptionRequests.map((req) => {
-              const isApproved = req.status === 'approved';
-              const isRejected = req.status === 'rejected';
-              const initial = req.animalName.charAt(0).toUpperCase();
+            {activeTab === 'physical' ? (
+              hasExistingRequests ? (
+                <div className="requests-list-stack">
+                  {existingRequests.map((reqItem) => (
+                    <div key={reqItem.id} className="request-tracker-card">
+                      <div className="request-card-header-row">
+                        <div className="request-animal-info">
+                          <img
+                            src={reqItem.animalImage || dogIcon}
+                            alt={reqItem.animalName}
+                            className="request-avatar"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = dogIcon;
+                            }}
+                          />
+                          <div>
+                            <div className="request-title-with-badge">
+                              <h3 className="request-animal-name">{reqItem.animalName}</h3>
+                              <span className="request-status-badge">{reqItem.statusBadge}</span>
+                            </div>
+                            <p className="request-shelter-name">
+                              {reqItem.shelterName} · Vizită propusă:{' '}
+                              <strong>{reqItem.proposedVisit}</strong>
+                            </p>
+                          </div>
+                        </div>
 
-              return (
-                <div key={req.id} className="request-tracker-card">
-                  <div className="request-card-top">
-                    <div className="request-animal-info">
-                      <div className="request-avatar">{initial}</div>
-                      <div>
-                        <h3 className="request-animal-name">{req.animalName}</h3>
-                        <p className="request-shelter-name">{req.shelterName}</p>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRequestDetails(reqItem)}
+                          className="request-details-btn"
+                        >
+                          Vezi detalii cerere &rarr;
+                        </button>
                       </div>
-                    </div>
 
-                    <span
-                      className={`request-status-badge ${
-                        isApproved ? 'approved' : isRejected ? 'rejected' : 'pending'
-                      }`}
+                      {renderRequestSteps(reqItem.stage)}
+                    </div>
+                  ))}
+                </div>
+              ) : visitIntents.length > 0 ? (
+                <div className="requests-list-stack">
+                  {visitIntents.map((intentItem, index) => {
+                    const matchedAnimal =
+                      findAnimalInList(animals, intentItem) ||
+                      findAnimalInList(animalsMock as any[], intentItem);
+
+                    const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
+                    const itemAnimalName =
+                      intentItem.animalName || matchedAnimal?.name || 'Animăluț';
+                    const itemShelterName =
+                      intentItem.shelterName ||
+                      matchedAnimal?.shelter ||
+                      matchedAnimal?.location ||
+                      'Adăpostul Lăbuțe din Copou';
+                    const itemAnimalImage = resolveAnimalPhoto(intentItem, matchedAnimal);
+                    const itemAnimalMeta = [
+                      matchedAnimal?.species,
+                      matchedAnimal?.age,
+                      matchedAnimal?.size
+                        ? `Talie ${String(matchedAnimal.size).toLowerCase()}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return (
+                      <div
+                        key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`}
+                        className="request-tracker-card"
+                      >
+                        <div className="request-card-header-row">
+                          <div className="request-animal-info">
+                            <img
+                              src={itemAnimalImage || dogIcon}
+                              alt={itemAnimalName}
+                              className="request-avatar"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = dogIcon;
+                              }}
+                            />
+                            <div>
+                              <h3 className="request-animal-name">
+                                Continuă programarea vizitei pentru {itemAnimalName}
+                              </h3>
+                              <p className="request-shelter-name">
+                                {itemShelterName}
+                                {itemAnimalMeta ? ` · ${itemAnimalMeta}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/formular-adoptie/${encodeURIComponent(String(itemAnimalId))}`, {
+                                state: {
+                                  animal: matchedAnimal || {
+                                    id: itemAnimalId,
+                                    name: itemAnimalName,
+                                    shelter: itemShelterName,
+                                    imageUrl: itemAnimalImage,
+                                  },
+                                },
+                              })
+                            }
+                            className="request-cta-btn"
+                          >
+                            Completează formularul de pre-adopție &rarr;
+                          </button>
+                        </div>
+
+                        {renderRequestSteps('submitted')}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="request-tracker-card request-empty-state">
+                  <h3 className="request-animal-name">
+                    {physicalEmptyText}.
+                  </h3>
+                  <p className="request-shelter-name">
+                    Când ești pregătit să iei un prieten acasă, poți programa rapid o vizită direct din catalogul de animale.
+                  </p>
+                  <div className="request-empty-actions">
+                    <button
+                      type="button"
+                      onClick={handleGoToCatalog}
+                      className="request-cta-btn"
                     >
-                      {isApproved && (
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      )}
-                      <span>{getStatusLabel(req.status)}</span>
+                      Explorează animalele din catalog
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : hasExistingDonations ? (
+              <div className="donations-summary-card">
+                <div className="donations-summary-top">
+                  <div>
+                    <h3 className="donations-summary-title">
+                      Rezumat donații &amp; adopții la distanță
+                    </h3>
+                  </div>
+
+                  {hasActiveRecurring && (
+                    <span className="recurring-active-pill">
+                      &bull; Susținere recurentă activă
+                    </span>
+                  )}
+                </div>
+
+                <div className="donations-kpis-grid">
+                  <div className="donation-kpi-box">
+                    <span className="kpi-eyebrow">DONAȚIE LUNARĂ ACTIVĂ</span>
+                    <span className="kpi-value">
+                      {monthlyActiveAmount} <span>RON/lună</span>
                     </span>
                   </div>
 
-                  {/* Bulinuțe care devin verzi în funcție de etapa / aprobare */}
-                  <div className="request-stepper">
-                    {steps.map((s, idx) => {
-                      const isCompleted = isApproved || req.currentStep > s.stepNumber;
-                      const isCurrent = !isApproved && req.currentStep === s.stepNumber;
-                      const isGreen = isCompleted || isCurrent;
+                  <div className="donation-kpi-box">
+                    <span className="kpi-eyebrow">URMĂTOAREA DEBITARE</span>
+                    <span className="kpi-value">{nextDebitDate}</span>
+                  </div>
 
-                      return (
-                        <React.Fragment key={s.stepNumber}>
-                          <div className="step-item">
-                            <span className={`step-dot ${isGreen ? 'is-green' : ''}`}>
-                              {isCompleted ? '✓' : s.stepNumber}
-                            </span>
-                            <span className={`step-label ${isGreen ? 'is-active' : ''}`}>
-                              {s.label}
-                            </span>
-                          </div>
+                  <div className="donation-kpi-box">
+                    <span className="kpi-eyebrow">TOTAL DONAT</span>
+                    <span className="kpi-value is-green">
+                      {totalDonatedAmount} <span>RON</span>
+                    </span>
+                  </div>
 
-                          {idx < steps.length - 1 && (
-                            <div
-                              className={`step-connector ${
-                                isApproved || req.currentStep > s.stepNumber ? 'is-green' : ''
-                              }`}
-                            />
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
+                  <div className="donation-kpi-box">
+                    <span className="kpi-eyebrow">CARD ACTIV</span>
+                    <span className="kpi-value">{activeCardLabel}</span>
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="donations-animals-list">
+                  {existingDonations.map((donation) => {
+                    const currency = donation.currency || 'RON';
+                    const isMonthly = donation.frequency === 'monthly';
+                    const isActive = donation.status === 'active';
+
+                    return (
+                      <div key={donation.id} className="donation-animal-row">
+                        <div className="donation-row-left">
+                          <img
+                            src={donation.animalImage || dogIcon}
+                            alt={donation.animalName}
+                            className="donation-row-avatar"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = dogIcon;
+                            }}
+                          />
+                          <div>
+                            <div className="donation-row-title-line">
+                              <strong className="donation-row-animal-name">
+                                {donation.animalName}
+                              </strong>
+                              <span className="donation-row-shelter">
+                                &middot; {donation.shelterName}
+                              </span>
+                            </div>
+                            <p className="donation-row-meta">
+                              {isMonthly
+                                ? `Recurent ${donation.amount} ${currency}/lună`
+                                : `Donație unică ${donation.amount} ${currency}`}
+                              {isMonthly && isActive && donation.nextPaymentDate
+                                ? ` · Următoarea plată: ${donation.nextPaymentDate}`
+                                : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="donation-row-right">
+                          <span
+                            className={`donation-status-chip ${
+                              isActive ? 'is-active' : 'is-completed'
+                            }`}
+                          >
+                            {donation.statusBadge || (isActive ? 'Activă' : 'Finalizată')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSingleDonationDetails(donation)}
+                            className="donation-row-link"
+                          >
+                            Detalii &rarr;
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="donations-summary-actions">
+                  <button
+                    type="button"
+                    onClick={handleOpenAllDonationsDetails}
+                    className="donations-primary-btn"
+                  >
+                    Vezi detalii donații &amp; animale susținute &rarr;
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleGoToCardPage()}
+                    className="donations-secondary-btn"
+                  >
+                    &#128179; Administrează cardurile bancare
+                  </button>
+                </div>
+              </div>
+            ) : donationIntents.length > 0 ? (
+              <div className="requests-list-stack">
+                {donationIntents.map((intentItem, index) => {
+                  const matchedAnimal =
+                    findAnimalInList(animals, intentItem) ||
+                    findAnimalInList(animalsMock as any[], intentItem);
+
+                  const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
+                  const itemAnimalName =
+                    intentItem.animalName || matchedAnimal?.name || 'Animăluț';
+                  const itemShelterName =
+                    intentItem.shelterName ||
+                    matchedAnimal?.shelter ||
+                    matchedAnimal?.location ||
+                    'Adăpostul Lăbuțe din Copou';
+                  const itemAnimalImage = resolveAnimalPhoto(intentItem, matchedAnimal);
+                  const itemAnimalMeta = [
+                    matchedAnimal?.species,
+                    matchedAnimal?.gender || matchedAnimal?.sex,
+                    matchedAnimal?.age,
+                    matchedAnimal?.size
+                      ? `Talie ${String(matchedAnimal.size).toLowerCase()}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                  return (
+                    <div
+                      key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`}
+                      className="request-tracker-card"
+                    >
+                      <div className="request-card-header-row">
+                        <div className="request-animal-info">
+                          <img
+                            src={itemAnimalImage || dogIcon}
+                            alt={itemAnimalName}
+                            className="request-avatar"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = dogIcon;
+                            }}
+                          />
+                          <div>
+                            <h3 className="request-animal-name">
+                              Finalizează donația pentru {itemAnimalName}
+                            </h3>
+                            <p className="request-shelter-name">
+                              {itemShelterName}
+                              {itemAnimalMeta ? ` · ${itemAnimalMeta}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleGoToCardPage(
+                              matchedAnimal || {
+                                id: itemAnimalId,
+                                name: itemAnimalName,
+                                shelter: itemShelterName,
+                                imageUrl: itemAnimalImage,
+                              }
+                            )
+                          }
+                          className="request-cta-btn request-cta-btn--accent"
+                        >
+                          Continuă spre plată &amp; adaugă cardul &rarr;
+                        </button>
+                      </div>
+
+                      <div className="request-stepper">
+                        <div className="step-item">
+                          <span className="step-dot is-green">✓</span>
+                          <span className="step-label is-active">1. Cont creat</span>
+                        </div>
+                        <div className="step-connector is-green" />
+                        <div className="step-item">
+                          <span className="step-dot is-green">2</span>
+                          <span className="step-label is-active">2. Sumă &amp; frecvență</span>
+                        </div>
+                        <div className="step-connector" />
+                        <div className="step-item">
+                          <span className="step-dot">3</span>
+                          <span className="step-label">3. Date card &amp; plată</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="request-tracker-card request-empty-state">
+                <h3 className="request-animal-name">
+                  {distanceEmptyText}.
+                </h3>
+                <p className="request-shelter-name">
+                  Poți susține oricând un animal senior sau cu nevoi medicale speciale prin o donație unică sau lunară, cu oprire în orice moment.
+                </p>
+                <div className="request-empty-actions">
+                  <button
+                    type="button"
+                    onClick={handleGoToCatalog}
+                    className="request-cta-btn request-cta-btn--accent"
+                  >
+                    Vezi animalele pentru adopție la distanță
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleGoToCardPage()}
+                    className="request-secondary-btn"
+                  >
+                    + Adaugă un card bancar
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Secțiunea Recomandări pentru tine */}
@@ -251,81 +1047,81 @@ export default function PanoulMeu() {
             <div className="recommendations-header">
               <div>
                 <h2 className="section-heading">{p.recommendationsTitle(city)}</h2>
-                <p className="recommendations-subtitle">{p.recommendationsSubtitle(city)}</p>
-              </div>
-
-              <div className="recommendations-arrows">
-                <button
-                  type="button"
-                  className="rec-arrow-btn"
-                  aria-label={p.prevRecommendationsAria}
-                  onClick={() => handleScroll('left')}
-                >
-                  &larr;
-                </button>
-                <button
-                  type="button"
-                  className="rec-arrow-btn dark"
-                  aria-label={p.nextRecommendationsAria}
-                  onClick={() => handleScroll('right')}
-                >
-                  &rarr;
-                </button>
               </div>
             </div>
 
-            <div className="recommendations-track" ref={carouselRef}>
-              {loading ? (
-                <p>Se încarcă...</p>
-              ) : (
-                animals.map((animal) => {
-                  const animalDataForModal = {
-                    ...animal,
-                    breed: animal.breed || 'Rasă comună',
-                    sex: animal.gender || 'Femelă',
-                    age: animal.age || '1 an',
-                    size: animal.size || 'Medie',
-                    temperament: animal.temperament || 'Jucăuș',
-                    color: animal.color || 'Portocaliu',
-                    location: animal.shelter || 'Centrul Casa lui Azor',
-                    locationType: 'Centru',
-                    status: animal.status || 'Disponibil',
-                    images:
-                      animal.images && animal.images.length > 0
-                        ? animal.images
-                        : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
-                    microchipped: animal.microchipped ?? true,
-                    petFriendly: animal.petFriendly ?? true,
-                    childFriendly: animal.childFriendly ?? false,
-                    noAllergies: animal.noAllergies ?? true,
-                  };
+            <div className="recommendations-carousel-wrapper">
+              <button
+                type="button"
+                className="rec-arrow-btn rec-arrow-left"
+                aria-label={p.prevRecommendationsAria}
+                onClick={() => handleScroll('left')}
+              >
+                &larr;
+              </button>
 
-                  return (
-                    <div
-                      key={animal.id}
-                      className="rec-card-item"
-                      onClick={() => handleCardClick(animal.id, animalDataForModal)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <AnimalCard
-                        animal={
-                          {
-                            ...animal,
-                            imageUrl:
-                              animal.imageUrl && animal.imageUrl.trim() !== ''
-                                ? animal.imageUrl
-                                : dogIcon,
-                            image:
-                              animal.imageUrl && animal.imageUrl.trim() !== ''
-                                ? animal.imageUrl
-                                : dogIcon,
-                          } as any
-                        }
-                      />
-                    </div>
-                  );
-                })
-              )}
+              <div className="recommendations-track" ref={carouselRef}>
+                {loading ? (
+                  <p>Se încarcă...</p>
+                ) : (
+                  animals.map((animal) => {
+                    const animalDataForModal = {
+                      ...animal,
+                      breed: animal.breed || 'Rasă comună',
+                      sex: animal.gender || 'Femelă',
+                      age: animal.age || '1 an',
+                      size: animal.size || 'Medie',
+                      temperament: animal.temperament || 'Jucăuș',
+                      color: animal.color || 'Portocaliu',
+                      location: animal.shelter || 'Centrul Casa lui Azor',
+                      locationType: 'Centru',
+                      status: animal.status || 'Disponibil',
+                      images:
+                        animal.images && animal.images.length > 0
+                          ? animal.images
+                          : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
+                      microchipped: animal.microchipped ?? true,
+                      petFriendly: animal.petFriendly ?? true,
+                      childFriendly: animal.childFriendly ?? false,
+                      noAllergies: animal.noAllergies ?? true,
+                    };
+
+                    return (
+                      <div
+                        key={animal.id}
+                        className="rec-card-item"
+                        onClick={() => handleCardClick(animal.id, animalDataForModal)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <AnimalCard
+                          animal={
+                            {
+                              ...animal,
+                              imageUrl:
+                                animal.imageUrl && animal.imageUrl.trim() !== ''
+                                  ? animal.imageUrl
+                                  : dogIcon,
+                              image:
+                                animal.imageUrl && animal.imageUrl.trim() !== ''
+                                  ? animal.imageUrl
+                                  : dogIcon,
+                            } as any
+                          }
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="rec-arrow-btn rec-arrow-right dark"
+                aria-label={p.nextRecommendationsAria}
+                onClick={() => handleScroll('right')}
+              >
+                &rarr;
+              </button>
             </div>
           </section>
         </main>

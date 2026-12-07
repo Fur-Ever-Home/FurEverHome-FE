@@ -8,12 +8,35 @@ import { headerTranslations } from '../headerTranslations';
 import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
 import { API_BASE_URL } from '../config';
 
+const SESSION_CACHE_KEY = 'fureverhome_auth_user_cache';
+
 interface NotificationItem {
   id: number | string;
   title: string;
   description: string;
   timeAgo: string;
   unread: boolean;
+}
+
+function readCachedUser() {
+  try {
+    const raw = window.localStorage.getItem(SESSION_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(userObj: any) {
+  try {
+    if (userObj) {
+      window.localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(userObj));
+    } else {
+      window.localStorage.removeItem(SESSION_CACHE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export default function HeaderLogin() {
@@ -24,6 +47,18 @@ export default function HeaderLogin() {
   const t = translations[lang] || translations.ro;
   const h = headerTranslations[lang] || headerTranslations.ro;
 
+  const [cachedUser, setCachedUser] = useState<any>(() => readCachedUser());
+
+  useEffect(() => {
+    if (user) {
+      setCachedUser(user);
+      writeCachedUser(user);
+    }
+  }, [user]);
+
+  const activeUser = user || cachedUser;
+  const isAuthenticated = Boolean(activeUser);
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -31,99 +66,7 @@ export default function HeaderLogin() {
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    lang === 'en'
-      ? [
-          {
-            id: 1,
-            title: 'Request for Bruno received',
-            description: 'Lăbuțe din Copou Shelter is reviewing your request.',
-            timeAgo: '2 hours ago',
-            unread: true,
-          },
-          {
-            id: 2,
-            title: 'A favorite animal became available',
-            description: 'Luna is available for adoption again.',
-            timeAgo: 'Yesterday',
-            unread: true,
-          },
-          {
-            id: 3,
-            title: 'Complete your pre-adoption profile',
-            description: 'Your profile is complete. You can schedule a visit.',
-            timeAgo: '3 days ago',
-            unread: true,
-          },
-        ]
-      : [
-          {
-            id: 1,
-            title: 'Cererea pentru Bruno a fost primită',
-            description: 'Adăpostul Lăbuțe din Copou îți analizează cererea.',
-            timeAgo: 'Acum 2 ore',
-            unread: true,
-          },
-          {
-            id: 2,
-            title: 'Un animal favorit s-a eliberat',
-            description: 'Luna este din nou disponibilă pentru adopție.',
-            timeAgo: 'Ieri',
-            unread: true,
-          },
-          {
-            id: 3,
-            title: 'Completează-ți profilul pre-adopție',
-            description: 'Profilul tău este complet. Poți programa o vizită.',
-            timeAgo: 'Acum 3 zile',
-            unread: true,
-          },
-        ]
-  );
-
-  useEffect(() => {
-    setNotifications((prev) =>
-      prev.map((item, idx) => {
-        const texts =
-          lang === 'en'
-            ? [
-                {
-                  title: 'Request for Bruno received',
-                  description: 'Lăbuțe din Copou Shelter is reviewing your request.',
-                  timeAgo: '2 hours ago',
-                },
-                {
-                  title: 'A favorite animal became available',
-                  description: 'Luna is available for adoption again.',
-                  timeAgo: 'Yesterday',
-                },
-                {
-                  title: 'Complete your pre-adoption profile',
-                  description: 'Your profile is complete. You can schedule a visit.',
-                  timeAgo: '3 days ago',
-                },
-              ]
-            : [
-                {
-                  title: 'Cererea pentru Bruno a fost primită',
-                  description: 'Adăpostul Lăbuțe din Copou îți analizează cererea.',
-                  timeAgo: 'Acum 2 ore',
-                },
-                {
-                  title: 'Un animal favorit s-a eliberat',
-                  description: 'Luna este din nou disponibilă pentru adopție.',
-                  timeAgo: 'Ieri',
-                },
-                {
-                  title: 'Completează-ți profilul pre-adopție',
-                  description: 'Profilul tău este complet. Poți programa o vizită.',
-                  timeAgo: 'Acum 3 zile',
-                },
-              ];
-        return texts[idx] ? { ...item, ...texts[idx] } : item;
-      })
-    );
-  }, [lang]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const toggleMenu = () => setIsMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMenuOpen(false);
@@ -150,6 +93,8 @@ export default function HeaderLogin() {
     setDropdownOpen(false);
     setNotificationsOpen(false);
     closeMenu();
+    setCachedUser(null);
+    writeCachedUser(null);
     try {
       await fetch(`${API_BASE_URL}/api/auth/logout`, {
         method: 'POST',
@@ -163,87 +108,166 @@ export default function HeaderLogin() {
     navigate('/');
   };
 
-  const displayName = user
-    ? (user.role === 'shelter' ? user.shelterName : user.firstName)?.trim() ||
-      user.email.split('@')[0]
+  const displayName = activeUser
+    ? (activeUser.role === 'shelter' ? activeUser.shelterName : activeUser.firstName)?.trim() ||
+      activeUser.email?.split('@')[0] ||
+      'Mihăilă'
     : '';
 
-  const dashboardPath = user?.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
+  const dashboardPath = activeUser?.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
   const profilePath = '/profilul-meu';
   const requestsPath = '/cereri-adoptie';
   const favoritesPath = '/favorite';
 
-  const favoritesCount = 3;
+  const favoritesCount = 0;
   const notificationsCount = notifications.filter((n) => n.unread).length;
 
   return (
     <header className="site-header">
-      <Link to="/" className="logo-container" style={{ textDecoration: 'none' }} onClick={closeMenu}>
-        <img src={logoImage} alt="FurEverHome Logo" style={{ height: '40px' }} />
+      <Link
+        to={isAuthenticated ? dashboardPath : '/'}
+        className="logo-container"
+        style={{ textDecoration: 'none' }}
+        onClick={closeMenu}
+      >
+        <img src={logoImage} alt="FurEverHome Logo" style={{ height: '38px' }} />
         <div className="logo-text">
           <span className="logo-dark">FUREVER</span>
           <span className="logo-gold">HOME</span>
         </div>
       </Link>
 
-      {/* Meniu Desktop */}
       <nav className="nav-menu desktop-nav">
-        {user ? (
+        {isAuthenticated ? (
           <>
-            <Link to={dashboardPath} className={`nav-item ${location.pathname === dashboardPath ? 'active' : ''}`}>
-              {h.dashboard}
+            <Link
+              to={dashboardPath}
+              className={`nav-item ${
+                location.pathname === dashboardPath || location.pathname === '/' ? 'active' : ''
+              }`}
+            >
+              {h.dashboard || 'Panoul meu'}
             </Link>
-            <Link to="/catalog" className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}>
-              {h.availableAnimals}
+            <Link
+              to="/catalog"
+              className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}
+            >
+              {h.availableAnimals || 'Animale disponibile'}
             </Link>
-            <Link to="/adaposturi" className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}>
-              {h.shelters}
+            <Link
+              to="/adaposturi"
+              className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}
+            >
+              {h.shelters || 'Adăposturi'}
             </Link>
-            <Link to="/ghidul-adoptatorului" className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}>
-              {h.adoptionGuide}
+            <Link
+              to="/ghidul-adoptatorului"
+              className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}
+            >
+              {h.adoptionGuide || 'Ghidul adoptatorului'}
             </Link>
           </>
         ) : (
           <>
-            <Link to="/" className={`nav-item ${location.pathname === '/' ? 'active' : ''}`}>{t.navHome}</Link>
-            <Link to="/ghidul-adoptatorului" className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}>{t.navGuide}</Link>
-            <Link to="/catalog" className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}>{t.navCatalog}</Link>
-            <Link to="/adaposturi" className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}>{t.navShelters}</Link>
-            <Link to="/colaborari" className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`}>{t.navCollaborators}</Link>
-            <Link to="/despre-noi" className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`}>{t.navAbout}</Link>
+            <Link to="/" className={`nav-item ${location.pathname === '/' ? 'active' : ''}`}>
+              {t.navHome}
+            </Link>
+            <Link
+              to="/ghidul-adoptatorului"
+              className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}
+            >
+              {t.navGuide}
+            </Link>
+            <Link
+              to="/catalog"
+              className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}
+            >
+              {t.navCatalog}
+            </Link>
+            <Link
+              to="/adaposturi"
+              className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}
+            >
+              {t.navShelters}
+            </Link>
+            <Link
+              to="/colaborari"
+              className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`}
+            >
+              {t.navCollaborators}
+            </Link>
+            <Link
+              to="/despre-noi"
+              className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`}
+            >
+              {t.navAbout}
+            </Link>
           </>
         )}
       </nav>
 
-      {/* Meniu Mobil (Hamburger / Dropdown) */}
       <nav className={`nav-menu mobile-nav ${isMenuOpen ? 'open' : ''}`}>
-        {user ? (
+        {isAuthenticated ? (
           <>
-            <Link to={dashboardPath} className={`nav-item ${location.pathname === dashboardPath ? 'active' : ''}`} onClick={closeMenu}>
-              {h.dashboard}
+            <Link
+              to={dashboardPath}
+              className={`nav-item ${
+                location.pathname === dashboardPath || location.pathname === '/' ? 'active' : ''
+              }`}
+              onClick={closeMenu}
+            >
+              {h.dashboard || 'Panoul meu'}
             </Link>
-            <Link to="/catalog" className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`} onClick={closeMenu}>
-              {h.availableAnimals}
+            <Link
+              to="/catalog"
+              className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {h.availableAnimals || 'Animale disponibile'}
             </Link>
-            <Link to="/adaposturi" className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`} onClick={closeMenu}>
-              {h.shelters}
+            <Link
+              to="/adaposturi"
+              className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {h.shelters || 'Adăposturi'}
             </Link>
-            <Link to="/ghidul-adoptatorului" className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`} onClick={closeMenu}>
-              {h.adoptionGuide}
+            <Link
+              to="/ghidul-adoptatorului"
+              className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {h.adoptionGuide || 'Ghidul adoptatorului'}
             </Link>
 
             <hr className="mobile-menu-divider" />
 
-            <Link to={favoritesPath} className={`nav-item ${location.pathname === favoritesPath ? 'active' : ''}`} onClick={closeMenu}>
+            <Link
+              to={favoritesPath}
+              className={`nav-item ${location.pathname === favoritesPath ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
               {`${h.favorites}${favoritesCount > 0 ? ` (${favoritesCount})` : ''}`}
             </Link>
-            <Link to={requestsPath} className={`nav-item ${location.pathname === requestsPath ? 'active' : ''}`} onClick={closeMenu}>
+            <Link
+              to={requestsPath}
+              className={`nav-item ${location.pathname === requestsPath ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
               {h.myAdoptionRequests}
             </Link>
-            <Link to="/notificari" className={`nav-item ${location.pathname === '/notificari' ? 'active' : ''}`} onClick={closeMenu}>
+            <Link
+              to="/notificari"
+              className={`nav-item ${location.pathname === '/notificari' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
               {`${h.notifications}${notificationsCount > 0 ? ` (${notificationsCount})` : ''}`}
             </Link>
-            <Link to={profilePath} className={`nav-item ${location.pathname === profilePath ? 'active' : ''}`} onClick={closeMenu}>
+            <Link
+              to={profilePath}
+              className={`nav-item ${location.pathname === profilePath ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
               {h.myProfile}
             </Link>
 
@@ -253,14 +277,50 @@ export default function HeaderLogin() {
           </>
         ) : (
           <>
-            <Link to="/" className={`nav-item ${location.pathname === '/' ? 'active' : ''}`} onClick={closeMenu}>{t.navHome}</Link>
-            <Link to="/ghidul-adoptatorului" className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`} onClick={closeMenu}>{t.navGuide}</Link>
-            <Link to="/catalog" className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`} onClick={closeMenu}>{t.navCatalog}</Link>
-            <Link to="/adaposturi" className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`} onClick={closeMenu}>{t.navShelters}</Link>
-            <Link to="/colaborari" className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`} onClick={closeMenu}>{t.navCollaborators}</Link>
-            <Link to="/despre-noi" className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`} onClick={closeMenu}>{t.navAbout}</Link>
+            <Link to="/" className={`nav-item ${location.pathname === '/' ? 'active' : ''}`} onClick={closeMenu}>
+              {t.navHome}
+            </Link>
+            <Link
+              to="/ghidul-adoptatorului"
+              className={`nav-item ${location.pathname === '/ghidul-adoptatorului' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navGuide}
+            </Link>
+            <Link
+              to="/catalog"
+              className={`nav-item ${location.pathname === '/catalog' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navCatalog}
+            </Link>
+            <Link
+              to="/adaposturi"
+              className={`nav-item ${location.pathname === '/adaposturi' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navShelters}
+            </Link>
+            <Link
+              to="/colaborari"
+              className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navCollaborators}
+            </Link>
+            <Link
+              to="/despre-noi"
+              className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navAbout}
+            </Link>
 
-            <Link to="/login" className={`btn-auth-mobile ${location.pathname === '/login' ? 'active' : ''}`} onClick={closeMenu}>
+            <Link
+              to="/login"
+              className={`btn-auth-mobile ${location.pathname === '/login' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
               {t.navLogin || 'Autentificare'}
             </Link>
           </>
@@ -268,17 +328,24 @@ export default function HeaderLogin() {
       </nav>
 
       <div className="header-actions">
-        {user ? (
+        {isAuthenticated ? (
           <div className="user-header-controls">
-            {/* Buton Favorite */}
             <Link to={favoritesPath} className="header-icon-btn" aria-label={h.favoritesAria}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" />
               </svg>
               {favoritesCount > 0 && <span className="header-icon-badge">{favoritesCount}</span>}
             </Link>
 
-            {/* Buton Notificări + Pop-up */}
             <div className="notifications-wrapper" ref={notificationsRef}>
               <button
                 type="button"
@@ -290,7 +357,16 @@ export default function HeaderLogin() {
                   setDropdownOpen(false);
                 }}
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
@@ -301,26 +377,34 @@ export default function HeaderLogin() {
                 <div className="notifications-popup" role="dialog" aria-label={h.notifications}>
                   <div className="notifications-popup-header">
                     <h4 className="notifications-popup-title">{h.notifications}</h4>
-                    <button
-                      type="button"
-                      className="notifications-mark-read"
-                      onClick={handleMarkAllAsRead}
-                    >
-                      {lang === 'en' ? 'Mark all as read' : 'Marchează-le ca citite'}
-                    </button>
+                    {notificationsCount > 0 && (
+                      <button
+                        type="button"
+                        className="notifications-mark-read"
+                        onClick={handleMarkAllAsRead}
+                      >
+                        {lang === 'en' ? 'Mark all as read' : 'Marchează-le ca citite'}
+                      </button>
+                    )}
                   </div>
 
                   <div className="notifications-popup-list">
-                    {notifications.map((item) => (
-                      <div key={item.id} className="notification-entry">
-                        <span className={`notification-dot ${item.unread ? 'is-active' : 'is-read'}`} />
-                        <div className="notification-content">
-                          <p className="notification-title">{item.title}</p>
-                          <p className="notification-desc">{item.description}</p>
-                          <span className="notification-time">{item.timeAgo}</span>
+                    {notifications.length === 0 ? (
+                      <p className="notification-desc" style={{ padding: '12px 16px', margin: 0 }}>
+                        {lang === 'en' ? 'No notifications right now.' : 'Nu ai notificări.'}
+                      </p>
+                    ) : (
+                      notifications.map((item) => (
+                        <div key={item.id} className="notification-entry">
+                          <span className={`notification-dot ${item.unread ? 'is-active' : 'is-read'}`} />
+                          <div className="notification-content">
+                            <p className="notification-title">{item.title}</p>
+                            <p className="notification-desc">{item.description}</p>
+                            <span className="notification-time">{item.timeAgo}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
 
                   <div className="notifications-popup-footer">
@@ -336,7 +420,6 @@ export default function HeaderLogin() {
               )}
             </div>
 
-            {/* Pill maro cu dropdown */}
             <div className="user-menu-wrapper" ref={dropdownRef}>
               <button
                 type="button"
@@ -347,12 +430,30 @@ export default function HeaderLogin() {
                 }}
                 aria-expanded={dropdownOpen}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                   <circle cx="12" cy="7" r="4" />
                 </svg>
                 <span>{`${h.greeting}, ${displayName}`}</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
               </button>
@@ -383,10 +484,16 @@ export default function HeaderLogin() {
         )}
 
         <div className="lang-toggle">
-          <button className={`lang-btn ${lang === 'ro' ? 'active' : ''}`} onClick={() => changeLanguage('ro')}>
+          <button
+            className={`lang-btn ${lang === 'ro' ? 'active' : ''}`}
+            onClick={() => changeLanguage('ro')}
+          >
             RO
           </button>
-          <button className={`lang-btn ${lang === 'en' ? 'active' : ''}`} onClick={() => changeLanguage('en')}>
+          <button
+            className={`lang-btn ${lang === 'en' ? 'active' : ''}`}
+            onClick={() => changeLanguage('en')}
+          >
             EN
           </button>
         </div>
@@ -398,7 +505,15 @@ export default function HeaderLogin() {
           aria-expanded={isMenuOpen}
         >
           {isMenuOpen ? (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F2C20" strokeWidth="2" strokeLinecap="round">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#3F2C20"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
