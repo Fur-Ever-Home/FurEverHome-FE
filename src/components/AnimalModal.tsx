@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../config";
 /*Agnes*/
 /*import React, { useState } from "react";*/
@@ -6,6 +7,8 @@ import { createPortal } from "react-dom";
 import { useLanguage } from "../useLanguage";
 import { useAuthSession } from "../useAuthSession";
 import { translations, translateTemperament, translateColor } from "../translations";
+import { addPendingIntent } from "../pendingIntent";
+import { mockAnimals as animalsMock } from "../data/animalsMock";
 import FavoriteBtn from "./FavoriteBtn";
 import "./AnimalModal.css";
 import AuthRequiredModal from "./AuthRequiredModal";
@@ -51,7 +54,7 @@ interface AnimalModalProps {
     childFriendly?: boolean;
     noAllergies?: boolean;
     /*Agnes*/
-    
+
     descriptionRo?: string;
     descriptionEn?: string;
   };
@@ -59,16 +62,51 @@ interface AnimalModalProps {
   isDistanceMode?: boolean;
 }
 
-/*export const AnimalModal: React.FC<AnimalModalProps> = ({ animal, onClose, isDistanceMode }) => {
-  const { lang } = useLanguage();
-  const t = translations[lang as keyof typeof translations] || translations.ro;
+function hasStoredAuthSession(): boolean {
+  try {
+    const exactKeys = [
+      "user",
+      "authUser",
+      "currentUser",
+      "fureverhome_user",
+      "fureverhome_session",
+      "fureverhome_auth",
+      "auth_user",
+      "session",
+      "token",
+      "authToken",
+      "accessToken",
+    ];
 
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMessage, setAuthMessage] = useState("");
+    const storages = [localStorage, sessionStorage];
 
-  if (!animal) return null; */
-  export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal, onClose, isDistanceMode }) => {
+    for (const store of storages) {
+      for (const key of exactKeys) {
+        const val = store.getItem(key);
+        if (val && val.trim() && val !== "null" && val !== "undefined" && val !== "{}") {
+          return true;
+        }
+      }
+
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (!key) continue;
+        if (/user|auth|session|token|furever/i.test(key)) {
+          const val = store.getItem(key);
+          if (val && val.trim() && val !== "null" && val !== "undefined" && val !== "{}") {
+            return true;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignoră erorile de storage
+  }
+  return false;
+}
+
+export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal, onClose, isDistanceMode }) => {
+  const navigate = useNavigate();
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
 
@@ -97,17 +135,42 @@ interface AnimalModalProps {
       })
       .catch((err) => console.error("[Agnes] Eroare fetch detalii animal:", err));
   }, [initialAnimal, lang]);
-  if (!animal) return null;
 
   const { user } = useAuthSession();
-  const isLoggedIn = Boolean(user);
+  const isLoggedIn = Boolean(user) || hasStoredAuthSession();
 
+  if (!animal) return null;
 
   // Preluăm lista de imagini (cu fallback la imageUrl/image dacă arrays lipsește)
   const imagesList: string[] =
     animal.images && animal.images.length > 0
       ? animal.images
       : [animal.imageUrl || animal.image || dogIcon];
+
+  const getResolvedAnimalImage = () => {
+    const mockMatch = (animalsMock as any[]).find(
+      (item) =>
+        (animal.id !== undefined && String(item?.id) === String(animal.id)) ||
+        (animal.name &&
+          String(item?.name || "").trim().toLowerCase() ===
+            String(animal.name).trim().toLowerCase())
+    );
+
+    const candidates = [
+      animal.imageUrl,
+      animal.image,
+      Array.isArray(animal.images) ? animal.images[0] : "",
+      mockMatch?.imageUrl,
+      mockMatch?.image,
+      Array.isArray(mockMatch?.images) ? mockMatch.images[0] : "",
+    ];
+
+    const validUrl = candidates.find(
+      (src) => typeof src === "string" && src.trim() !== "" && src !== dogIcon
+    );
+
+    return validUrl ? validUrl.trim() : "";
+  };
 
   const handleNextImage = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -131,8 +194,8 @@ interface AnimalModalProps {
     if (lower.includes("alt") || lower.includes("other")) return t.speciesOther || "Other";
     return species;
   };
-   
-const translateAge = (age: string | number) => {
+
+  const translateAge = (age: string | number) => {
     if (!age) return "";
     const str = String(age);
     if (lang?.toLowerCase() !== "en") return str;
@@ -171,11 +234,20 @@ const translateAge = (age: string | number) => {
     }
     return val;
   };
-  
 
-  // <-- ADAUGĂ ACESTE DOUĂ FUNCȚII
   const handleDonatieClick = () => {
+    const animalId = animal.id ?? animal.name;
+    const shelterName = animal.shelter || animal.location || "Fundația Sky";
+    const resolvedImage = getResolvedAnimalImage();
+
     if (!isLoggedIn) {
+      addPendingIntent("donation", {
+        id: animalId,
+        name: animal.name,
+        shelter: shelterName,
+        imageUrl: resolvedImage,
+        images: resolvedImage ? [resolvedImage] : animal.images,
+      });
       setAuthMessage(
         lang?.toLowerCase() === "en"
           ? `To donate for ${animal.name}, you need to be logged in`
@@ -184,10 +256,68 @@ const translateAge = (age: string | number) => {
       setIsAuthModalOpen(true);
       return;
     }
+
+    const sexLabel =
+      (animal.sex || animal.gender || "").toLowerCase().includes("masc") ||
+      (animal.sex || animal.gender || "").toLowerCase().includes("male")
+        ? "Mascul"
+        : "Femelă";
+
+    const detailsLine = `${sexLabel} · ${animal.age} · ${animal.size} · ${shelterName}`;
+    const storyText =
+      lang?.toLowerCase() === "en"
+        ? animal.descriptionEn || animal.description
+        : animal.descriptionRo || animal.description;
+
+    const donationPayload = {
+      id: `don-${String(animalId).toLowerCase()}`,
+      animalId,
+      animalName: animal.name,
+      shelterName,
+      animalImage: resolvedImage || dogIcon,
+      detailsLine,
+      description:
+        storyText ||
+        "Senior blând cu afecțiune cardiacă cronică — tratament zilnic și cazare încălzită.",
+      badgeLabel: isDistanceMode ? "Cazare permanentă" : "Donație",
+      amount: 50,
+      currency: "RON",
+      frequency: "monthly" as const,
+      status: "active" as const,
+      statusBadge: "Activă",
+      monthlyGoal: 500,
+      monthlyRaised: 100,
+    };
+
+    onClose();
+    navigate("/plata-card", {
+      state: {
+        from: "catalog",
+        animalId,
+        animalName: animal.name,
+        shelterName,
+        animalImage: resolvedImage || dogIcon,
+        amount: 50,
+        frequency: "monthly",
+        animal,
+        donation: donationPayload,
+      },
+    });
   };
 
   const handleProgrameazaVizitaClick = () => {
+    const animalId = animal.id ?? animal.name;
+    const shelterName = animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou";
+    const resolvedImage = getResolvedAnimalImage();
+
     if (!isLoggedIn) {
+      addPendingIntent("visit", {
+        id: animalId,
+        name: animal.name,
+        shelter: shelterName,
+        imageUrl: resolvedImage,
+        images: resolvedImage ? [resolvedImage] : animal.images,
+      });
       setAuthMessage(
         lang?.toLowerCase() === "en"
           ? `To schedule a visit with ${animal.name}, you need to be logged in`
@@ -196,18 +326,29 @@ const translateAge = (age: string | number) => {
       setIsAuthModalOpen(true);
       return;
     }
+
+    addPendingIntent("visit", {
+      id: animalId,
+      name: animal.name,
+      shelter: shelterName,
+      imageUrl: resolvedImage,
+      images: resolvedImage ? [resolvedImage] : animal.images,
+    });
+
+    onClose();
+    navigate(`/formular-adoptie/${encodeURIComponent(String(animalId))}`, {
+      state: { animal },
+    });
   };
-    
-  
 
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        
+
         {/* Buton X pentru MOBIL (Stânga sus) */}
-        <button 
+        <button
           type="button"
-          className="modal-close-btn mobile-only-left-close" 
+          className="modal-close-btn mobile-only-left-close"
           onClick={onClose}
           aria-label="Închide"
         >
@@ -215,9 +356,9 @@ const translateAge = (age: string | number) => {
         </button>
 
         {/* Buton X pentru DESKTOP (Dreapta sus) */}
-        <button 
+        <button
           type="button"
-          className="modal-close-btn desktop-only-close" 
+          className="modal-close-btn desktop-only-close"
           onClick={onClose}
           aria-label="Închide"
         >
@@ -240,20 +381,20 @@ const translateAge = (age: string | number) => {
                 </>
               )}
 
-              <img 
-                src={imagesList[currentImageIndex] || dogIcon} 
-                alt={animal.name} 
+              <img
+                src={imagesList[currentImageIndex] || dogIcon}
+                alt={animal.name}
                 className="modal-main-img"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
                   e.currentTarget.src = dogIcon;
                 }}
               />
-              
+
               <div className="image-dots">
                 {imagesList.map((_, idx) => (
-                  <span 
-                    key={idx} 
+                  <span
+                    key={idx}
                     className={`dot ${idx === currentImageIndex ? "active" : ""}`}
                     onClick={() => setCurrentImageIndex(idx)}
                   />
@@ -263,7 +404,7 @@ const translateAge = (age: string | number) => {
 
             <div className="thumbnails-row">
               {imagesList.map((img, idx) => (
-                <img 
+                <img
                   key={idx}
                   src={img || dogIcon}
                   alt={`thumbnail-${idx}`}
@@ -280,12 +421,11 @@ const translateAge = (age: string | number) => {
 
           {/* COLOANA DREAPTA: Detalii animăluț */}
           <div className="modal-details-section">
-            
+
             {/* Zona cu scroll pentru informații */}
             <div className="modal-details-scrollable">
               <h2 className="animal-name">{animal.name}</h2>
 
-              
               {!isDistanceMode && (
                 <span className="status-badge available">
                   {lang?.toLowerCase() === "en"
@@ -294,12 +434,12 @@ const translateAge = (age: string | number) => {
                 </span>
               )}
 
-             <p className="location-info">
-  <strong>{t.locationLabel || "Locație"}:</strong> {animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou"}
-</p>
-<p className="location-info">
-  <strong>{t.locationTypeLabel || "Tip locație"}:</strong> {translateLocationType(animal.locationType)}
-</p>
+              <p className="location-info">
+                <strong>{t.locationLabel || "Locație"}:</strong> {animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou"}
+              </p>
+              <p className="location-info">
+                <strong>{t.locationTypeLabel || "Tip locație"}:</strong> {translateLocationType(animal.locationType)}
+              </p>
 
               <div className="details-columns-container">
                 {/* Detalii cheie */}
@@ -327,9 +467,9 @@ const translateAge = (age: string | number) => {
                       <strong>{t.temperament || "Temperament"}:</strong> {translateTemperament(animal.temperament, lang)}
                     </li>
                     <li>
-  <img src={dropIcon} alt="color" className="detail-icon-img" />
-  <strong>{t.color || "Culoare"}:</strong> {translateColor(animal.color, lang)}
-</li>
+                      <img src={dropIcon} alt="color" className="detail-icon-img" />
+                      <strong>{t.color || "Culoare"}:</strong> {translateColor(animal.color, lang)}
+                    </li>
                   </ul>
                 </div>
 
@@ -368,16 +508,17 @@ const translateAge = (age: string | number) => {
                   </ul>
                 </div>
               </div>
+
               {/* SECȚIUNE NOUĂ: Descriere și informații extra pentru scroll */}
               <div className="animal-description-section" style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #e8e2d8" }}>
                 <h3 style={{ fontSize: "1.05rem", color: "#3F2C20", marginBottom: "8px" }}>
                   {lang?.toLowerCase() === "en" ? `${animal.name}'s Story` : `Povestea lui ${animal.name}`}
                 </h3>
                 <p style={{ fontSize: "0.92rem", lineHeight: "1.6", color: "#5d534a", marginBottom: isDistanceMode ? "0" : "14px", whiteSpace: "pre-line" }}>
-  {lang?.toLowerCase() === "en"
-    ? (animal.descriptionEn || animal.description || `${animal.name} is a gentle and lively soul eagerly waiting for a loving family.`)
-    : (animal.descriptionRo || animal.description || `${animal.name} este un suflet blând și plin de viață care așteaptă cu nerăbdare o familie iubitoare.`)}
-</p>
+                  {lang?.toLowerCase() === "en"
+                    ? (animal.descriptionEn || animal.description || `${animal.name} is a gentle and lively soul eagerly waiting for a loving family.`)
+                    : (animal.descriptionRo || animal.description || `${animal.name} este un suflet blând și plin de viață care așteaptă cu nerăbdare o familie iubitoare.`)}
+                </p>
 
                 {!isDistanceMode && (
                   <div style={{ backgroundColor: "#f7f3ed", padding: "12px 14px", borderRadius: "10px", fontSize: "0.88rem", color: "#5d534a" }}>
@@ -392,9 +533,6 @@ const translateAge = (age: string | number) => {
               </div>
             </div>
 
-            
-
-            {/* Secțiunea de butoane (fixă jos) */}
             {/* Secțiunea de butoane (fixă jos) */}
             <div className="modal-actions-container">
 
@@ -416,16 +554,16 @@ const translateAge = (age: string | number) => {
                   {lang === "en" ? "Donate" : "Donează"}
                 </button>
               ) : (
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   className="btn-schedule"
                   onClick={handleProgrameazaVizitaClick}
                 >
                   {t.scheduleVisit || (lang === "en" ? "Schedule a visit" : "Programează o vizită")}
                 </button>
               )}
-              
-              <button 
+
+              <button
                 type="button"
                 className="btn-share"
                 onClick={() => {
@@ -440,9 +578,6 @@ const translateAge = (age: string | number) => {
                     alert("Link-ul a fost copiat în clipboard!");
                   }
                 }}
-                
-
-
                 title="Distribuie profilul"
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -456,17 +591,15 @@ const translateAge = (age: string | number) => {
         </div>
       </div>
 
-      <AuthRequiredModal 
-  isOpen={isAuthModalOpen} 
-  onClose={() => setIsAuthModalOpen(false)} 
-  message={authMessage} 
-  buttonText={t.favModalLoginBtn}
-/>
+      <AuthRequiredModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        message={authMessage}
+        buttonText={t.favModalLoginBtn}
+      />
     </div>,
     document.body
   );
 };
 
-
 export default AnimalModal;
-

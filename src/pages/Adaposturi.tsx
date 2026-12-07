@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
+/*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import type { ShelterMapPoint } from '../components/ShelterMap';
@@ -216,7 +216,7 @@ export default function Adaposturi() {
   return (
     <>
       <div className="adaposturi-page">
-        <Header />
+       {/* <Header />*/}
         
         {/* Prima secțiune: Antet, Căutare, Filtre și Contor */}
         <section className="adaposturi-hero-section">

@@ -1,5 +1,4 @@
 import { mockAnimals as animalsMock } from '../data/animalsMock';
-import Header from '../components/Header';
 import imagine from '../assets/sectiune1.2.png';
 import dogIcon from '../assets/dog-icon.svg';
 import catIcon from '../assets/cat-icon.svg';
@@ -116,8 +115,7 @@ const handleCardClick = (animalId: number, animalDataForModal: any) => {
 
   return (
     <>
-      <div className="home-page">
-        <Header />
+     <div className="nume-clasa-din-home-css">
          
         {/* Secțiunea Hero */}
         <main className="hero-section flex flex-col-reverse md:flex-row items-center justify-between p-4 md:p-12 gap-8">
@@ -294,7 +292,7 @@ const handleCardClick = (animalId: number, animalDataForModal: any) => {
             </Link>
           </div>
        </section>
-       </div>
+       
         {selectedAnimal && (
         <AnimalModal 
           animal={selectedAnimal} 
@@ -302,7 +300,7 @@ const handleCardClick = (animalId: number, animalDataForModal: any) => {
         />
       )}
       
-
+</div>
        <Footer />
        <FloatingBtn />
     </>

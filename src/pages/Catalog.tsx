@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { AnimalCard } from '../components/AnimalCard';
@@ -427,7 +426,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
         }
       `}</style>
 
-      <Header />
+      
       
       <div className="catalog-layout-container">
         <FilterSidebar
@@ -714,7 +713,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               onClick={() => handleMobileScroll('right')}
               aria-label="Următor"
             >
-              ›
+              
             </button>
           </div>
 

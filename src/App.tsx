@@ -1,7 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { API_BASE_URL } from './config';
+import { useAuthSession } from './useAuthSession';
+import Header from './components/Header';
+import HeaderLogin from './components/headerLogin.tsx';
 import './components/Header.css';
+import './components/headerLogin.css';
+import FormularAdoptie from './pages/FormularAdoptie';
+
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 // Încărcare leneșă (code-splitting) pentru fiecare rută
@@ -13,6 +19,14 @@ const Colaborari = lazy(() => import('./pages/Colaborari'));
 const DespreNoi = lazy(() => import('./pages/DespreNoi'));
 const Login = lazy(() => import('./pages/Login'));
 const AnimalProfile = lazy(() => import('./pages/AnimalProfile'));
+const PanoulMeu = lazy(() => import('./pages/PanoulMeu'));
+const Favorite = lazy(() => import('./pages/Favorite'));
+const CereriAdoptie = lazy(() => import('./pages/CereriAdoptie'));
+const ProfilulMeu = lazy(() => import('./pages/ProfilulMeu'));
+const DetaliiCerere = lazy(() => import('./pages/DetaliiCerere'));
+const DetaliiDonatie = lazy(() => import('./pages/DetaliiDonatie'));
+const PlataCard = lazy(() => import('./pages/PlataCard'));
+const ConfirmareDonatie = lazy(() => import('./pages/ConfirmareDonatie'));
 
 // Pagini legale
 const InformatiiLegale = lazy(() => import('./components/informatii_legale'));
@@ -20,31 +34,60 @@ const PoliticaConfidentialitate = lazy(() => import('./components/politica-confi
 const PoliticaCookies = lazy(() => import('./components/politica-cookies'));
 const GDPR = lazy(() => import('./components/GDPR'));
 
+function ActiveHeader() {
+  const { user } = useAuthSession();
+  const hasCachedUser = (() => {
+    try {
+      return Boolean(window.localStorage.getItem('fureverhome_auth_user_cache'));
+    } catch {
+      return false;
+    }
+  })();
+
+  const isLoggedIn = Boolean(user || hasCachedUser);
+
+  return isLoggedIn ? <HeaderLogin /> : <Header />;
+}
+
 export default function App() {
   // Trezește instanța Render în fundal fără a bloca randarea UI-ului
- useEffect(() => {
+  useEffect(() => {
     fetch(`${API_BASE_URL}/api/animals/count`).catch(() => {});
   }, []);
 
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#FDFBF7' }} />}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/ghidul-adoptatorului" element={<GhidulAdoptatorului />} />
-        <Route path="/catalog" element={<Catalog />} />
-        <Route path="/adaposturi" element={<Adaposturi />} />
-        <Route path="/colaborari" element={<Colaborari />} />
-        <Route path="/despre-noi" element={<DespreNoi />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/animal/:id" element={<AnimalProfile />} />
+    <>
+      <ActiveHeader />
+      <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#FDFBF7' }} />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/ghidul-adoptatorului" element={<GhidulAdoptatorului />} />
+          <Route path="/catalog" element={<Catalog />} />
+          <Route path="/adaposturi" element={<Adaposturi />} />
+          <Route path="/colaborari" element={<Colaborari />} />
+          <Route path="/despre-noi" element={<DespreNoi />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/animal/:id" element={<AnimalProfile />} />
+          <Route path="/panoul-meu" element={<PanoulMeu />} />
+          <Route path="/favorite" element={<Favorite />} />
+          <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
+          <Route path="/profilul-meu" element={<ProfilulMeu />} />
+          <Route path="/detalii-cerere/:id" element={<DetaliiCerere />} />
+          <Route path="/detalii-donatie" element={<DetaliiDonatie />} />
+          <Route path="/detalii-donatie/:id" element={<DetaliiDonatie />} />
+          <Route path="/formular-adoptie/:id" element={<FormularAdoptie />} />
+          <Route path="/plata-card" element={<PlataCard />} />
+          <Route path="/plata-card/:id" element={<PlataCard />} />
+          <Route path="/confirmare-donatie" element={<ConfirmareDonatie />} />
 
-        {/* Rutele pentru paginile legale */}
-        <Route path="/informatii-legale" element={<InformatiiLegale />} />
-        <Route path="/politica-confidentialitate" element={<PoliticaConfidentialitate />} />
-        <Route path="/politica-cookies" element={<PoliticaCookies />} />
-        <Route path="/GDPR" element={<GDPR />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </Suspense>
+          {/* Rutele pentru paginile legale */}
+          <Route path="/informatii-legale" element={<InformatiiLegale />} />
+          <Route path="/politica-confidentialitate" element={<PoliticaConfidentialitate />} />
+          <Route path="/politica-cookies" element={<PoliticaCookies />} />
+          <Route path="/GDPR" element={<GDPR />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    </>
   );
 }

@@ -8,15 +8,29 @@ html, body {
   overflow-x: hidden;
   margin: 0;
   padding: 0;
+  background-color: #f7f4ed;
+
 }
 
 /* Fix pentru containerul paginii Home */
-.home-page {
+home-page {
   width: 100%;
   max-width: 100%;
+  min-height: 100vh;
   overflow-x: hidden;
   box-sizing: border-box;
+  background-color: #f7f4ed;
 }
+.hero-image {
+  width: 534px;
+  height: 334px;
+  object-fit: cover;
+  display: block;
+  border-radius: 20px;
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 100%);
+  mask-image: radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 100%);
+}
+
 
 /* Secțiunile principale se extind pe tot ecranul */
 .hero-section,
