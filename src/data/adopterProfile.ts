@@ -97,7 +97,11 @@ export async function fetchAdopterProfile(
   const response = await fetch(profileUrl, { credentials: 'include', signal });
   if (!response.ok) throw new Error(`Profile API returned ${response.status}`);
 
-  const data = await response.json();
+  return decodeAdopterProfile(await response.json());
+}
+
+export function decodeAdopterProfile(value: unknown): AdopterProfile {
+  const data = value as Record<string, unknown>;
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Invalid adopter profile response');
   }
@@ -132,4 +136,30 @@ export async function saveAdopterProfile(
     signal,
   });
   if (!response.ok) throw new Error(`Profile API returned ${response.status}`);
+}
+
+const LOCAL_PROFILE_PREFIX = 'fureverhome_adopter_profile_';
+
+export function readLocalProfile(email: string): AdopterProfile | null {
+  try {
+    const raw = localStorage.getItem(`${LOCAL_PROFILE_PREFIX}${email}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as AdopterProfile;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalProfile(
+  email: string,
+  profile: AdopterProfile
+): void {
+  try {
+    localStorage.setItem(
+      `${LOCAL_PROFILE_PREFIX}${email}`,
+      JSON.stringify(profile)
+    );
+  } catch {
+    // ignoră erorile de storage
+  }
 }

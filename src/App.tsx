@@ -6,7 +6,6 @@ import Header from './components/Header';
 import HeaderLogin from './components/headerLogin.tsx';
 import './components/Header.css';
 import './components/headerLogin.css';
-import FormularAdoptie from './pages/FormularAdoptie';
 
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -19,6 +18,7 @@ const Colaborari = lazy(() => import('./pages/Colaborari'));
 const DespreNoi = lazy(() => import('./pages/DespreNoi'));
 const Login = lazy(() => import('./pages/Login'));
 const AnimalProfile = lazy(() => import('./pages/AnimalProfile'));
+const FormularAdoptie = lazy(() => import('./pages/FormularAdoptie'));
 const PanoulMeu = lazy(() => import('./pages/PanoulMeu'));
 const Favorite = lazy(() => import('./pages/Favorite'));
 const CereriAdoptie = lazy(() => import('./pages/CereriAdoptie'));

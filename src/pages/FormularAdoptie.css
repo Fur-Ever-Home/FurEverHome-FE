@@ -1,0 +1,166 @@
+.preadoption-main {
+  box-sizing: border-box;
+  width: min(1120px, 100%);
+}
+
+.preadoption-header h1 {
+  margin: 0 0 10px;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.preadoption-header p {
+  margin: 0 0 10px;
+}
+
+.preadoption-animal {
+  font-weight: 700;
+}
+
+.preadoption-modes,
+.preadoption-steps,
+.preadoption-summary {
+  margin: 18px 0;
+  border: 1px solid #e6dbcd;
+  border-radius: 14px;
+  background: #fffdf9;
+  padding: 12px;
+}
+
+.preadoption-modes,
+.preadoption-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preadoption-actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.preadoption-modes button,
+.preadoption-steps button,
+.preadoption-secondary,
+.preadoption-primary {
+  min-height: 40px;
+  border-radius: 18px;
+  padding: 8px 14px;
+  border: 1px solid #c9b8a2;
+  color: #3f2c20;
+  background: #fffdf9;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preadoption-modes [aria-pressed='true'],
+.preadoption-steps [aria-current='step'],
+.preadoption-primary {
+  background: #3f2c20;
+  border-color: #3f2c20;
+  color: #fffaf1;
+}
+
+.preadoption-steps {
+  overflow-x: auto;
+}
+
+.preadoption-steps ol {
+  min-width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 6px;
+}
+
+.preadoption-steps li {
+  flex: 1 0 auto;
+}
+
+.preadoption-steps button {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.preadoption-page button:disabled {
+  cursor: default;
+}
+
+.preadoption-fields {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.preadoption-terms {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.preadoption-terms legend {
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.preadoption-terms label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.preadoption-terms input {
+  accent-color: #52774a;
+}
+
+.preadoption-signature {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 16px;
+  font-weight: 700;
+}
+
+.preadoption-signature canvas {
+  display: block;
+  width: min(100%, 480px);
+  height: 132px;
+  border: 1px solid #c9b8a2;
+  border-radius: 10px;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.preadoption-summary {
+  background: #f5ebd8;
+  margin-bottom: 12px;
+}
+
+.preadoption-summary h3,
+.preadoption-summary dd {
+  margin: 0;
+}
+
+.preadoption-summary dl {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+}
+
+.preadoption-summary dt {
+  font-weight: 700;
+}
+
+.preadoption-note {
+  margin: 12px 0 0 !important;
+}
+
+@media (max-width: 520px) {
+  .preadoption-actions button {
+    flex: 1 1 auto;
+  }
+}

@@ -216,8 +216,10 @@ export default function Login() {
         return;
       }
       const targetPath = user.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
-      const returnToProfile = user.role === 'adopter' && location.state?.returnTo === adopterProfilePath;
-      navigate(returnToProfile ? adopterProfilePath : targetPath, { replace: true });
+      const returnTo = location.state?.returnTo;
+      const canReturn = user.role === 'adopter' && typeof returnTo === 'string'
+        && (returnTo === adopterProfilePath || /^\/formular-adoptie\/[^/]+$/.test(returnTo));
+      navigate(canReturn ? returnTo : targetPath, { replace: true });
     } catch {
       setErrorMsg(t.errGeneric);
     } finally {

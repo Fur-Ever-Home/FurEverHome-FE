@@ -272,7 +272,17 @@ export default function AnimalProfile() {
       setIsAuthModalOpen(true);
       return;
     }
-    alert(lang === 'en' ? 'Visit scheduled!' : 'Vizită programată!');
+    const animalId = rawAnimal.id ?? rawAnimal.id_animal ?? id;
+    if (animalId == null) return;
+    addPendingIntent('visit', {
+      id: animalId,
+      name: animalName,
+      shelter: shelterDisplay,
+      imageUrl: resolvedImage,
+    });
+    navigate(`/formular-adoptie/${encodeURIComponent(String(animalId))}`, {
+      state: { animal: { ...rawAnimal, name: animalName, shelter: shelterDisplay } },
+    });
   };
 
   return (
