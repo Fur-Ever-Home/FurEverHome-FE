@@ -6,6 +6,13 @@ import FloatingBtn from '../components/floating-btn';
 import { API_BASE_URL } from '../config';
 import { useLanguage } from '../useLanguage';
 import { colaborariTranslations } from '../colaborariTranslations';
+import {
+  sanitizeDecimalNumber,
+  sanitizeEmail,
+  sanitizePersonName,
+  sanitizePhone,
+  stripEmojis,
+} from '../utils/inputSanitizers';
 import './Colaborari.css';
 import './Colaborari.mobile.css';
 
@@ -13,7 +20,6 @@ export default function Colaborari() {
   const { lang } = useLanguage();
   const t = colaborariTranslations[lang] || colaborariTranslations.ro;
 
-  // Derulare la începutul paginii când este deschisă (sau derulare la secțiune dacă există hash)
   useEffect(() => {
     if (window.location.hash) {
       const id = window.location.hash.replace('#', '');
@@ -26,7 +32,6 @@ export default function Colaborari() {
     window.scrollTo(0, 0);
   }, []);
 
-  // Statistici: Valori implicite din Figma cu suport pentru preluare din backend când devine disponibil
   const [stats, setStats] = useState({
     partners: t.statPartnersNum,
     sponsors: t.statSponsorsNum,
@@ -56,9 +61,7 @@ export default function Colaborari() {
           });
         }
       })
-      .catch(() => {
-        // Păstrează valorile implicite dacă backend-ul este în cold-start
-      })
+      .catch(() => {})
       .finally(() => clearTimeout(timeoutId));
 
     return () => {
@@ -89,7 +92,8 @@ export default function Colaborari() {
     adapost: 'oricare',
   });
   const [donSubmitted, setDonSubmitted] = useState(false);
-interface CentruOption {
+
+  interface CentruOption {
     id: number;
     nume: string;
   }
@@ -112,9 +116,7 @@ interface CentruOption {
           setCentre(mapped);
         }
       })
-      .catch(() => {
-        // Evită blocarea paginii în cascadă dacă serverul răspunde greu
-      })
+      .catch(() => {})
       .finally(() => clearTimeout(timeoutId));
 
     return () => {
@@ -122,10 +124,7 @@ interface CentruOption {
       controller.abort();
     };
   }, []);
-  // Calcul dinamic donație conform tarifelor exacte:
-  // - Netopia Payments: 1.19% + 0.30 RON per tranzacție
-  // - Comision platformă: 3%
-  // - Adăposturi: Restul sumei donate (aprox. 95%)
+
   const currentTotalAmount =
     selectedAmount === 'custom'
       ? parseFloat(customAmount) > 0
@@ -176,12 +175,12 @@ interface CentruOption {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          numeComplet: volData.nume,
-          telefon: volData.telefon,
-          email: volData.email,
+          numeComplet: volData.nume.trim(),
+          telefon: volData.telefon.trim(),
+          email: volData.email.trim(),
           activitateDorita: volData.activitate,
           disponibilitate: volData.disponibilitate,
-          despreTine: volData.despreTine,
+          despreTine: volData.despreTine.trim(),
           acordGdpr: volData.gdpr,
         }),
       });
@@ -205,19 +204,18 @@ interface CentruOption {
       return;
     }
 
-    // Mapăm adăpostul selectat la id_centru din baza de date (null dacă e "oricare")
     const idCentruSelectat =
       donData.adapost === 'oricare' ? null : Number(donData.adapost);
 
-   try {
+    try {
       const response = await fetch(`${API_BASE_URL}/api/donatii`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          numeDonator: donData.nume,
-          emailDonator: donData.email,
+          numeDonator: donData.nume.trim(),
+          emailDonator: donData.email.trim(),
           suma: finalAmount,
           idCentru: idCentruSelectat,
           esteRecurenta: isRecurring,
@@ -421,10 +419,16 @@ interface CentruOption {
                       <input
                         id="vol-nume"
                         type="text"
+                        maxLength={100}
                         className="colab-input"
                         placeholder={t.placeholderFullName}
                         value={volData.nume}
-                        onChange={(e) => setVolData({ ...volData, nume: e.target.value })}
+                        onChange={(e) =>
+                          setVolData({
+                            ...volData,
+                            nume: sanitizePersonName(e.target.value),
+                          })
+                        }
                         required
                       />
                     </div>
@@ -435,10 +439,16 @@ interface CentruOption {
                       <input
                         id="vol-telefon"
                         type="tel"
+                        maxLength={20}
                         className="colab-input"
                         placeholder={t.placeholderPhone}
                         value={volData.telefon}
-                        onChange={(e) => setVolData({ ...volData, telefon: e.target.value })}
+                        onChange={(e) =>
+                          setVolData({
+                            ...volData,
+                            telefon: sanitizePhone(e.target.value),
+                          })
+                        }
                         required
                       />
                     </div>
@@ -451,10 +461,16 @@ interface CentruOption {
                     <input
                       id="vol-email"
                       type="email"
+                      maxLength={120}
                       className="colab-input"
                       placeholder={t.placeholderEmail}
                       value={volData.email}
-                      onChange={(e) => setVolData({ ...volData, email: e.target.value })}
+                      onChange={(e) =>
+                        setVolData({
+                          ...volData,
+                          email: sanitizeEmail(e.target.value),
+                        })
+                      }
                       required
                     />
                   </div>
@@ -510,10 +526,16 @@ interface CentruOption {
                     </label>
                     <textarea
                       id="vol-despre"
+                      maxLength={1500}
                       className="colab-textarea"
                       placeholder={t.placeholderAboutYou}
                       value={volData.despreTine}
-                      onChange={(e) => setVolData({ ...volData, despreTine: e.target.value })}
+                      onChange={(e) =>
+                        setVolData({
+                          ...volData,
+                          despreTine: stripEmojis(e.target.value),
+                        })
+                      }
                       rows={3}
                     />
                   </div>
@@ -598,10 +620,13 @@ interface CentruOption {
                       <input
                         type="number"
                         min="1"
+                        step="0.01"
                         className="colab-input"
                         placeholder={t.donCustomAmountPlaceholder}
                         value={customAmount}
-                        onChange={(e) => setCustomAmount(e.target.value)}
+                        onChange={(e) =>
+                          setCustomAmount(sanitizeDecimalNumber(e.target.value))
+                        }
                         autoFocus
                         required
                       />
@@ -672,10 +697,16 @@ interface CentruOption {
                       <input
                         id="don-nume"
                         type="text"
+                        maxLength={100}
                         className="colab-input"
                         placeholder={t.placeholderFullName}
                         value={donData.nume}
-                        onChange={(e) => setDonData({ ...donData, nume: e.target.value })}
+                        onChange={(e) =>
+                          setDonData({
+                            ...donData,
+                            nume: sanitizePersonName(e.target.value),
+                          })
+                        }
                         required
                       />
                     </div>
@@ -686,10 +717,16 @@ interface CentruOption {
                       <input
                         id="don-email"
                         type="email"
+                        maxLength={120}
                         className="colab-input"
                         placeholder={t.placeholderEmail}
                         value={donData.email}
-                        onChange={(e) => setDonData({ ...donData, email: e.target.value })}
+                        onChange={(e) =>
+                          setDonData({
+                            ...donData,
+                            email: sanitizeEmail(e.target.value),
+                          })
+                        }
                         required
                       />
                     </div>

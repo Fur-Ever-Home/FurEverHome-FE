@@ -198,7 +198,16 @@ const handleCardClick = (animalId: number, animalDataForModal: any) => {
               </div>
             </div>
 
-            <Link to="/catalog" className="btn-view-all">{t.btnViewAll}</Link>
+           <Link
+              to={
+                selectedSpecies
+                  ? `/catalog?categorie=${encodeURIComponent(selectedSpecies.toLowerCase())}`
+                  : '/catalog'
+              }
+              className="btn-view-all"
+            >
+              {t.btnViewAll}
+            </Link>
           </div>
 
           <div className="carousel-wrapper flex items-center w-full gap-2 md:gap-4 overflow-x-auto px-2">

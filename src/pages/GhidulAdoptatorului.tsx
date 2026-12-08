@@ -1,9 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 /*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
+import FloatingBtn from '../components/floating-btn';
 import './GhidulAdoptatorului.css';
 import { useLanguage } from '../useLanguage';
+import { useAuthSession } from '../useAuthSession';
 import { translations } from '../translations';
 
 type AdoptionMode = 'fizica' | 'distanta';
@@ -25,15 +27,63 @@ interface BrandItem {
   url: string;
 }
 
+const CHECKLIST_STORAGE_PREFIX = 'fureverhome_guide_checklist_';
+
+function getChecklistStorageKey(email: string): string {
+  return `${CHECKLIST_STORAGE_PREFIX}${email.trim().toLowerCase()}`;
+}
+
+function readUserChecklist(email: string): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(getChecklistStorageKey(email));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // ignoră erorile de storage
+  }
+  return {};
+}
+
+function writeUserChecklist(
+  email: string,
+  items: Record<string, boolean>
+): void {
+  try {
+    window.localStorage.setItem(
+      getChecklistStorageKey(email),
+      JSON.stringify(items)
+    );
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
 const GhidulAdoptatorului: React.FC = () => {
   const navigate = useNavigate();
   const { lang } = useLanguage();
+  const { user } = useAuthSession();
   const t = translations[lang]?.adopterGuide || translations.ro.adopterGuide;
+
+  const userEmail = user?.email?.trim() || '';
 
   const [adoptionMode, setAdoptionMode] = useState<AdoptionMode>('fizica');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [activeSpecies, setActiveSpecies] = useState<SpeciesKey>('caini');
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(
+    () => (userEmail ? readUserChecklist(userEmail) : {})
+  );
+
+  // Sincronizează bifele la autentificare / delogare
+  useEffect(() => {
+    if (userEmail) {
+      setCheckedItems(readUserChecklist(userEmail));
+    } else {
+      setCheckedItems({});
+    }
+  }, [userEmail]);
 
   const brandsCarouselRef = useRef<HTMLDivElement | null>(null);
   const [brandScrollProgress, setBrandScrollProgress] = useState(28);
@@ -49,10 +99,16 @@ const GhidulAdoptatorului: React.FC = () => {
   };
 
   const toggleChecklistItem = (key: string) => {
-    setCheckedItems((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setCheckedItems((prev) => {
+      const next = {
+        ...prev,
+        [key]: !prev[key],
+      };
+      if (userEmail) {
+        writeUserChecklist(userEmail, next);
+      }
+      return next;
+    });
   };
 
   const currentSpeciesData: {
@@ -116,6 +172,14 @@ const GhidulAdoptatorului: React.FC = () => {
   const progressText = t.progressCount
     .replace('{checked}', String(checkedSpeciesItems))
     .replace('{total}', String(totalSpeciesItems));
+
+  const progressBannerDesc = userEmail
+    ? lang === 'en'
+      ? 'Check items off as you prepare. Your progress is saved to your account.'
+      : 'Bifează pe măsură ce te pregătești. Bifele rămân salvate în contul tău.'
+    : lang === 'en'
+      ? 'Check items off as you prepare. Log in to save your progress.'
+      : 'Bifează pe măsură ce te pregătești. Conectează-te în cont pentru a salva progresul.';
 
   return (
     <>
@@ -512,7 +576,7 @@ const GhidulAdoptatorului: React.FC = () => {
             <div className="ag-progress-banner">
               <div className="ag-progress-info">
                 <h3>{currentSpeciesData.bannerTitle}</h3>
-                <p>{t.progressDesc}</p>
+                <p>{progressBannerDesc}</p>
               </div>
               <div className="ag-progress-meter">
                 <span className="ag-progress-count">{progressText}</span>
@@ -655,6 +719,7 @@ const GhidulAdoptatorului: React.FC = () => {
         </div>
       </div>
       <Footer />
+      <FloatingBtn />
     </>
   );
 };

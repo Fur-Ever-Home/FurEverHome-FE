@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../../../config';
+import { mockAnimals as animalsMock } from '../../../data/animalsMock';
 import { useLanguage } from '../../../useLanguage';
 import RequestStepper from './RequestStepper';
 import type { AdoptionRequestItem } from '../types/request.types';
@@ -20,6 +22,51 @@ export const RequestCard: React.FC<RequestCardProps> = ({
   const { lang } = useLanguage();
   const isEn = lang === 'en';
 
+  const [photoUrl, setPhotoUrl] = useState<string>(() => {
+    if (
+      typeof request.animalImage === 'string' &&
+      request.animalImage.trim() !== '' &&
+      !request.animalImage.includes('dog-icon')
+    ) {
+      return request.animalImage.trim();
+    }
+    const targetId = String(request.animalId ?? '').trim();
+    const targetName = String(request.animalName ?? '').trim().toLowerCase();
+    const localMatch = (animalsMock as Record<string, any>[]).find(
+      (a) =>
+        (targetId !== '' && String(a?.id ?? '').trim() === targetId) ||
+        (targetName !== '' &&
+          String(a?.name ?? '').trim().toLowerCase() === targetName)
+    );
+    return localMatch?.imageUrl || '';
+  });
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    const numericId = String(request.animalId ?? '').trim();
+    if (!/^\d+$/.test(numericId)) return;
+
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(numericId)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted || !data) return;
+        const apiImg =
+          (Array.isArray(data.images) && data.images[0]) ||
+          data.imageUrl ||
+          data.image;
+        if (typeof apiImg === 'string' && apiImg.trim() !== '') {
+          setPhotoUrl(apiImg.trim());
+          setImgFailed(false);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [request.animalId]);
+
   const isHistory =
     request.status === 'completed' || request.status === 'cancelled';
 
@@ -28,7 +75,8 @@ export const RequestCard: React.FC<RequestCardProps> = ({
 
   const statusLabel = (() => {
     if (request.status === 'cancelled') return isEn ? 'Cancelled' : 'Anulată';
-    if (request.status === 'completed') return isEn ? 'Completed' : 'Finalizată';
+    if (request.status === 'completed')
+      return isEn ? 'Completed' : 'Finalizată';
     if (request.status === 'approved') return isEn ? 'Approved' : 'Aprobat';
     return isEn ? 'In review' : 'În analiză';
   })();
@@ -62,9 +110,19 @@ export const RequestCard: React.FC<RequestCardProps> = ({
     <article className={`req-card ${isHistory ? 'req-card--history' : ''}`}>
       <div className="req-card-top">
         <div className="req-animal-info">
-          <div className="req-avatar-circle" aria-hidden="true">
-            {initialLetter}
-          </div>
+          {photoUrl && !imgFailed ? (
+            <img
+              src={photoUrl}
+              alt={request.animalName}
+              className="req-avatar-circle"
+              style={{ objectFit: 'cover' }}
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            <div className="req-avatar-circle" aria-hidden="true">
+              {initialLetter}
+            </div>
+          )}
           <div>
             <h3 className="req-animal-name">{request.animalName}</h3>
             <p className="req-animal-meta">{subtitleText}</p>

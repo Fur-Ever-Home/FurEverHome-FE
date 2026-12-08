@@ -9,6 +9,14 @@ import { useAuthSession, type UserRole } from '../useAuthSession';
 import { translations } from '../translations';
 import { API_BASE_URL } from '../config';
 import { adopterProfilePath } from '../data/adopterProfile';
+import {
+  sanitizeCui,
+  sanitizeEmail,
+  sanitizePersonName,
+  sanitizePhone,
+  sanitizeShelterName,
+  stripEmojis,
+} from '../utils/inputSanitizers';
 import './Login.css';
 
 type AuthView = 'login' | 'register';
@@ -417,7 +425,7 @@ export default function Login() {
                       className="auth-input"
                       placeholder={emailPlaceholder}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
                     />
                   </div>
                 </div>
@@ -446,7 +454,7 @@ export default function Login() {
                       className="auth-input"
                       placeholder="••••••••"
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => setPassword(stripEmojis(e.target.value))}
                     />
                     <button
                       type="button"
@@ -493,7 +501,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.lastNamePlaceholder}
                         value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
+                        onChange={(e) => setLastName(sanitizePersonName(e.target.value))}
                       />
                     </div>
                   </div>
@@ -509,7 +517,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.firstNamePlaceholder}
                         value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
+                        onChange={(e) => setFirstName(sanitizePersonName(e.target.value))}
                       />
                     </div>
                   </div>
@@ -532,7 +540,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder="07xx xxx xxx"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                       />
                     </div>
                   </div>
@@ -549,7 +557,7 @@ export default function Login() {
                       className="auth-input"
                       placeholder={t.emailPlaceholderAdopter}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
                     />
                   </div>
                 </div>
@@ -569,7 +577,7 @@ export default function Login() {
                       className="auth-input"
                       placeholder={t.createPasswordPlaceholder}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => setPassword(stripEmojis(e.target.value))}
                     />
                     <button
                       type="button"
@@ -597,7 +605,7 @@ export default function Login() {
                       className="auth-input"
                       placeholder={t.confirmPasswordPlaceholder}
                       value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={(e) => setConfirmPassword(stripEmojis(e.target.value))}
                     />
                     <button
                       type="button"
@@ -646,7 +654,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.shelterNamePlaceholder}
                         value={shelterName}
-                        onChange={(e) => setShelterName(e.target.value)}
+                        onChange={(e) => setShelterName(sanitizeShelterName(e.target.value))}
                       />
                     </div>
                   </div>
@@ -662,7 +670,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.cuiPlaceholder}
                         value={cui}
-                        onChange={(e) => setCui(e.target.value)}
+                        onChange={(e) => setCui(sanitizeCui(e.target.value))}
                       />
                     </div>
                   </div>
@@ -680,7 +688,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.emailPlaceholderShelter}
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
                       />
                     </div>
                   </div>
@@ -702,7 +710,7 @@ export default function Login() {
                           className="auth-input"
                           placeholder="07xx xxx xxx"
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
+                          onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                         />
                       </div>
                     </div>
@@ -725,7 +733,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.createPasswordPlaceholder}
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => setPassword(stripEmojis(e.target.value))}
                       />
                       <button
                         type="button"
@@ -753,7 +761,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.confirmPasswordPlaceholder}
                         value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onChange={(e) => setConfirmPassword(stripEmojis(e.target.value))}
                       />
                       <button
                         type="button"
@@ -837,7 +845,7 @@ export default function Login() {
                       required
                       placeholder={t.emailLabel}
                       value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
+                      onChange={(e) => setResetEmail(sanitizeEmail(e.target.value))}
                     />
                   </div>
 
@@ -876,7 +884,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.newPasswordPlaceholder}
                         value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
+                        onChange={(e) => setNewPassword(stripEmojis(e.target.value))}
                       />
                       <button
                         type="button"
@@ -904,7 +912,7 @@ export default function Login() {
                         className="auth-input"
                         placeholder={t.confirmNewPasswordPlaceholder}
                         value={confirmNewPassword}
-                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        onChange={(e) => setConfirmNewPassword(stripEmojis(e.target.value))}
                       />
                       <button
                         type="button"

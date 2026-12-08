@@ -811,3 +811,279 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   SECȚIUNEA 4: CONDIȚIILE DE TRAI ALE ANIMALULUI (INTERACTIV)
+   ========================================================= */
+.living-step {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.living-top-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 28px;
+}
+
+.living-toggle-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.living-field-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #3a2618;
+}
+
+.living-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background-color: #f2ece1;
+  border: 1px solid #e6ddd0;
+  border-radius: 16px;
+  padding: 5px;
+}
+
+.living-segmented button {
+  min-height: 36px;
+  padding: 7px 20px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: #5c4b3f;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.living-segmented button:hover:not(.is-active):not(:disabled) {
+  color: #3a2618;
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+.living-segmented button.is-active {
+  background-color: #3a2618;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(58, 38, 24, 0.16);
+}
+
+.living-segmented button:disabled {
+  cursor: not-allowed;
+  opacity: 0.82;
+}
+
+.living-subcard {
+  background-color: #faf7f2;
+  border: 1px solid #e7dfd3;
+  border-radius: 18px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.living-pets-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.living-add-pet-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #b78242;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.living-add-pet-link:hover {
+  color: #966428;
+  text-decoration: underline;
+}
+
+.living-pet-inputs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.living-pet-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.living-pet-input-row input,
+.living-text-field input {
+  width: 100%;
+  box-sizing: border-box;
+  background-color: #ffffff;
+  border: 1px solid #e2d9cb;
+  border-radius: 14px;
+  padding: 11px 15px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: #3a2618;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.living-pet-input-row input:focus,
+.living-text-field input:focus {
+  border-color: #c28e4e;
+}
+
+.living-remove-pet-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e5c6c2;
+  background: #ffffff;
+  color: #b5453a;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.living-sterilized-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.living-alone-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.living-clock-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background-color: #f3e7d4;
+  color: #b78242;
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.living-alone-title-row h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #3a2618;
+}
+
+.living-alone-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.living-pills-row,
+.living-days-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.living-choice-pill {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 14px;
+  border: 1px solid #e2d9cb;
+  background-color: #ffffff;
+  color: #3a2618;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.living-choice-pill:hover:not(.is-selected):not(:disabled),
+.living-day-pill:hover:not(.is-selected):not(:disabled) {
+  border-color: #c28e4e;
+  background-color: #fdf9f2;
+}
+
+.living-choice-pill.is-selected,
+.living-day-pill.is-selected {
+  background-color: #3a2618;
+  border-color: #3a2618;
+  color: #ffffff;
+}
+
+.living-choice-pill:disabled,
+.living-day-pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.82;
+}
+
+.living-day-pill {
+  width: 44px;
+  height: 42px;
+  border-radius: 13px;
+  border: 1px solid #e2d9cb;
+  background-color: #ffffff;
+  color: #3a2618;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.living-days-suffix {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #6e5f53;
+  margin-left: 4px;
+}
+
+.living-helper-text {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #8c7d70;
+}
+
+.living-bottom-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.living-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .living-top-toggles {
+    grid-template-columns: 1fr;
+  }
+}

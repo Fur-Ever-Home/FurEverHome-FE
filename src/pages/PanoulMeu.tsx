@@ -12,12 +12,6 @@ import { panoulMeuTranslations } from '../panoulMeuTranslations';
 import { useAuthSession } from '../useAuthSession';
 import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
 import { API_BASE_URL } from '../config';
-import {
-  CancelRequestModal,
-  useRequests,
-  type AdoptionRequestItem,
-  type RequestStageKey,
-} from '../features/requests';
 import './PanoulMeu.css';
 import {
   emptyAdopterProfile,
@@ -53,6 +47,21 @@ interface Animal {
 }
 
 type ActiveSummaryTab = 'physical' | 'distance';
+type RequestStageKey = 'submitted' | 'review' | 'visited';
+
+interface AdoptionRequestItem {
+  id: string;
+  animalId: string | number;
+  animalName: string;
+  animalImage: string;
+  shelterName: string;
+  proposedVisit: string;
+  statusBadge: string;
+  stage: RequestStageKey;
+  submittedDate?: string;
+  reviewNote?: string;
+  visitNote?: string;
+}
 
 interface DistanceDonationItem {
   id: string;
@@ -77,7 +86,7 @@ const ACTIVE_CARD_LABEL_KEY = 'fureverhome_active_card_label';
 const STAGE_ORDER: Record<RequestStageKey, number> = {
   submitted: 1,
   review: 2,
-  approved: 3,
+  visited: 3,
 };
 
 function calculateProfileCompletion(
@@ -308,10 +317,8 @@ export default function PanoulMeu() {
 
   const [pendingIntents, setPendingIntents] = useState<PendingIntent[]>(() => getPendingIntents());
 
-  const { activeRequests: existingRequests, cancelRequest } = useRequests();
-  const [cancelRequestTarget, setCancelRequestTarget] = useState<AdoptionRequestItem | null>(null);
-  const [cancelRequestSuccessName, setCancelRequestSuccessName] = useState<string | null>(null);
-  const [isCancellingRequest, setIsCancellingRequest] = useState(false);
+  // Înlocuiește / populează aceste liste din API sau din datele utilizatorului logat
+  const [existingRequests, setExistingRequests] = useState<AdoptionRequestItem[]>([]);
   const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
     readStoredDonations()
   );
@@ -489,19 +496,8 @@ export default function PanoulMeu() {
       });
   }, []);
 
-  const handleCancelExistingRequest = (reqItem: AdoptionRequestItem) => {
-    setCancelRequestSuccessName(null);
-    setCancelRequestTarget(reqItem);
-  };
-
-  const handleConfirmCancelExistingRequest = async () => {
-    if (!cancelRequestTarget || isCancellingRequest) return;
-    setIsCancellingRequest(true);
-    const ok = await cancelRequest(cancelRequestTarget.id);
-    setIsCancellingRequest(false);
-    if (ok) {
-      setCancelRequestSuccessName(cancelRequestTarget.animalName);
-    }
+  const handleCancelExistingRequest = (requestId: string) => {
+    setExistingRequests((prev) => prev.filter((item) => item.id !== requestId));
   };
 
   const handleCancelVisitIntent = (intentToRemove: PendingIntent, indexToRemove: number) => {
@@ -555,42 +551,16 @@ export default function PanoulMeu() {
     }
   };
 
-  const handleSelectSummaryTab = (tab: ActiveSummaryTab) => {
-    setActiveTab(tab);
-    requestsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const handleGoToMyRequestsPage = () => {
+    navigate('/cereri-adoptie', {
+      state: { from: 'panoul-meu' },
+    });
   };
 
-  const handleContinuePhysicalAdoption = () => {
-    if (!hasExistingRequests && visitIntents.length > 0) {
-      const targetIntent = visitIntents[visitIntents.length - 1];
-      const matchedAnimal =
-        findAnimalInList(animals, targetIntent) ||
-        findAnimalInList(animalsMock as any[], targetIntent);
-
-      const targetAnimalId = targetIntent.animalId ?? matchedAnimal?.id ?? 'animal';
-      const targetAnimalName =
-        targetIntent.animalName || matchedAnimal?.name || 'Animăluț';
-      const targetShelterName =
-        targetIntent.shelterName ||
-        matchedAnimal?.shelter ||
-        matchedAnimal?.location ||
-        'Adăpostul Lăbuțe din Copou';
-      const targetAnimalImage = resolveAnimalPhoto(targetIntent, matchedAnimal);
-
-      navigate(`/formular-adoptie/${encodeURIComponent(String(targetAnimalId))}`, {
-        state: {
-          animal: matchedAnimal || {
-            id: targetAnimalId,
-            name: targetAnimalName,
-            shelter: targetShelterName,
-            imageUrl: targetAnimalImage,
-          },
-        },
-      });
-      return;
-    }
-
-    handleSelectSummaryTab('physical');
+  const handleGoToDistanceAdoptionsPage = () => {
+    navigate('/adoptii-distanta', {
+      state: { from: 'panoul-meu' },
+    });
   };
 
   const handleCardClick = (animalId: number, animalDataForModal: any) => {
@@ -650,29 +620,16 @@ export default function PanoulMeu() {
     lang === 'en' ? 'No active donation' : 'Nicio donație activă';
 
   const physicalSubtitleText =
-    physicalCount === 0
-      ? physicalEmptyText
-      : hasExistingRequests
-        ? 'Vezi cererile →'
-        : lang === 'en'
-          ? 'Continue application →'
-          : 'Continuă cererea →';
+    lang === 'en' ? 'View requests →' : 'Vezi cererile →';
 
   const distanceSubtitleText =
-    distanceCount === 0
-      ? distanceEmptyText
-      : hasExistingDonations
-        ? 'Vezi donațiile →'
-        : lang === 'en'
-          ? 'Continue donation →'
-          : 'Continuă donația →';
+    lang === 'en' ? 'View donations →' : 'Vezi donațiile →';
 
   const renderRequestSteps = (stage: RequestStageKey) => {
     const currentStep = STAGE_ORDER[stage];
 
     const step1Done = currentStep >= 1;
-    const step2Done = currentStep >= 3;
-    const step2Current = currentStep === 2;
+    const step2Done = currentStep >= 2;
     const step3Done = currentStep >= 3;
 
     return (
@@ -682,17 +639,17 @@ export default function PanoulMeu() {
             {step1Done ? '✓' : '1'}
           </span>
           <span className={`step-label ${step1Done ? 'is-active' : ''}`}>
-            Trimis
+            Trimite cerere
           </span>
         </div>
 
-        <div className={`step-connector ${step2Current || step2Done ? 'is-green' : ''}`} />
+        <div className={`step-connector ${step2Done ? 'is-green' : ''}`} />
 
         <div className="step-item">
-          <span className={`step-dot ${step2Done ? 'is-green' : step2Current ? 'is-green' : ''}`}>
+          <span className={`step-dot ${step2Done ? 'is-green' : ''}`}>
             {step2Done ? '✓' : '2'}
           </span>
-          <span className={`step-label ${step2Current || step2Done ? 'is-active' : ''}`}>
+          <span className={`step-label ${step2Done ? 'is-active' : ''}`}>
             În analiză
           </span>
         </div>
@@ -704,7 +661,7 @@ export default function PanoulMeu() {
             {step3Done ? '✓' : '3'}
           </span>
           <span className={`step-label ${step3Done ? 'is-active' : ''}`}>
-            Aprobat
+            Vizitează
           </span>
         </div>
       </div>
@@ -725,15 +682,15 @@ export default function PanoulMeu() {
             </h1>
 
             <div className="dashboard-stats-grid">
-              {/* 1. Cereri adopție fizică */}
+              {/* 1. Cereri adopție fizică -> /cereri-adoptie */}
               <div
                 role="button"
                 tabIndex={0}
-                onClick={handleContinuePhysicalAdoption}
+                onClick={handleGoToMyRequestsPage}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    handleContinuePhysicalAdoption();
+                    handleGoToMyRequestsPage();
                   }
                 }}
                 className="dashboard-stat-box"
@@ -750,15 +707,15 @@ export default function PanoulMeu() {
                 <span className="stat-subtext">{physicalSubtitleText}</span>
               </div>
 
-              {/* 2. Adopții la distanță / donații */}
+              {/* 2. Adopții la distanță -> /adoptii-distanta */}
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => handleSelectSummaryTab('distance')}
+                onClick={handleGoToDistanceAdoptionsPage}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    handleSelectSummaryTab('distance');
+                    handleGoToDistanceAdoptionsPage();
                   }
                 }}
                 className="dashboard-stat-box"
@@ -862,7 +819,8 @@ export default function PanoulMeu() {
                               <span className="request-status-badge">{reqItem.statusBadge}</span>
                             </div>
                             <p className="request-shelter-name">
-                              {reqItem.shelterName} · Cerere trimisă pe {reqItem.submittedDate}
+                              {reqItem.shelterName} · Vizită propusă:{' '}
+                              <strong>{reqItem.proposedVisit}</strong>
                             </p>
                           </div>
                         </div>
@@ -870,10 +828,10 @@ export default function PanoulMeu() {
                         <div className="request-card-actions">
                           <button
                             type="button"
-                            onClick={() => handleCancelExistingRequest(reqItem)}
+                            onClick={() => handleCancelExistingRequest(reqItem.id)}
                             className="cancel-action-btn"
                           >
-                            ✕ Anulează cererea
+                            ✕ Anuleaza
                           </button>
 
                           <button
@@ -1338,19 +1296,6 @@ export default function PanoulMeu() {
       {selectedAnimal && (
         <AnimalModal animal={selectedAnimal} onClose={() => setSelectedAnimal(null)} />
       )}
-
-      <CancelRequestModal
-        isOpen={Boolean(cancelRequestTarget)}
-        animalName={cancelRequestSuccessName || cancelRequestTarget?.animalName || ''}
-        isSuccess={Boolean(cancelRequestSuccessName)}
-        isSubmitting={isCancellingRequest}
-        onConfirm={handleConfirmCancelExistingRequest}
-        onClose={() => {
-          if (isCancellingRequest) return;
-          setCancelRequestTarget(null);
-          setCancelRequestSuccessName(null);
-        }}
-      />
 
       <Footer />
       <FloatingBtn />
