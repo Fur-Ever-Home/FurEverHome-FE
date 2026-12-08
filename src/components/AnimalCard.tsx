@@ -1,5 +1,5 @@
 import React from 'react';
-import FavoriteBtn from './FavoriteBtn';
+import FavoriteBtn from '../features/favorites';
 import { useLanguage } from '../useLanguage';
 import { useAuthSession } from '../useAuthSession';
 import { translations } from '../translations';
@@ -109,7 +109,13 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
         />
 
         <div className="card-fav-btn">
-          <FavoriteBtn animal={animal} isLoggedIn={Boolean(user)} />
+          <FavoriteBtn
+            animal={{
+              ...animal,
+              id: animal.id ?? (animal as { id_animal?: number | string }).id_animal ?? '',
+            }}
+            isLoggedIn={Boolean(user)}
+          />
         </div>
       </div>
 

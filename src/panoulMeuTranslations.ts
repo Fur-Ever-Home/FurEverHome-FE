@@ -17,12 +17,12 @@ export const panoulMeuTranslations = {
     // Secțiunea „Cererile mele”
     myRequestsTitle: 'Cererile mele',
     viewAllRequests: 'Vezi toate cererile →',
-    statusPending: 'În așteptare',
-    statusApproved: 'Aprobată',
+    statusPending: 'În analiză',
+    statusApproved: 'Aprobat',
     statusRejected: 'Respinsă',
     stepSubmitted: 'Trimis',
     stepInReview: 'În analiză',
-    stepVisit: 'Vizită',
+    stepVisit: 'Aprobat',
 
     // Secțiunea „Recomandări pentru tine”
     recommendationsTitle: (city?: string) =>
@@ -68,12 +68,12 @@ export const panoulMeuTranslations = {
     // Secțiunea „Cererile mele”
     myRequestsTitle: 'My requests',
     viewAllRequests: 'View all requests →',
-    statusPending: 'Pending',
+    statusPending: 'In review',
     statusApproved: 'Approved',
     statusRejected: 'Rejected',
     stepSubmitted: 'Submitted',
     stepInReview: 'In review',
-    stepVisit: 'Visit',
+    stepVisit: 'Approved',
 
     // Secțiunea „Recomandări pentru tine”
     recommendationsTitle: (city?: string) =>

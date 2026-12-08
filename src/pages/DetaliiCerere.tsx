@@ -1,9 +1,1 @@
-import React from 'react';
-
-export default function DetaliiCerere() {
-  return (
-    <div>
-      
-    </div>
-  );
-}
+export { default } from '../features/requests/pages/DetaliiCererePage';

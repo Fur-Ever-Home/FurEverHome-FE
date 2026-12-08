@@ -131,7 +131,9 @@ export default function Catalog() {
         return response.json();
       })
       .then((data) => {
-        if (!controller.signal.aborted) setAnimals(data);
+        if (!controller.signal.aborted) {
+          setAnimals(Array.isArray(data) ? data : []);
+        }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
