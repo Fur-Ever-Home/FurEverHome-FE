@@ -250,6 +250,41 @@
   flex-wrap: wrap;
 }
 
+.request-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cancel-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid #e5c3be;
+  background-color: #fff6f5;
+  color: #a63a2b;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.cancel-action-btn:hover {
+  background-color: #fdeae7;
+  border-color: #d48c82;
+  color: #87281c;
+}
+
+.cancel-action-btn--compact {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
 .request-card-top {
   display: flex;
   align-items: center;
@@ -620,7 +655,8 @@
 .donation-row-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .donation-status-chip {
@@ -849,6 +885,10 @@
     align-items: flex-start;
     gap: 12px;
     margin-bottom: 16px;
+  }
+
+  .request-card-actions {
+    width: 100%;
   }
 
   /* Stepper vertical pe mobil */
