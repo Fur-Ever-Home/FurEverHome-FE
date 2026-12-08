@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import { API_BASE_URL } from './config';
 import { useAuthSession } from './useAuthSession';
 import Header from './components/Header';
@@ -72,6 +72,7 @@ export default function App() {
           <Route path="/favorite" element={<Favorite />} />
           <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
           <Route path="/profilul-meu" element={<ProfilulMeu />} />
+          <Route path="/profil" element={<Navigate to="/profilul-meu" replace />} />
           <Route path="/detalii-cerere/:id" element={<DetaliiCerere />} />
           <Route path="/detalii-donatie" element={<DetaliiDonatie />} />
           <Route path="/detalii-donatie/:id" element={<DetaliiDonatie />} />
