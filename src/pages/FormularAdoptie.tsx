@@ -253,6 +253,20 @@ function VisitForm({
     null
   );
   const heading = useRef<HTMLHeadingElement>(null);
+  const stepNavigation = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const navigation = stepNavigation.current;
+    const activeStep = navigation?.querySelector('[aria-current="step"]');
+    if (!navigation || !activeStep) return;
+
+    const bounds = navigation.getBoundingClientRect();
+    const active = activeStep.getBoundingClientRect();
+    if (active.left < bounds.left)
+      navigation.scrollLeft += active.left - bounds.left - 12;
+    else if (active.right > bounds.right)
+      navigation.scrollLeft += active.right - bounds.right + 12;
+  }, [step]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -379,6 +393,25 @@ function VisitForm({
             {shelter ? ` · ${shelter}` : ''}
           </p>
         </header>
+        <nav
+          ref={stepNavigation}
+          className="preadoption-steps"
+          aria-label={t(['Pașii formularului', 'Form steps'])}
+        >
+          <ol>
+            {steps.map((label, index) => (
+              <li key={label[0]}>
+                <button
+                  type="button"
+                  aria-current={index === step ? 'step' : undefined}
+                  onClick={() => goTo(index)}
+                >
+                  <span>{index + 1}</span> {t(label)}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
         {step === 0 && (
           <div
             className="preadoption-modes"
@@ -400,25 +433,6 @@ function VisitForm({
             </button>
           </div>
         )}
-        <nav
-          className="preadoption-steps"
-          aria-label={t(['Pașii formularului', 'Form steps'])}
-        >
-          <ol>
-            {steps.map((label, index) => (
-              <li key={label[0]}>
-                <button
-                  type="button"
-                  aria-current={index === step ? 'step' : undefined}
-                  disabled={index >= step}
-                  onClick={() => goTo(index)}
-                >
-                  <span>{index + 1}</span> {t(label)}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
         <form className="preadoption-form" onSubmit={submit}>
           <section
             className="adopter-profile-card"

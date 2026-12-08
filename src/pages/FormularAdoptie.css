@@ -1,6 +1,6 @@
 .preadoption-main {
   box-sizing: border-box;
-  width: min(940px, 100%);
+  width: min(1120px, 100%);
 }
 
 .preadoption-header h1 {
@@ -61,19 +61,26 @@
   color: #fffaf1;
 }
 
+.preadoption-steps {
+  overflow-x: auto;
+}
+
 .preadoption-steps ol {
+  min-width: max-content;
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
 }
 
-.preadoption-steps button:disabled:not([aria-current='step']) {
-  color: #655749;
-  font-weight: 400;
-  opacity: 0.75;
+.preadoption-steps li {
+  flex: 1 0 auto;
+}
+
+.preadoption-steps button {
+  width: 100%;
+  white-space: nowrap;
 }
 
 .preadoption-page button:disabled {
@@ -153,15 +160,6 @@
 }
 
 @media (max-width: 520px) {
-  .preadoption-steps {
-    overflow-x: auto;
-  }
-
-  .preadoption-steps ol {
-    flex-wrap: nowrap;
-    width: max-content;
-  }
-
   .preadoption-actions button {
     flex: 1 1 auto;
   }
