@@ -13,6 +13,12 @@ import { useAuthSession } from '../useAuthSession';
 import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
 import { API_BASE_URL } from '../config';
 import './PanoulMeu.css';
+import {
+  emptyAdopterProfile,
+  fetchAdopterProfile,
+  type AdopterProfile,
+} from '../data/adopterProfile';
+import { isApplicable, sections } from './adopterProfileFields';
 
 interface Animal {
   id: number;
@@ -82,6 +88,65 @@ const STAGE_ORDER: Record<RequestStageKey, number> = {
   review: 2,
   visited: 3,
 };
+
+function calculateProfileCompletion(
+  profile: AdopterProfile,
+  email?: string
+): number {
+  const progressFields = sections
+    .flatMap(({ fields }) => fields)
+    .filter(
+      (field) =>
+        field.type !== 'checkbox' &&
+        field.key !== 'experienceDetails' &&
+        isApplicable(field, profile)
+    );
+
+  if (progressFields.length === 0) return 0;
+
+  const answered = progressFields.filter(({ key }) => {
+    if (key === 'email') return Boolean(email);
+    if (key === 'speciesInterest') {
+      return (
+        Array.isArray(profile.speciesInterest) &&
+        profile.speciesInterest.length > 0
+      );
+    }
+    return Boolean(profile[key]?.trim());
+  }).length;
+
+  return Math.round((answered * 100) / progressFields.length);
+}
+
+function readStoredProfileCompletion(user?: any): number {
+  const email = user?.email;
+  try {
+    if (email) {
+      const localRaw = localStorage.getItem(
+        `fureverhome_adopter_profile_${email}`
+      );
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw) as AdopterProfile;
+        return calculateProfileCompletion(parsed, email);
+      }
+      const savedPct = localStorage.getItem(
+        `fureverhome_profile_completion_${email}`
+      );
+      if (savedPct !== null && !Number.isNaN(Number(savedPct))) {
+        return Math.min(100, Math.max(0, Math.round(Number(savedPct))));
+      }
+    }
+
+    const fallbackPct = localStorage.getItem('fureverhome_profile_completion');
+    if (fallbackPct !== null && !Number.isNaN(Number(fallbackPct))) {
+      return Math.min(100, Math.max(0, Math.round(Number(fallbackPct))));
+    }
+  } catch {
+    // ignoră erorile de storage
+  }
+
+  return user ? calculateProfileCompletion(emptyAdopterProfile(user), email) : 0;
+}
 
 function readStoredDonations(): DistanceDonationItem[] {
   try {
@@ -241,7 +306,7 @@ export default function PanoulMeu() {
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
- const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() => {
+  const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() => {
     const hasDonations = readStoredDonations().length > 0;
     const hasDonationIntent = getPendingIntents().some((i) => i.type === 'donation');
     return hasDonations || hasDonationIntent ? 'distance' : 'physical';
@@ -259,12 +324,41 @@ export default function PanoulMeu() {
   );
   const [savedCardsCount, setSavedCardsCount] = useState<number>(() => readStoredCardsCount());
   const [activeCardLabel, setActiveCardLabel] = useState<string>(() => readStoredActiveCardLabel());
+  const [profileCompletion, setProfileCompletion] = useState<number>(() =>
+    readStoredProfileCompletion(user)
+  );
 
- useEffect(() => {
+  useEffect(() => {
+    setProfileCompletion(readStoredProfileCompletion(user));
+
+    if (!user?.email) return;
+    const controller = new AbortController();
+
+    fetchAdopterProfile(controller.signal)
+      .then((remoteProfile) => {
+        if (controller.signal.aborted) return;
+        const localRaw = localStorage.getItem(
+          `fureverhome_adopter_profile_${user.email}`
+        );
+        const merged = localRaw
+          ? { ...remoteProfile, ...JSON.parse(localRaw) }
+          : remoteProfile;
+        const pct = calculateProfileCompletion(merged, user.email);
+        setProfileCompletion(pct);
+      })
+      .catch(() => {
+        // păstrăm valoarea calculată local
+      });
+
+    return () => controller.abort();
+  }, [user]);
+
+  useEffect(() => {
     const syncIntents = () => {
       setPendingIntents(getPendingIntents());
       setSavedCardsCount(readStoredCardsCount());
       setActiveCardLabel(readStoredActiveCardLabel());
+      setProfileCompletion(readStoredProfileCompletion(user));
     };
     window.addEventListener('focus', syncIntents);
     window.addEventListener('storage', syncIntents);
@@ -272,7 +366,7 @@ export default function PanoulMeu() {
       window.removeEventListener('focus', syncIntents);
       window.removeEventListener('storage', syncIntents);
     };
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     setPendingIntents(getPendingIntents());
@@ -370,8 +464,6 @@ export default function PanoulMeu() {
 
   const physicalCount = hasExistingRequests ? existingRequests.length : visitIntents.length;
   const distanceCount = hasExistingDonations ? existingDonations.length : donationIntents.length;
-
-  const profileCompletion = 25;
 
   // Calcule pentru rezumatul donațiilor (recurente și unice)
   const activeRecurringDonations = existingDonations.filter(
@@ -507,7 +599,6 @@ export default function PanoulMeu() {
     }
   };
 
-  // Navighează spre PlataCard.tsx (/plata-card)
   // Navighează spre AdoptiiDistanta.tsx (/adoptii-distanta) pe tab-ul de carduri
   const handleGoToCardPage = () => {
     navigate('/adoptii-distanta', {
@@ -618,7 +709,7 @@ export default function PanoulMeu() {
   return (
     <>
       <div className="panoul-meu-page">
-       {/* <HeaderLogin />*/}
+        {/* <HeaderLogin />*/}
 
         <main className="panoul-meu-container">
           {/* Bannerul maro de sus */}
@@ -679,7 +770,7 @@ export default function PanoulMeu() {
                 <span className="stat-subtext">{distanceSubtitleText}</span>
               </div>
 
-              {/* 3. Metode de plată -> PlataCard.tsx */}
+              {/* 3. Metode de plată -> AdoptiiDistanta.tsx */}
               <div
                 role="button"
                 tabIndex={0}
@@ -1086,19 +1177,19 @@ export default function PanoulMeu() {
 
                           <button
                             type="button"
-                           onClick={() =>
-  navigate('/plata-card', {
-    state: {
-      animal: matchedAnimal || {
-        id: itemAnimalId,
-        name: itemAnimalName,
-        shelter: itemShelterName,
-        imageUrl: itemAnimalImage,
-      },
-      from: 'panoul-meu',
-    },
-  })
-}
+                            onClick={() =>
+                              navigate('/plata-card', {
+                                state: {
+                                  animal: matchedAnimal || {
+                                    id: itemAnimalId,
+                                    name: itemAnimalName,
+                                    shelter: itemShelterName,
+                                    imageUrl: itemAnimalImage,
+                                  },
+                                  from: 'panoul-meu',
+                                },
+                              })
+                            }
                             className="request-cta-btn request-cta-btn--accent"
                           >
                             Continuă spre plată &amp; adaugă cardul &rarr;
