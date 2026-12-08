@@ -1,32 +1,93 @@
 import { API_BASE_URL } from '../config';
-import { CSRF_HEADER } from '../useAuthSession';
+import { CSRF_HEADER, type SessionUser } from '../useAuthSession';
 
-export const adopterProfilePath = '/profil';
+export const adopterProfilePath = '/profilul-meu';
 
-const profileDefaults = {
+const textDefaults = {
   firstName: '',
   lastName: '',
   phonePrefix: '+40',
   phone: '',
   address: '',
+  cityCounty: '',
+  ageGroup: '',
   housing: '',
   housingArea: '',
-  outdoorAccess: '',
-  ageGroup: '',
+  tenure: '',
+  hasGarden: '',
+  gardenArea: '',
+  gardenFenced: '',
+  fenceHeight: '',
+  hasFloors: '',
+  hasElevator: '',
   occupation: '',
+  occupationField: '',
+  workMode: '',
   householdSize: '',
   children: '',
   childrenVisit: '',
   familyAgrees: '',
   canCollect: '',
+  maxPickupKm: '',
+  experienceLevel: '',
+  experienceDetails: '',
   otherPets: '',
   hoursAlone: '',
   daysAlone: '',
   placeWhenAlone: '',
+  placeToSleep: '',
+  outdoorAccess: '',
+  changesSchedule: '',
+  scheduleDetails: '',
+  intendsToMove: '',
+  moveDetails: '',
+  vacationPlan: '',
   adoptionPlans: '',
+  acceptsFollowUp: 'no',
+  agreesToNotify: 'no',
+  agreesToUpdates: 'no',
+  autofill: 'yes',
+  autoSync: 'no',
 };
 
-export type AdopterProfile = typeof profileDefaults;
+export const petDefaults = {
+  species: '',
+  breed: '',
+  age: '',
+  sex: '',
+  sterilized: '',
+  temperament: '',
+};
+export type CurrentPet = typeof petDefaults;
+export type ProfileTextKey = keyof typeof textDefaults;
+export type AdopterProfile = typeof textDefaults & {
+  speciesInterest: string[];
+  currentPets: CurrentPet[];
+};
+
+export function emptyAdopterProfile(user?: SessionUser): AdopterProfile {
+  return {
+    ...textDefaults,
+    firstName: user?.firstName ?? '',
+    lastName: user?.lastName ?? '',
+    speciesInterest: [],
+    currentPets: [],
+  };
+}
+
+function copyStrings<T extends Record<string, string>>(
+  defaults: T,
+  data: unknown
+): T {
+  const values = { ...defaults };
+  if (data === null || typeof data !== 'object') return values;
+  const source = data as Record<string, unknown>;
+  for (const key of Object.keys(defaults) as (keyof T & string)[]) {
+    if (typeof source[key] === 'string')
+      values[key] = source[key] as T[typeof key];
+  }
+  return values;
+}
 
 const profileUrl = `${API_BASE_URL}/api/adopter/profile`;
 
@@ -34,17 +95,25 @@ export async function fetchAdopterProfile(
   signal?: AbortSignal
 ): Promise<AdopterProfile> {
   const response = await fetch(profileUrl, { credentials: 'include', signal });
-  if (!response.ok) throw new Error('Could not load adopter profile');
+  if (!response.ok) throw new Error(`Profile API returned ${response.status}`);
 
   const data = await response.json();
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Invalid adopter profile response');
   }
-  const profile = { ...profileDefaults };
-  for (const key of Object.keys(profile) as (keyof AdopterProfile)[]) {
-    if (typeof data[key] === 'string') profile[key] = data[key];
-  }
-  return profile;
+  return {
+    ...copyStrings(textDefaults, data),
+    speciesInterest: Array.isArray(data.speciesInterest)
+      ? data.speciesInterest.filter(
+          (value: unknown) => typeof value === 'string'
+        )
+      : [],
+    currentPets: Array.isArray(data.currentPets)
+      ? data.currentPets.map((value: unknown) =>
+          copyStrings(petDefaults, value)
+        )
+      : [],
+  };
 }
 
 export async function saveAdopterProfile(
@@ -62,5 +131,5 @@ export async function saveAdopterProfile(
     body: JSON.stringify(profile),
     signal,
   });
-  if (!response.ok) throw new Error('Could not save adopter profile');
+  if (!response.ok) throw new Error(`Profile API returned ${response.status}`);
 }

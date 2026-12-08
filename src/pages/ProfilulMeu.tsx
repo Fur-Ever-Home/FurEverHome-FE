@@ -1,267 +1,136 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import PhonePrefixSelect from '../components/PhonePrefixSelect';
 import {
   adopterProfilePath,
+  emptyAdopterProfile,
   fetchAdopterProfile,
+  petDefaults,
   saveAdopterProfile,
   type AdopterProfile,
+  type CurrentPet,
 } from '../data/adopterProfile';
-import { useAuthSession } from '../useAuthSession';
+import { useAuthSession, type SessionUser } from '../useAuthSession';
 import { useLanguage } from '../useLanguage';
+import {
+  isApplicable,
+  sections,
+  yesNo,
+  type Field,
+  type Localized,
+  type Option,
+} from './adopterProfileFields';
 import './AdopterProfile.css';
 
-type Localized = readonly [ro: string, en: string];
-type Option = readonly [value: string, ro: string, en: string];
-type Field = {
-  key: keyof AdopterProfile | 'email';
-  title: Localized;
-  options?: readonly Option[];
-  type?: 'number' | 'textarea';
-  span?: boolean;
-  autoComplete?: string;
-  max?: number;
-};
-
-function isApplicable(field: Field, profile: AdopterProfile) {
-  return field.key !== 'childrenVisit' || profile.children === '0';
-}
-
-const yesNo = [
-  ['yes', 'Da', 'Yes'],
-  ['no', 'Nu', 'No'],
+const numberKeys = [
+  'housingArea',
+  'gardenArea',
+  'maxPickupKm',
+  'hoursAlone',
 ] as const;
-
-const counts = (min: number, max: number): Option[] =>
-  Array.from({ length: max - min + 1 }, (_, index) => {
-    const value = String(index + min);
-    return [value, value, value];
-  });
-
-const sections: { id: string; title: Localized; fields: Field[] }[] = [
+const petFields: {
+  key: keyof CurrentPet;
+  label: Localized;
+  options?: readonly Option[];
+}[] = [
+  { key: 'species', label: ['Specie', 'Species'] },
+  { key: 'breed', label: ['Rasă sau tip', 'Breed or type'] },
+  { key: 'age', label: ['Vârstă', 'Age'] },
   {
-    id: 'contact',
-    title: ['Date de contact', 'Contact details'],
-    fields: [
-      {
-        key: 'firstName',
-        title: ['Prenume', 'First name'],
-        autoComplete: 'given-name',
-      },
-      {
-        key: 'lastName',
-        title: ['Nume de familie', 'Last name'],
-        autoComplete: 'family-name',
-      },
-      { key: 'email', title: ['Adresă de e-mail', 'Email address'] },
-      { key: 'phone', title: ['Telefon mobil', 'Mobile phone'] },
-      {
-        key: 'address',
-        title: ['Adresă completă de domiciliu', 'Full home address'],
-        span: true,
-        autoComplete: 'street-address',
-      },
+    key: 'sex',
+    label: ['Sex', 'Sex'],
+    options: [
+      ['female', 'Femelă', 'Female'],
+      ['male', 'Mascul', 'Male'],
     ],
   },
   {
-    id: 'locuinta',
-    title: ['Locuința ta', 'Your home'],
-    fields: [
-      {
-        key: 'housing',
-        title: ['Tip de locuință', 'Housing type'],
-        options: [
-          ['apartment', 'Apartament', 'Apartment'],
-          ['house', 'Casă', 'House'],
-          ['other', 'Alt tip de locuință', 'Other'],
-        ],
-      },
-      {
-        key: 'housingArea',
-        title: ['Suprafață utilă (m²)', 'Floor area (m²)'],
-        max: 999999.9999,
-        type: 'number',
-      },
-      {
-        key: 'outdoorAccess',
-        title: [
-          'Ai curte sau acces la un spațiu exterior?',
-          'Do you have access to outdoor space?',
-        ],
-        options: yesNo,
-      },
-    ],
+    key: 'sterilized',
+    label: ['Sterilizat', 'Neutered or spayed'],
+    options: yesNo,
   },
-  {
-    id: 'familie',
-    title: ['Tu și familia ta', 'You and your household'],
-    fields: [
-      {
-        key: 'ageGroup',
-        title: ['Grupa de vârstă', 'Age group'],
-        options: ['18–24', '25–34', '35–44', '45–54', '55–64', '65+'].map(
-          (age): Option => [age, age, age]
-        ),
-      },
-      {
-        key: 'occupation',
-        title: ['Ocupație', 'Occupation'],
-        options: [
-          ['employee', 'Angajat(ă)', 'Employed'],
-          ['student', 'Student(ă)', 'Student'],
-          ['retired', 'Pensionar(ă)', 'Retired'],
-          ['unemployed', 'Șomer(ă)', 'Unemployed'],
-          ['self-employed', 'Liber-profesionist(ă)', 'Self-employed'],
-          ['other', 'Altă ocupație', 'Other'],
-        ],
-      },
-      {
-        key: 'householdSize',
-        title: [
-          'Câte persoane locuiesc în casă?',
-          'How many people live in your home?',
-        ],
-        options: [...counts(1, 5), ['6+', 'Mai mult de 5', 'More than 5']],
-      },
-      {
-        key: 'children',
-        title: ['Număr de copii în locuință', 'Children in your household'],
-        options: [...counts(0, 5), ['6+', 'Mai mult de 5', 'More than 5']],
-      },
-      {
-        key: 'childrenVisit',
-        title: [
-          'Vin copii în vizită ocazional?',
-          'Do children visit occasionally?',
-        ],
-        options: yesNo,
-      },
-      {
-        key: 'familyAgrees',
-        title: [
-          'Toți membrii familiei sunt de acord cu adopția?',
-          'Does everyone in the household agree to the adoption?',
-        ],
-        options: yesNo,
-      },
-      {
-        key: 'canCollect',
-        title: [
-          'Poți ridica animalul de la centru sau de la familia foster?',
-          'Can you collect the animal from the shelter or foster family?',
-        ],
-        options: yesNo,
-      },
-    ],
-  },
-  {
-    id: 'conditii-de-trai',
-    title: [
-      'Condițiile de trai ale animalului',
-      'Living arrangements for the animal',
-    ],
-    fields: [
-      {
-        key: 'hoursAlone',
-        title: [
-          'Câte ore pe zi va rămâne singur?',
-          'How many hours per day will the animal be alone?',
-        ],
-        type: 'number',
-        max: 24,
-      },
-      {
-        key: 'daysAlone',
-        title: [
-          'În câte zile pe săptămână va rămâne singur pentru acest interval?',
-          'On how many days per week will the animal be alone for that long?',
-        ],
-        options: counts(0, 7),
-      },
-      {
-        key: 'otherPets',
-        title: [
-          'Mai ai alte animale în locuință?',
-          'Do you have other pets at home?',
-        ],
-        options: yesNo,
-      },
-      {
-        key: 'placeWhenAlone',
-        title: [
-          'Unde va sta animalul în lipsa ta?',
-          'Where will the animal stay while you are away?',
-        ],
-        type: 'textarea',
-        span: true,
-      },
-    ],
-  },
-  {
-    id: 'planuri',
-    title: ['Planuri după adopție', 'Plans after adoption'],
-    fields: [
-      {
-        key: 'adoptionPlans',
-        title: [
-          'Cum te vei ocupa de animal după adopție?',
-          'How do you plan to care for the animal after adoption?',
-        ],
-        type: 'textarea',
-        span: true,
-      },
-    ],
-  },
+  { key: 'temperament', label: ['Temperament', 'Temperament'] },
 ];
+
+function normalize(profile: AdopterProfile): AdopterProfile {
+  const submitted = { ...profile };
+  for (const key of numberKeys) {
+    if (submitted[key]) submitted[key] = String(Number(submitted[key]));
+  }
+  for (const { fields } of sections) {
+    for (const field of fields) {
+      if (
+        field.key !== 'email' &&
+        field.key !== 'speciesInterest' &&
+        !isApplicable(field, profile)
+      ) {
+        submitted[field.key] = '';
+      }
+    }
+  }
+  submitted.currentPets =
+    profile.otherPets === 'yes'
+      ? profile.currentPets.filter((pet) =>
+          Object.values(pet).some((value) => value.trim())
+        )
+      : [];
+  return submitted;
+}
 
 function ProfileForm({
   email,
   csrfToken,
-  initialProfile,
+  initial,
+  retry,
 }: {
   email: string;
   csrfToken: string;
-  initialProfile: AdopterProfile;
+  initial: AdopterProfile;
+  retry?: () => void;
 }) {
   const { lang } = useLanguage();
   const en = lang === 'en';
   const translate = ([ro, english]: Localized) => (en ? english : ro);
-
-  const [saved, setSaved] = useState(initialProfile);
-  const [draft, setDraft] = useState(saved);
+  const [saved, setSaved] = useState(initial);
+  const [draft, setDraft] = useState(initial);
   const [notice, setNotice] = useState<'success' | 'error'>();
   const [saving, setSaving] = useState(false);
   const pendingSave = useRef<AbortController | null>(null);
+  const preview = useRef<HTMLDialogElement>(null);
   useEffect(() => () => pendingSave.current?.abort(), []);
-  const dirty = Object.keys(saved).some((key) => {
-    const field = key as keyof AdopterProfile;
-    return saved[field] !== draft[field];
-  });
-  const applicableFields = sections
-    .flatMap(({ fields }) => fields)
-    .filter((field) => isApplicable(field, saved));
-  const answered = applicableFields.filter(
-    ({ key }) => key === 'email' || Boolean(saved[key].trim())
-  ).length;
-  const completion = Math.round((answered / applicableFields.length) * 100);
 
-  function update(key: keyof AdopterProfile, value: string) {
+  const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+  const progressFields = sections
+    .flatMap(({ fields }) => fields)
+    .filter(
+      (field) =>
+        field.type !== 'checkbox' &&
+        field.key !== 'experienceDetails' &&
+        isApplicable(field, saved)
+    );
+  const answered = progressFields.filter(
+    ({ key }) =>
+      key === 'email' ||
+      (key === 'speciesInterest'
+        ? saved.speciesInterest.length > 0
+        : saved[key].trim())
+  ).length;
+  const completion = Math.round((answered * 100) / progressFields.length);
+
+  function update<K extends keyof AdopterProfile>(
+    key: K,
+    value: AdopterProfile[K]
+  ) {
     setDraft((current) => ({ ...current, [key]: value }));
     setNotice(undefined);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pendingSave.current || !dirty) return;
+    if (retry || pendingSave.current || !dirty) return;
     const controller = new AbortController();
-    const submitted = {
-      ...draft,
-      housingArea: draft.housingArea ? String(Number(draft.housingArea)) : '',
-      hoursAlone: draft.hoursAlone ? String(Number(draft.hoursAlone)) : '',
-      childrenVisit: draft.children === '0' ? draft.childrenVisit : '',
-    };
+    const submitted = normalize(draft);
     pendingSave.current = controller;
     setSaving(true);
     setNotice(undefined);
@@ -279,10 +148,65 @@ function ProfileForm({
     }
   }
 
+  function renderOptions(options: readonly Option[]) {
+    return (
+      <>
+        <option value="">
+          {en ? 'Select an option' : 'Selectează o opțiune'}
+        </option>
+        {options.map(([value, ro, english]) => (
+          <option key={value} value={value}>
+            {en ? english : ro}
+          </option>
+        ))}
+      </>
+    );
+  }
+
   function renderField(field: Field) {
     const { key, options, type, autoComplete, max } = field;
-    if (key === 'email') {
+    if (key === 'speciesInterest') {
       return (
+        <fieldset className="adopter-profile-choices">
+          <legend>{translate(field.title)}</legend>
+          {options?.map(([id, ro, english]) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked={draft.speciesInterest.includes(id)}
+                onChange={(event) =>
+                  update(
+                    key,
+                    event.target.checked
+                      ? [...draft.speciesInterest, id]
+                      : draft.speciesInterest.filter((item) => item !== id)
+                  )
+                }
+              />
+              {en ? english : ro}
+            </label>
+          ))}
+        </fieldset>
+      );
+    }
+    if (type === 'checkbox' && key !== 'email') {
+      return (
+        <label className="adopter-profile-switch">
+          <input
+            type="checkbox"
+            checked={draft[key] === 'yes'}
+            onChange={(event) =>
+              update(key, event.target.checked ? 'yes' : 'no')
+            }
+          />
+          {translate(field.title)}
+        </label>
+      );
+    }
+
+    let control;
+    if (key === 'email') {
+      control = (
         <input
           id={key}
           type="email"
@@ -291,15 +215,13 @@ function ProfileForm({
           readOnly
         />
       );
-    }
-    const value = draft[key];
-    if (key === 'phone') {
-      return (
+    } else if (key === 'phone') {
+      control = (
         <div className="adopter-profile-phone">
           <PhonePrefixSelect
             ariaLabel={en ? 'Country calling code' : 'Prefix de țară'}
             value={draft.phonePrefix}
-            onChange={(prefix) => update('phonePrefix', prefix)}
+            onChange={(value) => update('phonePrefix', value)}
           />
           <input
             id={key}
@@ -307,127 +229,259 @@ function ProfileForm({
             autoComplete="tel-national"
             maxLength={30}
             pattern={String.raw`[0-9 \(\).\-]*`}
-            value={value}
+            value={draft[key]}
             onChange={(event) => update(key, event.target.value)}
           />
         </div>
       );
-    }
-    if (options) {
-      return (
+    } else if (options) {
+      control = (
         <select
           id={key}
-          value={value}
+          value={draft[key]}
           onChange={(event) => update(key, event.target.value)}
         >
-          <option value="">
-            {en ? 'Select an option' : 'Selectează o opțiune'}
-          </option>
-          {options.map(([id, ro, english]) => (
-            <option key={id} value={id}>
-              {en ? english : ro}
-            </option>
-          ))}
+          {renderOptions(options)}
         </select>
       );
-    }
-    if (type === 'textarea') {
-      return (
+    } else if (type === 'textarea') {
+      control = (
         <textarea
           id={key}
           rows={3}
           maxLength={1500}
-          value={value}
+          value={draft[key]}
+          onChange={(event) => update(key, event.target.value)}
+        />
+      );
+    } else {
+      control = (
+        <input
+          id={key}
+          type={type ?? 'text'}
+          autoComplete={autoComplete}
+          value={draft[key]}
+          maxLength={
+            key === 'address' ? 320 : type === 'number' ? undefined : 100
+          }
+          min={type === 'number' ? 0 : undefined}
+          max={max}
+          step={
+            key === 'housingArea' || key === 'gardenArea' ? 0.0001 : undefined
+          }
           onChange={(event) => update(key, event.target.value)}
         />
       );
     }
     return (
-      <input
-        id={key}
-        type={type ?? 'text'}
-        autoComplete={autoComplete}
-        min={type === 'number' ? 0 : undefined}
-        max={max}
-        step={key === 'housingArea' ? 0.0001 : undefined}
-        maxLength={
-          key === 'address' ? 320 : type === 'number' ? undefined : 100
-        }
-        value={value}
-        onChange={(event) => update(key, event.target.value)}
-      />
+      <>
+        <label htmlFor={key}>{translate(field.title)}</label>
+        {control}
+      </>
     );
+  }
+
+  function renderPets() {
+    return (
+      <div className="adopter-profile-pets">
+        <h3>{en ? 'Your current pets' : 'Animalele tale actuale'}</h3>
+        {draft.currentPets.map((pet, index) => (
+          <fieldset className="adopter-profile-pet" key={index}>
+            <legend>
+              {en ? 'Pet' : 'Animal'} {index + 1}
+            </legend>
+            <div className="adopter-profile-fields">
+              {petFields.map(({ key, label, options }) => {
+                const id = `pet-${index}-${key}`;
+                function setValue(value: string) {
+                  update(
+                    'currentPets',
+                    draft.currentPets.map((item, i) =>
+                      i === index ? { ...item, [key]: value } : item
+                    )
+                  );
+                }
+                return (
+                  <div key={key}>
+                    <label htmlFor={id}>{translate(label)}</label>
+                    {options ? (
+                      <select
+                        id={id}
+                        value={pet[key]}
+                        onChange={(event) => setValue(event.target.value)}
+                      >
+                        {renderOptions(options)}
+                      </select>
+                    ) : (
+                      <input
+                        id={id}
+                        maxLength={100}
+                        value={pet[key]}
+                        onChange={(event) => setValue(event.target.value)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                update(
+                  'currentPets',
+                  draft.currentPets.filter((_, i) => i !== index)
+                )
+              }
+            >
+              {en ? 'Remove pet' : 'Elimină animalul'}
+            </button>
+          </fieldset>
+        ))}
+        <button
+          type="button"
+          disabled={draft.currentPets.length >= 20}
+          onClick={() =>
+            update('currentPets', [...draft.currentPets, { ...petDefaults }])
+          }
+        >
+          {en ? 'Add a pet' : 'Adaugă un animal'}
+        </button>
+      </div>
+    );
+  }
+
+  function previewValue(field: Field) {
+    if (field.key === 'email') return email;
+    if (field.key === 'speciesInterest') {
+      return field.options
+        ?.filter(([value]) => saved.speciesInterest.includes(value))
+        .map(([, ro, english]) => (en ? english : ro))
+        .join(', ');
+    }
+    const value = saved[field.key];
+    if (field.key === 'phone' && value) return `${saved.phonePrefix} ${value}`;
+    const option = (field.type === 'checkbox' ? yesNo : field.options)?.find(
+      ([id]) => id === value
+    );
+    return option ? option[en ? 2 : 1] : value;
   }
 
   return (
     <div className="adopter-profile-page">
-      <Header />
       <main className="adopter-profile-main">
         <header className="adopter-profile-hero">
-          <div>
-            <h1>{en ? 'My profile' : 'Profilul meu'}</h1>
+          <h1>{en ? 'My profile' : 'Profilul meu'}</h1>
+          <p>
+            {en
+              ? 'Manage the information you can reuse when applying for adoption.'
+              : 'Gestionează datele pe care le poți refolosi în cererile de pre-adopție.'}
+          </p>
+        </header>
+        {retry && (
+          <div className="adopter-profile-warning" role="status">
             <p>
               {en
-                ? 'Save the details you can reuse when applying for adoption.'
-                : 'Salvează datele pe care le vei putea refolosi la completarea unei cereri de adopție.'}
+                ? 'Your saved profile is temporarily unavailable. The page shows your account details. Saving will be available when the profile service responds.'
+                : 'Profilul salvat este temporar indisponibil. Pagina afișează datele din cont. Vei putea salva când serviciul de profil răspunde.'}
             </p>
+            <button type="button" onClick={retry}>
+              {en ? 'Try again' : 'Încearcă din nou'}
+            </button>
           </div>
-          <div className="adopter-profile-progress">
-            <label htmlFor="profile-completion">
-              {en ? 'Profile completion' : 'Profil completat'}{' '}
-              <strong>{completion}%</strong>
-            </label>
-            <progress id="profile-completion" max={100} value={completion} />
-          </div>
-        </header>
-
+        )}
         <div className="adopter-profile-layout">
-          <nav
-            className="adopter-profile-sections"
-            aria-label={en ? 'Profile sections' : 'Secțiunile profilului'}
-          >
-            {sections.map(({ id, title }) => (
-              <a key={id} href={`#${id}`}>
-                {translate(title)}
-              </a>
-            ))}
-          </nav>
+          <aside className="adopter-profile-sidebar">
+            <div className="adopter-profile-progress">
+              <label htmlFor="profile-completion">
+                {en ? 'Profile completion' : 'Profil completat'}{' '}
+                <strong>{completion}%</strong>
+              </label>
+              <progress id="profile-completion" max={100} value={completion} />
+            </div>
+            <nav
+              className="adopter-profile-sections"
+              aria-label={en ? 'Profile sections' : 'Secțiunile profilului'}
+            >
+              {sections.map(({ id, title }) => (
+                <a key={id} href={`#${id}`}>
+                  {translate(title)}
+                </a>
+              ))}
+            </nav>
+            <button
+              type="button"
+              className="adopter-profile-preview-button"
+              disabled={Boolean(retry)}
+              onClick={() => preview.current?.showModal()}
+            >
+              {en ? 'Preview autofill' : 'Previzualizează precompletarea'}
+            </button>
+          </aside>
 
-          <form onSubmit={submit} className="adopter-profile-form">
-            {sections.map(({ id, title, fields }) => (
-              <section
-                key={id}
-                id={id}
-                className="adopter-profile-card"
-                aria-labelledby={`${id}-heading`}
-              >
-                <h2 id={`${id}-heading`}>{translate(title)}</h2>
-                <div className="adopter-profile-fields">
-                  {fields
-                    .filter((field) => isApplicable(field, draft))
-                    .map((field) => (
-                      <div
-                        className={
-                          field.span ? 'adopter-profile-field-wide' : undefined
-                        }
-                        key={field.key}
-                      >
-                        <label htmlFor={field.key}>
-                          {translate(field.title)}
-                        </label>
-                        {renderField(field)}
-                      </div>
-                    ))}
-                </div>
-              </section>
-            ))}
+          <form
+            onSubmit={submit}
+            className="adopter-profile-form"
+            aria-busy={saving}
+          >
+            <fieldset
+              disabled={Boolean(retry)}
+              className="adopter-profile-editable"
+              aria-label={en ? 'Edit profile' : 'Editează profilul'}
+            >
+              {sections.map(({ id, title, description, fields }) => (
+                <section
+                  key={id}
+                  id={id}
+                  className="adopter-profile-card"
+                  aria-labelledby={`${id}-heading`}
+                >
+                  <h2 id={`${id}-heading`}>{translate(title)}</h2>
+                  <p>{translate(description)}</p>
+                  <div className="adopter-profile-fields">
+                    {fields
+                      .filter((field) => isApplicable(field, draft))
+                      .map((field) => (
+                        <div
+                          className={
+                            field.span
+                              ? 'adopter-profile-field-wide'
+                              : undefined
+                          }
+                          key={field.key}
+                        >
+                          {renderField(field)}
+                        </div>
+                      ))}
+                  </div>
+                  {id === 'conditii-de-trai' &&
+                    draft.otherPets === 'yes' &&
+                    renderPets()}
+                  {id === 'preferinte' && (
+                    <p className="adopter-profile-privacy">
+                      {en
+                        ? 'Your saved profile is private to your account.'
+                        : 'Profilul salvat este privat și poate fi accesat din contul tău.'}
+                    </p>
+                  )}
+                </section>
+              ))}
+            </fieldset>
             <div className="adopter-profile-actions">
-              <button type="submit" disabled={!dirty || saving}>
-                {en ? 'Save changes' : 'Salvează modificările'}
+              <button
+                type="submit"
+                disabled={!dirty || saving || Boolean(retry)}
+              >
+                {saving
+                  ? en
+                    ? 'Saving…'
+                    : 'Se salvează…'
+                  : en
+                    ? 'Save changes'
+                    : 'Salvează modificările'}
               </button>
               <button
                 type="button"
-                disabled={!dirty || saving}
+                disabled={!dirty || saving || Boolean(retry)}
                 onClick={() => {
                   setDraft(saved);
                   setNotice(undefined);
@@ -446,53 +500,86 @@ function ProfileForm({
             </div>
           </form>
         </div>
+        <dialog
+          ref={preview}
+          className="adopter-profile-preview"
+          aria-labelledby="adopter-preview-title"
+        >
+          <h2 id="adopter-preview-title">
+            {en ? 'Autofill preview' : 'Previzualizare precompletare'}
+          </h2>
+          {saved.autofill === 'no' ? (
+            <p>
+              {en
+                ? 'Autofill is turned off.'
+                : 'Precompletarea este dezactivată.'}
+            </p>
+          ) : (
+            sections
+              .filter(({ id }) => id !== 'preferinte')
+              .map(({ id, title, fields }) => (
+                <section key={id}>
+                  <h3>{translate(title)}</h3>
+                  <dl>
+                    {fields
+                      .filter((field) => isApplicable(field, saved))
+                      .map((field) => {
+                        const value = previewValue(field);
+                        return value ? (
+                          <div key={field.key}>
+                            <dt>{translate(field.title)}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ) : null;
+                      })}
+                  </dl>
+                  {id === 'conditii-de-trai' &&
+                    saved.otherPets === 'yes' &&
+                    saved.currentPets.map((pet, index) => (
+                      <dl key={index}>
+                        {petFields.map(({ key, label, options }) => {
+                          const value =
+                            options?.find(([id]) => id === pet[key])?.[
+                              en ? 2 : 1
+                            ] ?? pet[key];
+                          return value ? (
+                            <div key={key}>
+                              <dt>{translate(label)}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ) : null;
+                        })}
+                      </dl>
+                    ))}
+                </section>
+              ))
+          )}
+          <button type="button" onClick={() => preview.current?.close()}>
+            {en ? 'Close' : 'Închide'}
+          </button>
+        </dialog>
       </main>
       <Footer />
     </div>
   );
 }
 
-function ProfileStatus({
-  loading,
-  retry,
-}: {
-  loading?: boolean;
-  retry?: () => void;
-}) {
+function LoadingProfile() {
   const { lang } = useLanguage();
-  const en = lang === 'en';
   return (
-    <div className="adopter-profile-page">
-      <Header />
-      <main className="adopter-profile-main">
-        <h1>{en ? 'My profile' : 'Profilul meu'}</h1>
-        {loading ? (
-          <p role="status">
-            {en ? 'Loading your profile…' : 'Se încarcă profilul…'}
-          </p>
-        ) : (
-          <div className="adopter-profile-actions">
-            <p role="alert">
-              {en
-                ? 'Your profile could not be loaded.'
-                : 'Profilul nu a putut fi încărcat.'}
-            </p>
-            <button type="button" onClick={retry}>
-              {en ? 'Try again' : 'Încearcă din nou'}
-            </button>
-          </div>
-        )}
-      </main>
-      <Footer />
-    </div>
+    <main className="adopter-profile-main">
+      <p role="status">
+        {lang === 'en' ? 'Loading your profile…' : 'Se încarcă profilul…'}
+      </p>
+    </main>
   );
 }
 
 function LoadProfile({
-  email,
+  user,
   csrfToken,
 }: {
-  email: string;
+  user: SessionUser;
   csrfToken: string;
 }) {
   const [state, setState] = useState<AdopterProfile | 'loading' | 'error'>(
@@ -513,32 +600,31 @@ function LoadProfile({
     return () => controller.abort();
   }, [attempt]);
 
-  if (state === 'loading') return <ProfileStatus loading />;
-  if (state === 'error') {
-    return (
-      <ProfileStatus
-        retry={() => {
-          setState('loading');
-          setAttempt((previous) => previous + 1);
-        }}
-      />
-    );
-  }
+  if (state === 'loading') return <LoadingProfile />;
   return (
-    <ProfileForm email={email} csrfToken={csrfToken} initialProfile={state} />
+    <ProfileForm
+      email={user.email}
+      csrfToken={csrfToken}
+      initial={state === 'error' ? emptyAdopterProfile(user) : state}
+      retry={
+        state === 'error'
+          ? () => {
+              setState('loading');
+              setAttempt((previous) => previous + 1);
+            }
+          : undefined
+      }
+    />
   );
 }
 
-export default function MyAdopterProfile() {
+export default function ProfilulMeu() {
   const { user, csrfToken, isCheckingSession } = useAuthSession();
-  if (isCheckingSession) return <ProfileStatus loading />;
-  if (!user || !csrfToken) {
+  if (isCheckingSession) return <LoadingProfile />;
+  if (!user || !csrfToken)
     return (
       <Navigate to="/login" state={{ returnTo: adopterProfilePath }} replace />
     );
-  }
   if (user.role !== 'adopter') return <Navigate to="/" replace />;
-  return (
-    <LoadProfile key={user.email} email={user.email} csrfToken={csrfToken} />
-  );
+  return <LoadProfile key={user.email} user={user} csrfToken={csrfToken} />;
 }
