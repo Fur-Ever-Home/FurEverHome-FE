@@ -85,7 +85,7 @@ const STAGE_ORDER: Record<RequestStageKey, number> = {
 
 function readStoredDonations(): DistanceDonationItem[] {
   try {
-    const raw = sessionStorage.getItem(DONATIONS_STORAGE_KEY);
+    const raw = localStorage.getItem(DONATIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -96,7 +96,7 @@ function readStoredDonations(): DistanceDonationItem[] {
 
 function writeStoredDonations(items: DistanceDonationItem[]): void {
   try {
-    sessionStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(items));
+    localStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(items));
   } catch {
     // ignoră erorile de storage
   }
@@ -135,7 +135,9 @@ function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem:
 
 function readStoredCardsCount(): number {
   try {
-    const raw = sessionStorage.getItem(SAVED_CARDS_COUNT_KEY);
+    const raw =
+      localStorage.getItem(SAVED_CARDS_COUNT_KEY) ??
+      sessionStorage.getItem(SAVED_CARDS_COUNT_KEY);
     const num = raw ? Number(raw) : 0;
     return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
   } catch {
@@ -145,7 +147,9 @@ function readStoredCardsCount(): number {
 
 function writeStoredCardsCount(count: number): void {
   try {
-    sessionStorage.setItem(SAVED_CARDS_COUNT_KEY, String(Math.max(0, Math.floor(count))));
+    const val = String(Math.max(0, Math.floor(count)));
+    localStorage.setItem(SAVED_CARDS_COUNT_KEY, val);
+    sessionStorage.setItem(SAVED_CARDS_COUNT_KEY, val);
   } catch {
     // ignoră erorile de storage
   }
@@ -153,7 +157,9 @@ function writeStoredCardsCount(count: number): void {
 
 function readStoredActiveCardLabel(): string {
   try {
-    const raw = sessionStorage.getItem(ACTIVE_CARD_LABEL_KEY);
+    const raw =
+      localStorage.getItem(ACTIVE_CARD_LABEL_KEY) ??
+      sessionStorage.getItem(ACTIVE_CARD_LABEL_KEY);
     return raw && raw.trim() !== '' ? raw.trim() : 'Visa •••• 4242';
   } catch {
     return 'Visa •••• 4242';
@@ -162,6 +168,7 @@ function readStoredActiveCardLabel(): string {
 
 function writeStoredActiveCardLabel(label: string): void {
   try {
+    localStorage.setItem(ACTIVE_CARD_LABEL_KEY, label);
     sessionStorage.setItem(ACTIVE_CARD_LABEL_KEY, label);
   } catch {
     // ignoră erorile de storage
@@ -234,9 +241,11 @@ export default function PanoulMeu() {
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() =>
-    readStoredDonations().length > 0 ? 'distance' : 'physical'
-  );
+ const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() => {
+    const hasDonations = readStoredDonations().length > 0;
+    const hasDonationIntent = getPendingIntents().some((i) => i.type === 'donation');
+    return hasDonations || hasDonationIntent ? 'distance' : 'physical';
+  });
   const carouselRef = useRef<HTMLDivElement>(null);
   const requestsSectionRef = useRef<HTMLElement>(null);
   const processedConfirmationRef = useRef<string | null>(null);
@@ -251,8 +260,12 @@ export default function PanoulMeu() {
   const [savedCardsCount, setSavedCardsCount] = useState<number>(() => readStoredCardsCount());
   const [activeCardLabel, setActiveCardLabel] = useState<string>(() => readStoredActiveCardLabel());
 
-  useEffect(() => {
-    const syncIntents = () => setPendingIntents(getPendingIntents());
+ useEffect(() => {
+    const syncIntents = () => {
+      setPendingIntents(getPendingIntents());
+      setSavedCardsCount(readStoredCardsCount());
+      setActiveCardLabel(readStoredActiveCardLabel());
+    };
     window.addEventListener('focus', syncIntents);
     window.addEventListener('storage', syncIntents);
     return () => {
@@ -495,10 +508,11 @@ export default function PanoulMeu() {
   };
 
   // Navighează spre PlataCard.tsx (/plata-card)
-  const handleGoToCardPage = (animal?: any) => {
-    navigate('/plata-card', {
+  // Navighează spre AdoptiiDistanta.tsx (/adoptii-distanta) pe tab-ul de carduri
+  const handleGoToCardPage = () => {
+    navigate('/adoptii-distanta', {
       state: {
-        ...(animal ? { animal } : {}),
+        initialTab: 'cards',
         from: 'panoul-meu',
       },
     });
@@ -1072,16 +1086,19 @@ export default function PanoulMeu() {
 
                           <button
                             type="button"
-                            onClick={() =>
-                              handleGoToCardPage(
-                                matchedAnimal || {
-                                  id: itemAnimalId,
-                                  name: itemAnimalName,
-                                  shelter: itemShelterName,
-                                  imageUrl: itemAnimalImage,
-                                }
-                              )
-                            }
+                           onClick={() =>
+  navigate('/plata-card', {
+    state: {
+      animal: matchedAnimal || {
+        id: itemAnimalId,
+        name: itemAnimalName,
+        shelter: itemShelterName,
+        imageUrl: itemAnimalImage,
+      },
+      from: 'panoul-meu',
+    },
+  })
+}
                             className="request-cta-btn request-cta-btn--accent"
                           >
                             Continuă spre plată &amp; adaugă cardul &rarr;
