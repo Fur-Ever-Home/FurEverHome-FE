@@ -1,0 +1,143 @@
+.cereri-page {
+  background-color: #f7f4ed;
+  min-height: calc(100vh - 160px);
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'Libertinus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.cereri-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px 72px;
+  box-sizing: border-box;
+}
+
+.cereri-header {
+  margin-bottom: 22px;
+}
+
+.cereri-eyebrow {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: #b78242;
+  margin-bottom: 6px;
+}
+
+.cereri-title {
+  margin: 0 0 8px;
+  font-family: Georgia, serif;
+  font-size: 2.35rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #2c1d13;
+}
+
+.cereri-subtitle {
+  margin: 0;
+  font-size: 0.98rem;
+  color: #7b6f65;
+}
+
+.cereri-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.cereri-filter-pill {
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid #dfd7ca;
+  background-color: #fbf8f3;
+  color: #3f2c20;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.cereri-filter-pill:hover {
+  border-color: #b78242;
+}
+
+.cereri-filter-pill.is-active {
+  background-color: #3a2618;
+  border-color: #3a2618;
+  color: #ffffff;
+}
+
+.cereri-section {
+  margin-bottom: 34px;
+}
+
+.cereri-history-section {
+  margin-top: 10px;
+}
+
+.cereri-section-heading {
+  margin: 0 0 16px;
+  font-family: Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #2c1d13;
+}
+
+.cereri-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cereri-empty-card {
+  background-color: #fbf8f3;
+  border: 1px solid #e6dfd3;
+  border-radius: 18px;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.cereri-empty-card h3 {
+  margin: 0 0 8px;
+  font-family: Georgia, serif;
+  font-size: 1.2rem;
+  color: #2c1d13;
+}
+
+.cereri-empty-card p {
+  margin: 0 0 18px;
+  color: #7b6f65;
+  font-size: 0.94rem;
+}
+
+.cereri-catalog-btn {
+  padding: 11px 24px;
+  border-radius: 999px;
+  border: none;
+  background-color: #3a2618;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cereri-catalog-btn:hover {
+  background-color: #2a1b10;
+}
+
+@media (max-width: 640px) {
+  .cereri-container {
+    padding: 28px 16px 56px;
+  }
+
+  .cereri-title {
+    font-size: 1.85rem;
+  }
+}

@@ -1,0 +1,210 @@
+.req-card {
+  background-color: #fbf8f3;
+  border: 1px solid #e6dfd3;
+  border-radius: 18px;
+  padding: 24px 28px;
+  transition: box-shadow 0.2s ease;
+}
+
+.req-card:hover {
+  box-shadow: 0 6px 18px rgba(58, 38, 24, 0.06);
+}
+
+.req-card--history {
+  padding: 20px 28px;
+}
+
+.req-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.req-animal-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.req-avatar-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background-color: #b78242;
+  color: #ffffff;
+  font-family: Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.req-animal-name {
+  margin: 0 0 3px;
+  font-family: Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #2c1d13;
+}
+
+.req-animal-meta {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #7b6f65;
+}
+
+.req-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.req-status-pill.is-in-review {
+  background-color: #c8944a;
+  color: #ffffff;
+}
+
+.req-status-pill.is-approved {
+  background-color: #2f7d3e;
+  color: #ffffff;
+}
+
+.req-status-pill.is-completed {
+  background-color: #ece6da;
+  color: #5b4d42;
+}
+
+.req-status-pill.is-cancelled {
+  background-color: #f8e5e2;
+  color: #9e3528;
+}
+
+/* Stepper */
+.req-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.req-step-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.req-step-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid #d5cdc0;
+  background-color: #ffffff;
+  color: #8b7f75;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.req-step-dot.is-green {
+  background-color: #4d7a47;
+  border-color: #4d7a47;
+  color: #ffffff;
+}
+
+.req-step-dot.is-current {
+  background-color: #a87137;
+  border-color: #a87137;
+  color: #ffffff;
+}
+
+.req-step-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #8b7f75;
+}
+
+.req-step-label.is-active {
+  color: #2c1d13;
+  font-weight: 700;
+}
+
+.req-step-connector {
+  flex: 1;
+  height: 1.5px;
+  background-color: #e2dacd;
+}
+
+.req-step-connector.is-warm {
+  background-color: #d6c5ae;
+}
+
+.req-step-connector.is-green {
+  background-color: #4d7a47;
+}
+
+/* Acțiuni card */
+.req-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+
+.req-card--history .req-actions-row {
+  margin-top: 14px;
+}
+
+.req-outline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 22px;
+  border-radius: 999px;
+  border: 1.5px solid #3f2c20;
+  background-color: #ffffff;
+  color: #2c1d13;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.req-outline-btn:hover {
+  background-color: #3f2c20;
+  color: #ffffff;
+}
+
+.req-outline-btn--danger:hover {
+  background-color: #a63a2b;
+  border-color: #a63a2b;
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .req-card {
+    padding: 18px;
+  }
+
+  .req-stepper {
+    gap: 6px;
+  }
+
+  .req-step-label {
+    font-size: 0.8rem;
+  }
+}

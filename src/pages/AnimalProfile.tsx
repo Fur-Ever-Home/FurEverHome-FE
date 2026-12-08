@@ -6,7 +6,7 @@ import { useAuthSession } from '../useAuthSession';
 import { translations, translateTemperament, translateColor } from '../translations';
 import { API_BASE_URL } from '../config';
 import { addPendingIntent } from '../pendingIntent';
-import FavoriteBtn from '../components/FavoriteBtn';
+import FavoriteBtn from '../features/favorites';
 import AuthRequiredModal from '../components/AuthRequiredModal';
 
 export default function AnimalProfile() {
@@ -320,7 +320,15 @@ export default function AnimalProfile() {
               />
 
               <div style={{ position: 'absolute', top: '12px', right: '12px', zIndex: 10 }}>
-                <FavoriteBtn animal={rawAnimal} isLoggedIn={isLoggedIn} />
+                <FavoriteBtn
+                  animal={{
+                    ...rawAnimal,
+                    id: rawAnimal.id ?? rawAnimal.id_animal ?? id ?? '',
+                    name: animalName,
+                    imageUrl: getResolvedAnimalImage(),
+                  }}
+                  isLoggedIn={isLoggedIn}
+                />
               </div>
 
               {imagesList.length > 1 && (

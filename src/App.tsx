@@ -72,6 +72,7 @@ export default function App() {
           <Route path="/panoul-meu" element={<PanoulMeu />} />
           <Route path="/favorite" element={<Favorite />} />
           <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
+          <Route path="/cererile-mele" element={<Navigate to="/cereri-adoptie" replace />} />
           <Route path="/adoptii-distanta" element={<AdoptiiDistanta />} />
           <Route path="/profilul-meu" element={<ProfilulMeu />} />
           <Route path="/profil" element={<Navigate to="/profilul-meu" replace />} />

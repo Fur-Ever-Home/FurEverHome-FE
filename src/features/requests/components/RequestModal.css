@@ -1,0 +1,192 @@
+.req-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(34, 22, 14, 0.5);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 9999;
+}
+
+.req-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background-color: #fffdf8;
+  border: 1px solid #e6dfd3;
+  border-radius: 22px;
+  padding: 32px 28px 26px;
+  text-align: center;
+  box-shadow: 0 18px 40px rgba(44, 29, 19, 0.22);
+  animation: reqModalPop 0.2s ease-out;
+}
+
+@keyframes reqModalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.req-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background-color: #f0e9dd;
+  color: #5c4d41;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.req-modal-close:hover {
+  background-color: #e4dac9;
+}
+
+.req-modal-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.req-modal-icon.is-warning {
+  background-color: #fdeae7;
+  color: #a63a2b;
+}
+
+.req-modal-icon.is-success {
+  background-color: #e5f3e8;
+  color: #2f7d3e;
+}
+
+.req-modal-icon.is-info {
+  background-color: #f4e6d2;
+  color: #8c5a25;
+}
+
+.req-modal-title {
+  margin: 0 0 10px;
+  font-family: Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #2c1d13;
+}
+
+.req-modal-desc {
+  margin: 0 0 22px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: #6f6258;
+}
+
+.req-modal-loading {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: #7b6f65;
+}
+
+.req-contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  background-color: #f7f4ed;
+  border: 1px solid #e6dfd3;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 22px;
+}
+
+.req-contact-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.88rem;
+}
+
+.req-contact-row span {
+  color: #7b6f65;
+  font-weight: 600;
+}
+
+.req-contact-row a,
+.req-contact-row strong {
+  color: #2c1d13;
+  font-weight: 700;
+  text-decoration: none;
+  text-align: right;
+}
+
+.req-contact-row a:hover {
+  text-decoration: underline;
+}
+
+.req-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.req-modal-btn {
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.req-modal-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.req-modal-btn--secondary {
+  background-color: #ffffff;
+  color: #3f2c20;
+  border: 1px solid #d5cdc0;
+}
+
+.req-modal-btn--secondary:hover:not(:disabled) {
+  background-color: #f3eee4;
+}
+
+.req-modal-btn--danger {
+  background-color: #a63a2b;
+  color: #ffffff;
+}
+
+.req-modal-btn--danger:hover:not(:disabled) {
+  background-color: #8c2e21;
+}
+
+.req-modal-btn--primary {
+  background-color: #3a2618;
+  color: #ffffff;
+}
+
+.req-modal-btn--primary:hover:not(:disabled) {
+  background-color: #28190f;
+}

@@ -9,7 +9,7 @@ import { useAuthSession } from "../useAuthSession";
 import { translations, translateTemperament, translateColor } from "../translations";
 import { addPendingIntent } from "../pendingIntent";
 import { mockAnimals as animalsMock } from "../data/animalsMock";
-import FavoriteBtn from "./FavoriteBtn";
+import FavoriteBtn from "../features/favorites";
 import "./AnimalModal.css";
 import AuthRequiredModal from "./AuthRequiredModal";
 import dogIcon from "../assets/dog-icon.svg";
@@ -321,7 +321,13 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
             <div className="main-image-container">
               {/* Inimioara de Favorite integrată peste poză */}
               <div className="gallery-favorite-wrapper">
-                <FavoriteBtn animal={animal} isLoggedIn={isLoggedIn} />
+                <FavoriteBtn
+                  animal={{
+                    ...animal,
+                    id: animal.id ?? (animal as { id_animal?: number | string }).id_animal ?? "",
+                  }}
+                  isLoggedIn={isLoggedIn}
+                />
               </div>
 
               {imagesList.length > 1 && (
