@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import Footer from '../components/Footer';
+import FloatingBtn from '../components/floating-btn';
 import PhonePrefixSelect from '../components/PhonePrefixSelect';
 import {
   adopterProfilePath,
@@ -581,6 +582,7 @@ function ProfileForm({
         </dialog>
       </main>
       <Footer />
+      <FloatingBtn />
     </div>
   );
 }

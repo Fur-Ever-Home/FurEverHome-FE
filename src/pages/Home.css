@@ -859,40 +859,6 @@ home-page {
   transform: translateY(-2px);
 }
 
-/* Butonul mic portocaliu din dreapta jos */
-.footer-floating-btn {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 1000;
-  
-}
-.footer-floating-btn {
- position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 1000;
-  width: 44px;
-  height: 44px;
-  background-color: #c89551;
-  color: #ffffff;
-  border: none;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 1.1rem;
-  box-shadow: 0 4px 10px rgba(200, 149, 81, 0.3);
-  transition: background-color 0.2s ease, transform 0.2s ease;
-  flex-shrink: 0;
-}
-
-.footer-floating-btn:hover {
-  background-color: #b38241;
-  transform: scale(1.05);
-}
-
 /* Containerul general pentru pagina Home care o menține centrată și limitată la 1200px */
 .home-container {
   width: 100%;
