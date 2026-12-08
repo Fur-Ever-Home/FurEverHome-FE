@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
+/*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { API_BASE_URL } from '../config';
@@ -288,7 +288,7 @@ interface CentruOption {
 
   return (
     <div className="colaborari-page">
-      <Header />
+      {/*<Header />*/}
 
       <main className="colaborari-container">
         {/* ================= BREADCRUMBS ================= */}

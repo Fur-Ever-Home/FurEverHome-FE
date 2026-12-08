@@ -5,6 +5,7 @@ import { useLanguage } from '../useLanguage';
 import { useAuthSession } from '../useAuthSession';
 import { translations, translateTemperament, translateColor } from '../translations';
 import { API_BASE_URL } from '../config';
+import { addPendingIntent } from '../pendingIntent';
 import FavoriteBtn from '../components/FavoriteBtn';
 import AuthRequiredModal from '../components/AuthRequiredModal';
 
@@ -87,6 +88,17 @@ export default function AnimalProfile() {
 
   const safeIndex = currentImageIndex < imagesList.length ? currentImageIndex : 0;
   const currentMainImage = imagesList[safeIndex];
+
+  const getResolvedAnimalImage = () => {
+    const candidates = [
+      currentMainImage,
+      rawAnimal.imageUrl,
+      rawAnimal.image,
+      ...(Array.isArray(rawAnimal.images) ? rawAnimal.images : []),
+    ];
+    const found = candidates.find((src) => typeof src === 'string' && src.trim() !== '');
+    return found ? found.trim() : '';
+  };
 
   const handleNextImage = () => {
     setCurrentImageIndex((prev) => (prev + 1) % imagesList.length);
@@ -218,12 +230,23 @@ export default function AnimalProfile() {
     </svg>
   );
 
+  const animalName = rawAnimal.name || rawAnimal.nume || '';
+
   const handleDonatieClick = () => {
+    const resolvedImage = getResolvedAnimalImage();
+
     if (!isLoggedIn) {
+      addPendingIntent('donation', {
+        id: rawAnimal.id || rawAnimal.id_animal || id || animalName,
+        name: animalName,
+        shelter: shelterDisplay,
+        imageUrl: resolvedImage,
+        images: resolvedImage ? [resolvedImage] : rawAnimal.images,
+      });
       setAuthMessage(
         lang === 'en'
-          ? `To donate for ${rawAnimal.name}, you need to be logged in`
-          : `Dacă vrei să donezi pentru ${rawAnimal.name} trebuie să fii logat`
+          ? `To donate for ${animalName}, you need to be logged in`
+          : `Dacă vrei să donezi pentru ${animalName} trebuie să fii logat`
       );
       setIsAuthModalOpen(true);
       return;
@@ -231,19 +254,26 @@ export default function AnimalProfile() {
   };
 
   const handleProgrameazaVizitaClick = () => {
+    const resolvedImage = getResolvedAnimalImage();
+
     if (!isLoggedIn) {
+      addPendingIntent('visit', {
+        id: rawAnimal.id || rawAnimal.id_animal || id || animalName,
+        name: animalName,
+        shelter: shelterDisplay,
+        imageUrl: resolvedImage,
+        images: resolvedImage ? [resolvedImage] : rawAnimal.images,
+      });
       setAuthMessage(
         lang === 'en'
-          ? `To schedule a visit with ${rawAnimal.name}, you need to be logged in`
-          : `Pentru a programa o vizită alături de ${rawAnimal.name} trebuie să fii logat`
+          ? `To schedule a visit with ${animalName}, you need to be logged in`
+          : `Pentru a programa o vizită alături de ${animalName} trebuie să fii logat`
       );
       setIsAuthModalOpen(true);
       return;
     }
     alert(lang === 'en' ? 'Visit scheduled!' : 'Vizită programată!');
   };
-
-  const animalName = rawAnimal.name || rawAnimal.nume || '';
 
   return (
     <div style={{ backgroundColor: '#FAF6F0', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>

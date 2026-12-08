@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import Header from '../components/Header';
+/*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import PhonePrefixSelect from '../components/PhonePrefixSelect';
@@ -215,8 +215,9 @@ export default function Login() {
         setErrorMsg(t.errGeneric);
         return;
       }
+      const targetPath = user.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
       const returnToProfile = user.role === 'adopter' && location.state?.returnTo === adopterProfilePath;
-      navigate(returnToProfile ? adopterProfilePath : '/', { replace: true });
+      navigate(returnToProfile ? adopterProfilePath : targetPath, { replace: true });
     } catch {
       setErrorMsg(t.errGeneric);
     } finally {
@@ -356,7 +357,7 @@ export default function Login() {
 
   return (
     <div className="auth-page-wrapper">
-      <Header />
+     {/* <Header />*/}
 
       <main className="auth-main">
         <div
@@ -518,10 +519,10 @@ export default function Login() {
                   </label>
                   <div className="auth-phone-group">
                     <PhonePrefixSelect
-  value={phonePrefix}
-  onChange={setPhonePrefix}
-  ariaLabel={t.phonePrefixAria}
-/>
+                      value={phonePrefix}
+                      onChange={setPhonePrefix}
+                      ariaLabel={t.phonePrefixAria}
+                    />
                     <div className="auth-input-wrap">
                       <input
                         id="reg-phone-adopter"
