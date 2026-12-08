@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useLanguage } from '../useLanguage';
 import dogIcon from '../assets/dog-icon.svg';
@@ -10,8 +9,6 @@ export default function NotFoundPage() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#FDFBF7' }}>
-      <Header />
-
       <main
         style={{
           flex: 1,

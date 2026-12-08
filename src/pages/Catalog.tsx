@@ -42,7 +42,7 @@ interface Animal {
   isDistanceAdoption?: boolean;
   needType?: string;
   fundingPercent?: number;
-adoptionType?: string;
+  adoptionType?: string;
   description?: string;
   descriptionEn?: string;
   county?: string;
@@ -53,10 +53,10 @@ const initialFilterState: FilterState = {
   species: '',
   gender: '',
   size: '',
-  ageGroup: '',
-  temperament: '',
+  ageGroup: [],
+  temperament: [],
   healthState: '',
-  color: '',
+  color: [],
   county: '',
   shelter: '',
   locationType: '',
@@ -69,9 +69,48 @@ const initialFilterState: FilterState = {
   dewormed: false,
 };
 
+function normalizeCategoryParam(raw: string | null): string {
+  if (!raw) return '';
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'caine' || lower === 'câine') return 'caine';
+  if (lower === 'pisica' || lower === 'pisică') return 'pisica';
+  if (lower === 'altele') return 'altele';
+  return lower;
+}
+
+function normalizeToken(value?: string): string {
+  return (value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function getAnimalAgeCategory(ageRaw?: string | number): string {
+  if (ageRaw === undefined || ageRaw === null) return '';
+  const str = normalizeToken(String(ageRaw));
+  if (!str) return '';
+
+  if (str.includes('pui')) return 'pui';
+  if (str.includes('senior')) return 'senior';
+
+  const numMatch = str.match(/(\d+(?:[.,]\d+)?)/);
+  if (!numMatch) return '';
+  const num = parseFloat(numMatch[1].replace(',', '.'));
+  if (Number.isNaN(num)) return '';
+
+  const isMonths = str.includes('lun') || str.includes('month');
+  const years = isMonths ? num / 12 : num;
+
+  if (years < 1) return 'pui';
+  if (years <= 3) return 'tanar';
+  if (years <= 7) return 'adult';
+  return 'senior';
+}
+
 export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const categorieParam = searchParams.get('categorie');
+  const categorieParam = normalizeCategoryParam(searchParams.get('categorie'));
   const tipParam = searchParams.get('tip');
   const shelterIdParam = searchParams.get('shelterId');
   const shelterId = shelterIdParam && /^[1-9]\d*$/.test(shelterIdParam) ? shelterIdParam : '';
@@ -90,7 +129,7 @@ export default function Catalog() {
   const [filters, setFilters] = useState<FilterState>({
     ...initialFilterState,
     adoptionType: tipParam === 'la_distanta' ? 'la_distanta' : '',
-    species: categorieParam || '',
+    species: categorieParam,
   });
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
@@ -105,9 +144,9 @@ export default function Catalog() {
     if (filters.species) queryParams.append('species', filters.species);
     if (filters.gender) queryParams.append('gender', filters.gender);
     if (filters.size) queryParams.append('size', filters.size);
-    if (filters.ageGroup) queryParams.append('ageGroup', filters.ageGroup);
-    if (filters.temperament) queryParams.append('temperament', filters.temperament);
-    if (filters.color) queryParams.append('color', filters.color);
+    if (filters.ageGroup.length === 1) queryParams.append('ageGroup', filters.ageGroup[0]);
+    if (filters.temperament.length === 1) queryParams.append('temperament', filters.temperament[0]);
+    if (filters.color.length === 1) queryParams.append('color', filters.color[0]);
     if (shelterId) {
       queryParams.append('shelterId', shelterId);
     } else if (filters.shelter) {
@@ -120,7 +159,6 @@ export default function Catalog() {
     if (filters.sterilized) queryParams.append('sterilized', 'true');
     if (filters.dewormed) queryParams.append('dewormed', 'true');
     if (filters.county) queryParams.append('county', filters.county);
-    
 
     const queryString = queryParams.toString();
     const url = `${API_BASE_URL}/api/animals${queryString ? `?${queryString}` : ''}`;
@@ -148,23 +186,21 @@ export default function Catalog() {
   }, [filters, shelterId, requestVersion]);
 
   useEffect(() => {
-    if (categorieParam) {
-      setFilters((prev) => ({ ...prev, species: categorieParam }));
-    }
+    setFilters((prev) => ({ ...prev, species: categorieParam }));
   }, [categorieParam]);
 
   useEffect(() => {
-  fetch(`${API_BASE_URL}/api/animals`)
-    .then((response) => response.json())
-    .then((data) => {
-      if (Array.isArray(data)) {
-        setAllAnimals(data);
-      }
-    })
-    .catch((error) => {
-      console.error('Eroare la preluarea listei complete de animale:', error);
-    });
-}, []);
+    fetch(`${API_BASE_URL}/api/animals`)
+      .then((response) => response.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setAllAnimals(data);
+        }
+      })
+      .catch((error) => {
+        console.error('Eroare la preluarea listei complete de animale:', error);
+      });
+  }, []);
 
   const selectedShelterId = Number(shelterId);
   const routeShelter = shelterId
@@ -196,38 +232,23 @@ export default function Catalog() {
   };
 
   const handleResetFilters = () => {
-    clearShelterParams();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('shelterId');
+    nextParams.delete('shelter');
+    nextParams.delete('categorie');
+    setSearchParams(nextParams, { replace: true });
     setFilters(initialFilterState);
   };
 
   const isDistanceMode = filters.adoptionType === 'la_distanta';
 
-  /*const animaleFiltrate = animals.filter((animal) => {
-    const esteAnimalDistanta =
-      Boolean(animal.isDistanceAdoption) ||
-      animal.adoptionType?.toLowerCase().includes('distanta');
-
-    return isDistanceMode ? esteAnimalDistanta : !esteAnimalDistanta;
-  });
-
-  const animaleSortate = [...animaleFiltrate].sort((a, b) => {
-    const dateA = new Date(a.date || a.createdAt || Date.now()).getTime();
-    const dateB = new Date(b.date || b.createdAt || Date.now()).getTime();
-    if (sortOrder === 'noi') {
-      return dateB - dateA;
-    }
-    return dateA - dateB;
-  });*/
-
   const normalizeText = (value?: string) => (value || '').trim().toLowerCase();
-  const normalizeColorToken = (value?: string) =>
-    (value || '').trim().toLowerCase().replace(/ș/g, 's');
 
   const extractAnimalColors = (colorString?: string): string[] => {
     if (!colorString) return [];
     return colorString
       .split(/[-,\s]+/)
-      .map(normalizeColorToken)
+      .map(normalizeToken)
       .filter(Boolean);
   };
 
@@ -254,21 +275,33 @@ export default function Catalog() {
         normalizeText(filters.locationType)
       );
 
-    const matchesColor =
-      !filters.color ||
-      extractAnimalColors(animal.color).includes(
-        normalizeColorToken(filters.color)
+    const matchesAge =
+      filters.ageGroup.length === 0 ||
+      filters.ageGroup.includes(getAnimalAgeCategory(animal.age));
+
+    const animalTempNormalized = normalizeToken(animal.temperament);
+    const matchesTemperament =
+      filters.temperament.length === 0 ||
+      filters.temperament.some((tKey) =>
+        animalTempNormalized.includes(normalizeToken(tKey))
       );
+
+    const animalColors = extractAnimalColors(animal.color);
+    const matchesColor =
+      filters.color.length === 0 ||
+      filters.color.some((cKey) => animalColors.includes(normalizeToken(cKey)));
 
     return (
       matchesAdoptionType &&
       matchesCounty &&
       matchesShelter &&
       matchesLocationType &&
+      matchesAge &&
+      matchesTemperament &&
       matchesColor
     );
   });
-  
+
   const sourceForOptions = allAnimals.length > 0 ? allAnimals : animals;
 
   const availableCounties = Array.from(
@@ -284,30 +317,30 @@ export default function Catalog() {
   );
 
   const parseDateSafe = (value?: string): number => {
-  if (!value) return NaN;
-  const normalized = value.includes(' ') && !value.includes('T')
-    ? value.replace(' ', 'T')
-    : value;
-  const ts = new Date(normalized).getTime();
-  return Number.isNaN(ts) ? NaN : ts;
-};
+    if (!value) return NaN;
+    const normalized = value.includes(' ') && !value.includes('T')
+      ? value.replace(' ', 'T')
+      : value;
+    const ts = new Date(normalized).getTime();
+    return Number.isNaN(ts) ? NaN : ts;
+  };
 
-const getAnimalId = (animal: Animal): number => {
-  return Number(animal.id ?? animal.id_animal ?? 0);
-};
+  const getAnimalId = (animal: Animal): number => {
+    return Number(animal.id ?? animal.id_animal ?? 0);
+  };
 
-const animaleSortate = [...animaleFiltrate].sort((a, b) => {
-  const timeA = parseDateSafe(a.createdAt || a.date);
-  const timeB = parseDateSafe(b.createdAt || b.date);
+  const animaleSortate = [...animaleFiltrate].sort((a, b) => {
+    const timeA = parseDateSafe(a.createdAt || a.date);
+    const timeB = parseDateSafe(b.createdAt || b.date);
 
-  if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
-    return sortOrder === 'noi' ? timeB - timeA : timeA - timeB;
-  }
+    if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+      return sortOrder === 'noi' ? timeB - timeA : timeA - timeB;
+    }
 
-  const idA = getAnimalId(a);
-  const idB = getAnimalId(b);
-  return sortOrder === 'noi' ? idB - idA : idA - idB;
-});
+    const idA = getAnimalId(a);
+    const idB = getAnimalId(b);
+    return sortOrder === 'noi' ? idB - idA : idA - idB;
+  });
 
   const handleMobileScroll = (direction: 'left' | 'right') => {
     if (mobileTrackRef.current) {
@@ -321,28 +354,12 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
 
   const handleCardClick = (animalId: number, animalDataForModal: any) => {
     if (window.innerWidth <= 768) {
-      // ADAUGĂM state-ul care spune de unde venim
       navigate(`/animal/${animalId}${isDistanceMode ? '?tip=la_distanta' : ''}`, {
-        state: { animal: animalDataForModal, isDistanceMode, from: 'catalog' }
+        state: { animal: animalDataForModal, isDistanceMode, from: 'catalog' },
       });
     } else {
       setSelectedAnimal(animalDataForModal);
     }
-  };
-  const getCategoryLabel = (speciesValue: string) => {
-    const normalized = speciesValue.trim().toLowerCase();
-    const isEn = lang?.toLowerCase() === 'en';
-
-    if (normalized.includes('cain') || normalized.includes('câin') || normalized.includes('dog')) {
-      return isEn ? 'DOG' : 'CÂINE';
-    }
-    if (normalized.includes('pisic') || normalized.includes('cat')) {
-      return isEn ? 'CAT' : 'PISICĂ';
-    }
-    if (normalized.includes('alt') || normalized.includes('other')) {
-      return isEn ? 'OTHER' : 'ALTELE';
-    }
-    return speciesValue.toUpperCase();
   };
 
   return (
@@ -428,8 +445,6 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
         }
       `}</style>
 
-      
-      
       <div className="catalog-layout-container">
         <FilterSidebar
           filters={routeShelter ? { ...filters, shelter: routeShelter } : filters}
@@ -447,7 +462,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
         <main className="catalog-main-content">
           <div className="custom-mobile-header">
             <h1 style={{ fontSize: '26px', lineHeight: '1.15', color: '#3F2C20', margin: '0 0 4px 0', fontFamily: 'serif', fontWeight: 'bold' }}>
-              {isDistanceMode 
+              {isDistanceMode
                 ? (lang === 'en' ? 'Support a friend' : 'Sprijină un prieten')
                 : (lang === 'en' ? 'Find your future friend.' : 'Găsește-ți viitorul prieten.')}
             </h1>
@@ -466,26 +481,26 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               {lang === 'en' ? 'Adoption type' : 'Tip adopție'}
             </p>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-              <button 
+              <button
                 type="button"
                 onClick={() => setFilters((prev) => ({ ...prev, adoptionType: '' }))}
-                style={{ 
+                style={{
                   padding: '6px 16px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600',
-                  border: !isDistanceMode ? '1px solid #3F2C20' : '1px solid #8c7b6c', 
-                  backgroundColor: !isDistanceMode ? '#3F2C20' : 'transparent', 
-                  color: !isDistanceMode ? '#FFFDF8' : '#3F2C20' 
+                  border: !isDistanceMode ? '1px solid #3F2C20' : '1px solid #8c7b6c',
+                  backgroundColor: !isDistanceMode ? '#3F2C20' : 'transparent',
+                  color: !isDistanceMode ? '#FFFDF8' : '#3F2C20',
                 }}
               >
                 {lang === 'en' ? 'Physical' : 'Fizică'}
               </button>
-              <button 
+              <button
                 type="button"
                 onClick={() => setFilters((prev) => ({ ...prev, adoptionType: 'la_distanta' }))}
-                style={{ 
+                style={{
                   padding: '6px 16px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600',
-                  border: isDistanceMode ? '1px solid #3F2C20' : '1px solid #8c7b6c', 
-                  backgroundColor: isDistanceMode ? '#3F2C20' : 'transparent', 
-                  color: isDistanceMode ? '#FFFDF8' : '#3F2C20' 
+                  border: isDistanceMode ? '1px solid #3F2C20' : '1px solid #8c7b6c',
+                  backgroundColor: isDistanceMode ? '#3F2C20' : 'transparent',
+                  color: isDistanceMode ? '#FFFDF8' : '#3F2C20',
                 }}
               >
                 {lang === 'en' ? 'Remote' : 'La distanță'}
@@ -493,23 +508,23 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <button 
+              <button
                 type="button"
                 onClick={() => setIsMobileFilterOpen(true)}
-                style={{ 
-                  display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '20px', 
-                  border: 'none', backgroundColor: '#3F2C20', color: '#FFFDF8', fontSize: '12px', fontWeight: '600', cursor: 'pointer' 
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '20px',
+                  border: 'none', backgroundColor: '#3F2C20', color: '#FFFDF8', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
                 }}
               >
                 {lang === 'en' ? 'Filter' : 'Filtrează'} <span>⚙️</span>
               </button>
 
-              <select 
-                value={sortOrder} 
+              <select
+                value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
-                style={{ 
-                  padding: '7px 14px', borderRadius: '20px', border: '1px solid #DFCEB8', 
-                  backgroundColor: '#FFFDF8', color: '#3F2C20', fontSize: '12px', fontWeight: '500', cursor: 'pointer'
+                style={{
+                  padding: '7px 14px', borderRadius: '20px', border: '1px solid #DFCEB8',
+                  backgroundColor: '#FFFDF8', color: '#3F2C20', fontSize: '12px', fontWeight: '500', cursor: 'pointer',
                 }}
               >
                 <option value="noi">{lang === 'en' ? 'Newest' : 'Cele mai noi'}</option>
@@ -521,7 +536,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               {[
                 { val: 'caine', labelRo: 'Câini', labelEn: 'Dogs' },
                 { val: 'pisica', labelRo: 'Pisici', labelEn: 'Cats' },
-                { val: 'altele', labelRo: 'Alte animale', labelEn: 'Other animals' }
+                { val: 'altele', labelRo: 'Alte animale', labelEn: 'Other animals' },
               ].map((cat) => {
                 const isActive = filters.species.toLowerCase() === cat.val;
                 return (
@@ -533,7 +548,7 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
                       padding: '5px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap',
                       border: isActive ? '1px solid #3F2C20' : '1px solid #8c7b6c',
                       backgroundColor: isActive ? '#3F2C20' : 'transparent',
-                      color: isActive ? '#FFFDF8' : '#3F2C20'
+                      color: isActive ? '#FFFDF8' : '#3F2C20',
                     }}
                   >
                     {lang === 'en' ? cat.labelEn : cat.labelRo}
@@ -550,8 +565,8 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
           </div>
 
           <div className="catalog-mobile-filter-bar">
-            <button 
-              type="button" 
+            <button
+              type="button"
               className="btn-open-mobile-filters"
               onClick={() => setIsMobileFilterOpen(true)}
             >
@@ -565,14 +580,14 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
                 ? (lang === 'en' ? `${animaleSortate.length} friends waiting for a sponsor` : `${animaleSortate.length} prieteni așteaptă un sponsor`)
                 : (lang === 'en' ? `${animaleSortate.length} friends are looking for a home` : `${animaleSortate.length} prieteni își caută o casă`)}
             </h1>
-            
+
             <div className="catalog-sort-wrapper">
               <label className="catalog-sort-label">
                 {lang === 'en' ? 'Sort by:' : 'Sortează după:'}
               </label>
-              <select 
+              <select
                 className="catalog-sort-select"
-                value={sortOrder} 
+                value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
               >
                 <option value="noi">{lang === 'en' ? 'Newest' : 'Cele mai noi'}</option>
@@ -599,13 +614,6 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               </div>
             </div>
           )}
-          
-         {filters.species && !isDistanceMode && (
-            <div className="catalog-filter-badge">
-              {lang === 'en' ? 'Active filter: Showing category' : 'Filtru activ: Se afișează categoria'}{' '}
-              <span className="catalog-filter-highlight">{getCategoryLabel(filters.species)}</span>.
-            </div>
-          )}
 
           <div className="catalog-cards-grid desktop-only-grid">
             {loading ? (
@@ -618,18 +626,18 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               animaleSortate.map((animal) => {
                 const animalDataForModal = {
                   ...animal,
-                  breed: animal.breed || "Rasă comună",
-                  sex: animal.gender || animal.sex || "Femelă",
-                  age: animal.age || "1 an",
-                  size: animal.size || "Medie",
-                  temperament: animal.temperament || "Jucăuș",
-                  color: animal.color || "Portocaliu",
-                  location: animal.shelter || animal.location || "Centrul Casa lui Azor",
-                  locationType: animal.locationType || "Centru",
-                  status: animal.status || "Disponibil",
-                  images: animal.images && animal.images.length > 0 
-                    ? animal.images 
-                    : [animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon],
+                  breed: animal.breed || 'Rasă comună',
+                  sex: animal.gender || animal.sex || 'Femelă',
+                  age: animal.age || '1 an',
+                  size: animal.size || 'Medie',
+                  temperament: animal.temperament || 'Jucăuș',
+                  color: animal.color || 'Portocaliu',
+                  location: animal.shelter || animal.location || 'Centrul Casa lui Azor',
+                  locationType: animal.locationType || 'Centru',
+                  status: animal.status || 'Disponibil',
+                  images: animal.images && animal.images.length > 0
+                    ? animal.images
+                    : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
                   microchipped: animal.microchipped ?? true,
                   petFriendly: animal.petFriendly ?? true,
                   childFriendly: animal.childFriendly ?? false,
@@ -637,18 +645,17 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
                 };
 
                 return (
-                  <div 
-                    key={animal.id} 
-                    onClick={() => handleCardClick(animal.id, animalDataForModal)} 
+                  <div
+                    key={animal.id}
+                    onClick={() => handleCardClick(animal.id, animalDataForModal)}
                     className="catalog-card-item"
                   >
-                    <AnimalCard 
-                      animal={{ 
-                        ...animal, 
-                        imageUrl: animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon,
-                        image: animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon
+                    <AnimalCard
+                      animal={{
+                        ...animal,
+                        imageUrl: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
+                        image: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
                       } as any}
-                      /*isDistanceMode={isDistanceMode}*/
                       isDistanceMode={isDistanceMode || (animal as any).adoptionType === 'distanta'}
                     />
                   </div>
@@ -658,9 +665,9 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
           </div>
 
           <div className="mobile-carousel-wrapper">
-            <button 
-              type="button" 
-              className="mobile-arrow-btn left" 
+            <button
+              type="button"
+              className="mobile-arrow-btn left"
               onClick={() => handleMobileScroll('left')}
               aria-label="Anterior"
             >
@@ -671,18 +678,18 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
               {animaleSortate.map((animal) => {
                 const animalDataForModal = {
                   ...animal,
-                  breed: animal.breed || "Rasă comună",
-                  sex: animal.gender || animal.sex || "Femelă",
-                  age: animal.age || "1 an",
-                  size: animal.size || "Medie",
-                  temperament: animal.temperament || "Jucăuș",
-                  color: animal.color || "Portocaliu",
-                  location: animal.shelter || animal.location || "Centrul Casa lui Azor",
-                  locationType: animal.locationType || "Centru",
-                  status: animal.status || "Disponibil",
-                  images: animal.images && animal.images.length > 0 
-                    ? animal.images 
-                    : [animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon],
+                  breed: animal.breed || 'Rasă comună',
+                  sex: animal.gender || animal.sex || 'Femelă',
+                  age: animal.age || '1 an',
+                  size: animal.size || 'Medie',
+                  temperament: animal.temperament || 'Jucăuș',
+                  color: animal.color || 'Portocaliu',
+                  location: animal.shelter || animal.location || 'Centrul Casa lui Azor',
+                  locationType: animal.locationType || 'Centru',
+                  status: animal.status || 'Disponibil',
+                  images: animal.images && animal.images.length > 0
+                    ? animal.images
+                    : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
                   microchipped: animal.microchipped ?? true,
                   petFriendly: animal.petFriendly ?? true,
                   childFriendly: animal.childFriendly ?? false,
@@ -690,42 +697,40 @@ const animaleSortate = [...animaleFiltrate].sort((a, b) => {
                 };
 
                 return (
-                  <div 
-                    key={animal.id} 
-                    onClick={() => handleCardClick(animal.id, animalDataForModal)} 
+                  <div
+                    key={animal.id}
+                    onClick={() => handleCardClick(animal.id, animalDataForModal)}
                     className="mobile-card-slide"
                   >
-                    <AnimalCard 
-                      animal={{ 
-                        ...animal, 
-                        imageUrl: animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon,
-                        image: animal.imageUrl && animal.imageUrl.trim() !== "" ? animal.imageUrl : dogIcon
+                    <AnimalCard
+                      animal={{
+                        ...animal,
+                        imageUrl: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
+                        image: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
                       } as any}
-                      /*isDistanceMode={isDistanceMode}*/
-                      isDistanceMode={isDistanceMode || (animal as any).adoptionType === 'distanta'} 
+                      isDistanceMode={isDistanceMode || (animal as any).adoptionType === 'distanta'}
                     />
                   </div>
                 );
               })}
             </div>
 
-            <button 
-              type="button" 
-              className="mobile-arrow-btn right" 
+            <button
+              type="button"
+              className="mobile-arrow-btn right"
               onClick={() => handleMobileScroll('right')}
               aria-label="Următor"
             >
-              
+              ›
             </button>
           </div>
-
         </main>
       </div>
 
       {selectedAnimal && (
-        <AnimalModal 
+        <AnimalModal
           animal={selectedAnimal}
-          onClose={() => setSelectedAnimal(null)} 
+          onClose={() => setSelectedAnimal(null)}
           isDistanceMode={isDistanceMode}
         />
       )}

@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { useLanguage } from '../useLanguage';
@@ -12,8 +11,6 @@ export default function GDPR() {
 
   return (
     <div className="page-container">
-      <Header />
-
       <div className="content-wrapper">
         {/* Navigarea din stânga - Cuprins */}
         <aside className="sidebar-cuprins">
@@ -77,7 +74,7 @@ export default function GDPR() {
             <h4>{t.gdprContactBoxTitle}</h4>
             <p>
               {t.gdprContactBoxText}{' '}
-              <a href="mailto:contact@fureverhome.ro">contact@fureverhome.ro</a>. {t.gdprResponse}
+              <a href="mailto:fureverhome.contact@gmail.com">fureverhome.contact@gmail.com</a>. {t.gdprResponse}
             </p>
           </div>
         </main>

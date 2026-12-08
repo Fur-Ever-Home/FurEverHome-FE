@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import Header from '../components/Header';
 import { useLanguage } from '../useLanguage';
 import { useAuthSession } from '../useAuthSession';
 import { translations, translateTemperament, translateColor } from '../translations';
@@ -108,7 +107,6 @@ export default function AnimalProfile() {
     setCurrentImageIndex((prev) => (prev - 1 + imagesList.length) % imagesList.length);
   };
 
-  // Funcții de traducere pentru câmpurile venite din baza de date
   const translateSpecies = (species?: string) => {
     if (!species) return '';
     if (lang !== 'en') return species;
@@ -287,8 +285,6 @@ export default function AnimalProfile() {
 
   return (
     <div style={{ backgroundColor: '#FAF6F0', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Header />
-
       <div style={{ maxWidth: '500px', margin: '0 auto', padding: '20px', width: '100%', boxSizing: 'border-box' }}>
         <button
           onClick={handleGoBack}

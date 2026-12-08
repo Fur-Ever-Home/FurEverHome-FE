@@ -9,12 +9,16 @@ import { despreNoiTranslations } from '../despreNoiTranslations';
 import './DespreNoi.css';
 import './DespreNoi.mobile.css';
 import { API_BASE_URL } from '../config';
+import {
+  sanitizeEmail,
+  sanitizePersonName,
+  stripEmojis,
+} from '../utils/inputSanitizers';
 
 export default function DespreNoi() {
   const { lang } = useLanguage();
   const t = despreNoiTranslations[lang] || despreNoiTranslations.ro;
 
-  // Derulare automată la începutul paginii când este deschisă
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -42,10 +46,10 @@ export default function DespreNoi() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          nume: formData.nume,
-          email: formData.email,
+          nume: formData.nume.trim(),
+          email: formData.email.trim(),
           subiect: formData.subiect,
-          mesaj: formData.mesaj,
+          mesaj: formData.mesaj.trim(),
           acordGdpr: formData.gdpr,
         }),
       });
@@ -157,7 +161,6 @@ export default function DespreNoi() {
         {/* ================= CELE 3 PILOANE ================= */}
         <section className="dn-pillars-section">
           <div className="dn-pillars-grid">
-            {/* Card 1: Transparență */}
             <div className="dn-pillar-card">
               <div className="dn-pillar-icon-box" aria-hidden="true">
                 <svg
@@ -183,7 +186,6 @@ export default function DespreNoi() {
               </div>
             </div>
 
-            {/* Card 2: Simplitate */}
             <div className="dn-pillar-card">
               <div className="dn-pillar-icon-box" aria-hidden="true">
                 <svg
@@ -207,7 +209,6 @@ export default function DespreNoi() {
               </div>
             </div>
 
-            {/* Card 3: Colaborare */}
             <div className="dn-pillar-card">
               <div className="dn-pillar-icon-box" aria-hidden="true">
                 <svg
@@ -234,7 +235,6 @@ export default function DespreNoi() {
         {/* ================= PENTRU ADOPTATORI & ADĂPOSTURI ================= */}
         <section className="dn-roles-section">
           <div className="dn-roles-grid">
-            {/* Card 1: Pentru adoptatori (fără buton, ton nisipiu, iconiță lăbuță pe fundal alb) */}
             <div className="dn-role-card dn-role-card-adopters">
               <div className="dn-role-header">
                 <div className="dn-role-icon-box" aria-hidden="true">
@@ -277,7 +277,6 @@ export default function DespreNoi() {
               </ul>
             </div>
 
-            {/* Card 2: Pentru adăposturi (cu buton, ton cald caisă/piersică, iconiță căsuță pe fundal alb) */}
             <div className="dn-role-card dn-role-card-shelters">
               <div className="dn-role-header">
                 <div className="dn-role-icon-box" aria-hidden="true">
@@ -329,14 +328,12 @@ export default function DespreNoi() {
         {/* ================= CONTACT SECTION ================= */}
         <section id="contact-section" className="dn-contact-section">
           <div className="dn-contact-grid">
-            {/* Coloana stângă: Informații de contact */}
             <div className="dn-contact-info-col">
               <span className="dn-section-tag">{t.contactTag}</span>
               <h2 className="dn-contact-title">{t.contactTitle}</h2>
               <p className="dn-contact-desc">{t.contactDesc}</p>
 
               <div className="dn-contact-details">
-                {/* Email */}
                 <div className="dn-contact-row">
                   <div className="dn-contact-row-icon" aria-hidden="true">
                     <svg
@@ -356,15 +353,14 @@ export default function DespreNoi() {
                   <div className="dn-contact-row-content">
                     <span className="dn-contact-row-label">{t.labelEmail}</span>
                     <a
-                      href="mailto:contact@fureverhome.ro"
+                      href="mailto:fureverhome.contact@gmail.com"
                       className="dn-contact-row-value"
                     >
-                      contact@fureverhome.ro
+                      fureverhome.contact@gmail.com
                     </a>
                   </div>
                 </div>
 
-                {/* Oraș */}
                 <div className="dn-contact-row">
                   <div className="dn-contact-row-icon" aria-hidden="true">
                     <svg
@@ -387,7 +383,6 @@ export default function DespreNoi() {
                   </div>
                 </div>
 
-                {/* Timp de răspuns */}
                 <div className="dn-contact-row">
                   <div className="dn-contact-row-icon" aria-hidden="true">
                     <svg
@@ -415,7 +410,6 @@ export default function DespreNoi() {
                 </div>
               </div>
 
-              {/* Caseta Adăpost din Iași (Versiunea Desktop: afișată aici) */}
               <div className="dn-shelter-box dn-shelter-box-desktop">
                 <h4 className="dn-shelter-box-title">{t.shelterBoxTitle}</h4>
                 <p className="dn-shelter-box-text">{t.shelterBoxText}</p>
@@ -460,11 +454,15 @@ export default function DespreNoi() {
                         id="dn-nume"
                         type="text"
                         required
+                        maxLength={100}
                         className="dn-form-input"
                         placeholder={t.formNamePlaceholder}
                         value={formData.nume}
                         onChange={(e) =>
-                          setFormData({ ...formData, nume: e.target.value })
+                          setFormData({
+                            ...formData,
+                            nume: sanitizePersonName(e.target.value),
+                          })
                         }
                       />
                     </div>
@@ -476,11 +474,15 @@ export default function DespreNoi() {
                         id="dn-email"
                         type="email"
                         required
+                        maxLength={120}
                         className="dn-form-input"
                         placeholder={t.formEmailPlaceholder}
                         value={formData.email}
                         onChange={(e) =>
-                          setFormData({ ...formData, email: e.target.value })
+                          setFormData({
+                            ...formData,
+                            email: sanitizeEmail(e.target.value),
+                          })
                         }
                       />
                     </div>
@@ -516,11 +518,15 @@ export default function DespreNoi() {
                     <textarea
                       id="dn-mesaj"
                       required
+                      maxLength={2000}
                       className="dn-form-textarea"
                       placeholder={t.formMessagePlaceholder}
                       value={formData.mesaj}
                       onChange={(e) =>
-                        setFormData({ ...formData, mesaj: e.target.value })
+                        setFormData({
+                          ...formData,
+                          mesaj: stripEmojis(e.target.value),
+                        })
                       }
                     ></textarea>
                   </div>
@@ -555,7 +561,6 @@ export default function DespreNoi() {
               )}
             </div>
 
-            {/* Caseta Adăpost din Iași (Versiunea Mobil: plasată dedesubtul formularului conform Figma) */}
             <div className="dn-shelter-box dn-shelter-box-mobile">
               <h4 className="dn-shelter-box-title">{t.shelterBoxTitle}</h4>
               <p className="dn-shelter-box-text">{t.shelterBoxText}</p>

@@ -5,6 +5,12 @@ import {
   type CurrentPet,
 } from '../data/adopterProfile';
 import {
+  sanitizeEmail,
+  sanitizePersonName,
+  sanitizePhone,
+  stripEmojis,
+} from '../utils/inputSanitizers';
+import {
   yesNo,
   type Field,
   type Localized,
@@ -39,6 +45,20 @@ type UpdateProfile = <K extends keyof AdopterProfile>(
   key: K,
   value: AdopterProfile[K]
 ) => void;
+
+const PERSON_NAME_KEYS = new Set<string>([
+  'firstName',
+  'lastName',
+  'city',
+  'county',
+]);
+
+function sanitizeFieldInput(key: string, rawValue: string): string {
+  if (PERSON_NAME_KEYS.has(key)) {
+    return sanitizePersonName(rawValue);
+  }
+  return stripEmojis(rawValue);
+}
 
 function renderOptions(options: readonly Option[], en: boolean) {
   return (
@@ -123,7 +143,7 @@ export function ProfileField({
         value={email}
         readOnly={!onEmailChange}
         required={required}
-        onChange={(event) => onEmailChange?.(event.target.value)}
+        onChange={(event) => onEmailChange?.(sanitizeEmail(event.target.value))}
       />
     );
   } else if (key === 'phone') {
@@ -142,7 +162,7 @@ export function ProfileField({
           pattern={String.raw`[0-9 \(\).\-]*`}
           value={source[key]}
           required={required}
-          onChange={(event) => update(key, event.target.value)}
+          onChange={(event) => update(key, sanitizePhone(event.target.value))}
         />
       </div>
     );
@@ -165,7 +185,7 @@ export function ProfileField({
         maxLength={1500}
         value={source[key]}
         required={required}
-        onChange={(event) => update(key, event.target.value)}
+        onChange={(event) => update(key, stripEmojis(event.target.value))}
       />
     );
   } else {
@@ -184,7 +204,14 @@ export function ProfileField({
         step={
           key === 'housingArea' || key === 'gardenArea' ? 0.0001 : undefined
         }
-        onChange={(event) => update(key, event.target.value)}
+        onChange={(event) =>
+          update(
+            key,
+            type === 'number'
+              ? event.target.value
+              : sanitizeFieldInput(key, event.target.value)
+          )
+        }
       />
     );
   }
@@ -227,10 +254,15 @@ export function ProfilePets({
             {petFields.map(({ key, label, options }) => {
               const id = `pet-${index}-${key}`;
               function setValue(value: string) {
+                const sanitized = options
+                  ? value
+                  : key === 'species'
+                    ? sanitizePersonName(value)
+                    : stripEmojis(value);
                 update(
                   'currentPets',
                   source.currentPets.map((item, i) =>
-                    i === index ? { ...item, [key]: value } : item
+                    i === index ? { ...item, [key]: sanitized } : item
                   )
                 );
               }

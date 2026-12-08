@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Footer from '../../../components/Footer';
 import FloatingBtn from '../../../components/floating-btn';
+import { AnimalModal } from '../../../components/AnimalModal';
+import { API_BASE_URL } from '../../../config';
+import { mockAnimals as animalsMock } from '../../../data/animalsMock';
 import { useLanguage } from '../../../useLanguage';
 import { useRequests } from '../context/RequestsContext';
 import RequestStepper from '../components/RequestStepper';
@@ -9,6 +12,84 @@ import CancelRequestModal from '../components/CancelRequestModal';
 import ContactShelterModal from '../components/ContactShelterModal';
 import type { AdoptionRequestItem } from '../types/request.types';
 import './DetaliiCererePage.css';
+
+function findLocalAnimal(
+  animalId: string | number,
+  animalName: string
+): Record<string, any> | null {
+  const targetId = String(animalId ?? '').trim();
+  const targetName = String(animalName ?? '').trim().toLowerCase();
+
+  return (
+    (animalsMock as Record<string, any>[]).find((item) => {
+      const sameId =
+        targetId !== '' && String(item?.id ?? '').trim() === targetId;
+      const sameName =
+        targetName !== '' &&
+        String(item?.name ?? '').trim().toLowerCase() === targetName;
+      return sameId || sameName;
+    }) || null
+  );
+}
+
+function buildAnimalModalData(
+  request: AdoptionRequestItem,
+  fetchedAnimal: Record<string, any> | null
+): Record<string, any> {
+  const localMatch = findLocalAnimal(request.animalId, request.animalName);
+  const source = { ...localMatch, ...fetchedAnimal };
+
+  const rawImages: string[] = Array.isArray(source.images)
+    ? source.images.filter(
+        (img: unknown): img is string =>
+          typeof img === 'string' && img.trim() !== ''
+      )
+    : [];
+
+  const primaryImage =
+    rawImages[0] ||
+    (typeof source.imageUrl === 'string' && source.imageUrl.trim() !== ''
+      ? source.imageUrl.trim()
+      : '') ||
+    (typeof source.image === 'string' && source.image.trim() !== ''
+      ? source.image.trim()
+      : '') ||
+    (typeof request.animalImage === 'string' &&
+    request.animalImage.trim() !== ''
+      ? request.animalImage.trim()
+      : '');
+
+  const images =
+    rawImages.length > 0 ? rawImages : primaryImage ? [primaryImage] : [];
+
+  return {
+    ...source,
+    id: source.id ?? request.animalId,
+    name: source.name || request.animalName,
+    species: source.species || 'Câine',
+    breed: source.breed || 'Rasă comună',
+    sex: source.sex || source.gender || 'Necunoscut',
+    gender: source.gender || source.sex || 'Necunoscut',
+    age: source.age || 'Nespecificat',
+    size: source.size || 'Medie',
+    temperament: source.temperament || 'Prietenos',
+    color: source.color || 'Nespecificat',
+    shelter: source.shelter || request.shelterName,
+    location: source.location || source.shelter || request.shelterName,
+    locationType: source.locationType || 'Centru',
+    status: source.status || 'Disponibil',
+    imageUrl: primaryImage,
+    image: primaryImage,
+    images,
+    vaccinated: source.vaccinated ?? true,
+    dewormed: source.dewormed ?? true,
+    sterilized: source.sterilized ?? true,
+    microchipped: source.microchipped ?? true,
+    petFriendly: source.petFriendly ?? true,
+    childFriendly: source.childFriendly ?? true,
+    noAllergies: source.noAllergies ?? true,
+  };
+}
 
 export const DetaliiCererePage: React.FC = () => {
   const { id } = useParams();
@@ -18,8 +99,9 @@ export const DetaliiCererePage: React.FC = () => {
   const isEn = lang === 'en';
 
   const { getRequestById, cancelRequest } = useRequests();
-  const stateRequest = (location.state as { request?: AdoptionRequestItem; from?: string } | null)
-    ?.request;
+  const stateRequest = (
+    location.state as { request?: AdoptionRequestItem; from?: string } | null
+  )?.request;
   const fromPage = (location.state as { from?: string } | null)?.from;
 
   const request = getRequestById(id) || stateRequest;
@@ -28,6 +110,38 @@ export const DetaliiCererePage: React.FC = () => {
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
+
+  const [fetchedAnimal, setFetchedAnimal] = useState<Record<
+    string,
+    any
+  > | null>(null);
+  const [selectedAnimalForModal, setSelectedAnimalForModal] = useState<Record<
+    string,
+    any
+  > | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+  useEffect(() => {
+    if (!request) return;
+    setAvatarLoadError(false);
+
+    const numericId = String(request.animalId ?? '').trim();
+    if (!/^\d+$/.test(numericId)) return;
+
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(numericId)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && data && typeof data === 'object') {
+          setFetchedAnimal(data);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [request]);
 
   const backPath = fromPage === 'panoul-meu' ? '/panoul-meu' : '/cereri-adoptie';
   const backLabel =
@@ -49,7 +163,10 @@ export const DetaliiCererePage: React.FC = () => {
               className="detalii-back-link"
               onClick={() => navigate('/cereri-adoptie')}
             >
-              &larr; {isEn ? 'Back to My adoption requests' : 'Înapoi la cererile mele de adopție'}
+              &larr;{' '}
+              {isEn
+                ? 'Back to My adoption requests'
+                : 'Înapoi la cererile mele de adopție'}
             </button>
 
             <div className="detalii-empty-box">
@@ -75,13 +192,18 @@ export const DetaliiCererePage: React.FC = () => {
     );
   }
 
-  const isActive = request.status === 'in_review' || request.status === 'approved';
+  const animalModalData = buildAnimalModalData(request, fetchedAnimal);
+  const avatarPhoto = !avatarLoadError ? animalModalData.imageUrl : '';
+
+  const isActive =
+    request.status === 'in_review' || request.status === 'approved';
   const initialLetter =
     (request.animalName || 'A').trim().charAt(0).toUpperCase() || 'A';
 
   const statusLabel = (() => {
     if (request.status === 'cancelled') return isEn ? 'Cancelled' : 'Anulată';
-    if (request.status === 'completed') return isEn ? 'Completed' : 'Finalizată';
+    if (request.status === 'completed')
+      return isEn ? 'Completed' : 'Finalizată';
     if (request.status === 'approved') return isEn ? 'Approved' : 'Aprobat';
     return isEn ? 'In review' : 'În analiză';
   })();
@@ -120,10 +242,22 @@ export const DetaliiCererePage: React.FC = () => {
           <section className="detalii-hero-card">
             <div className="detalii-hero-top">
               <div className="detalii-animal-block">
-                <div className="detalii-avatar-circle">{initialLetter}</div>
+                {avatarPhoto ? (
+                  <img
+                    src={avatarPhoto}
+                    alt={request.animalName}
+                    className="detalii-avatar-circle"
+                    style={{ objectFit: 'cover' }}
+                    onError={() => setAvatarLoadError(true)}
+                  />
+                ) : (
+                  <div className="detalii-avatar-circle">{initialLetter}</div>
+                )}
                 <div>
                   <span className="detalii-eyebrow">
-                    {isEn ? 'ADOPTION REQUEST DETAILS' : 'DETALII CERERE DE ADOPȚIE'}
+                    {isEn
+                      ? 'ADOPTION REQUEST DETAILS'
+                      : 'DETALII CERERE DE ADOPȚIE'}
                   </span>
                   <h1 className="detalii-title">{request.animalName}</h1>
                   <p className="detalii-subtitle">
@@ -150,7 +284,7 @@ export const DetaliiCererePage: React.FC = () => {
               <button
                 type="button"
                 className="detalii-outline-btn"
-                onClick={() => navigate(`/animal/${encodeURIComponent(String(request.animalId))}`)}
+                onClick={() => setSelectedAnimalForModal(animalModalData)}
               >
                 {isEn ? 'View animal profile' : 'Vezi profilul animalului'}
               </button>
@@ -229,7 +363,8 @@ export const DetaliiCererePage: React.FC = () => {
                     ? isEn
                       ? 'Cancelled'
                       : 'Cerere anulată'
-                    : request.status === 'approved' || request.status === 'completed'
+                    : request.status === 'approved' ||
+                        request.status === 'completed'
                       ? isEn
                         ? 'Approved'
                         : 'Aprobat'
@@ -252,7 +387,9 @@ export const DetaliiCererePage: React.FC = () => {
               {request.applicantNotes && (
                 <div className="detalii-note-box">
                   <strong>
-                    {isEn ? 'Your submitted notes' : 'Detaliile trimise de tine'}
+                    {isEn
+                      ? 'Your submitted notes'
+                      : 'Detaliile trimise de tine'}
                   </strong>
                   <p>{request.applicantNotes}</p>
                 </div>
@@ -261,6 +398,13 @@ export const DetaliiCererePage: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {selectedAnimalForModal && (
+        <AnimalModal
+          animal={selectedAnimalForModal as any}
+          onClose={() => setSelectedAnimalForModal(null)}
+        />
+      )}
 
       <CancelRequestModal
         isOpen={isCancelOpen}

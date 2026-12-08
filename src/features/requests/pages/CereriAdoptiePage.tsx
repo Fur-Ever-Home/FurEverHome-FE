@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Footer from '../../../components/Footer';
 import FloatingBtn from '../../../components/floating-btn';
@@ -17,14 +17,24 @@ export const CereriAdoptiePage: React.FC = () => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
 
-  const { activeRequests, historyRequests, cancelRequest } = useRequests();
+  const { activeRequests, historyRequests, cancelRequest, refreshRequests } =
+    useRequests();
   const [selectedTab, setSelectedTab] = useState<RequestsFilterTab>('active');
 
-  const [cancelTarget, setCancelTarget] = useState<AdoptionRequestItem | null>(null);
-  const [cancelSuccessName, setCancelSuccessName] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AdoptionRequestItem | null>(
+    null
+  );
+  const [cancelSuccessName, setCancelSuccessName] = useState<string | null>(
+    null
+  );
   const [isCancelling, setIsCancelling] = useState(false);
 
-  const [contactTarget, setContactTarget] = useState<AdoptionRequestItem | null>(null);
+  const [contactTarget, setContactTarget] =
+    useState<AdoptionRequestItem | null>(null);
+
+  useEffect(() => {
+    refreshRequests();
+  }, [refreshRequests]);
 
   const handleOpenDetails = (request: AdoptionRequestItem) => {
     navigate(`/detalii-cerere/${encodeURIComponent(String(request.id))}`, {
@@ -49,8 +59,7 @@ export const CereriAdoptiePage: React.FC = () => {
   };
 
   const showActiveSection = selectedTab === 'active';
-  const showHistorySection =
-    selectedTab === 'history' || historyRequests.length > 0;
+  const showHistorySection = selectedTab === 'history';
 
   return (
     <>

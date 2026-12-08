@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { useLanguage } from '../useLanguage';
@@ -12,8 +11,6 @@ export default function PoliticaCookies() {
 
   return (
     <div className="page-container">
-      <Header />
-
       <div className="content-wrapper">
         {/* Navigarea din stânga - Cuprins */}
         <aside className="sidebar-cuprins">
@@ -83,7 +80,7 @@ export default function PoliticaCookies() {
             </h4>
             <p>
               {lang === 'en' ? 'Write to us at' : 'Scrie-ne la'}{' '}
-              <a href="mailto:contact@fureverhome.ro">contact@fureverhome.ro</a>{' '}
+              <a href="mailto:fureverhome.contact@gmail.com">fureverhome.contact@gmail.com</a>{' '}
               {lang === 'en' ? 'and we will get back to you as soon as possible.' : 'și îți răspundem cât mai repede.'}
             </p>
           </div>
