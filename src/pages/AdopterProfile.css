@@ -165,6 +165,11 @@
   cursor: pointer;
 }
 
+.adopter-profile-edit-action {
+  margin-top: 16px;
+}
+
+.adopter-profile-actions .adopter-profile-edit-button,
 .adopter-profile-actions button[type='submit'] {
   background: #3f2c20;
   color: #fffaf1;

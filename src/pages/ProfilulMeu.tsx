@@ -96,6 +96,7 @@ function ProfileForm({
   const [draft, setDraft] = useState(initial);
   const [notice, setNotice] = useState<'success' | 'error'>();
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const pendingSave = useRef<AbortController | null>(null);
   const preview = useRef<HTMLDialogElement>(null);
   useEffect(() => () => pendingSave.current?.abort(), []);
@@ -128,7 +129,7 @@ function ProfileForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (retry || pendingSave.current || !dirty) return;
+    if (!editing || retry || pendingSave.current || !dirty) return;
     const controller = new AbortController();
     const submitted = normalize(draft);
     pendingSave.current = controller;
@@ -139,6 +140,7 @@ function ProfileForm({
       if (controller.signal.aborted) return;
       setSaved(submitted);
       setDraft((current) => (current === draft ? submitted : current));
+      setEditing(false);
       setNotice('success');
     } catch {
       if (!controller.signal.aborted) setNotice('error');
@@ -376,15 +378,29 @@ function ProfileForm({
               ? 'Manage the information you can reuse when applying for adoption.'
               : 'Gestionează datele pe care le poți refolosi în cererile de pre-adopție.'}
           </p>
+          {!editing && (
+            <div className="adopter-profile-actions adopter-profile-edit-action">
+              <button
+                type="button"
+                className="adopter-profile-edit-button"
+                onClick={() => {
+                  setNotice(undefined);
+                  setEditing(true);
+                }}
+              >
+                {en ? 'Edit profile' : 'Editează profilul'}
+              </button>
+            </div>
+          )}
         </header>
         {retry && (
           <div className="adopter-profile-warning" role="status">
             <p>
               {en
-                ? 'Your saved profile is temporarily unavailable. The page shows your account details. Saving will be available when the profile service responds.'
-                : 'Profilul salvat este temporar indisponibil. Pagina afișează datele din cont. Vei putea salva când serviciul de profil răspunde.'}
+                ? 'You can fill in the fields. Saving to the server is temporarily unavailable.'
+                : 'Poți completa câmpurile. Salvarea pe server este momentan indisponibilă.'}
             </p>
-            <button type="button" onClick={retry}>
+            <button type="button" onClick={retry} disabled={editing && dirty}>
               {en ? 'Try again' : 'Încearcă din nou'}
             </button>
           </div>
@@ -424,7 +440,7 @@ function ProfileForm({
             aria-busy={saving}
           >
             <fieldset
-              disabled={Boolean(retry)}
+              disabled={!editing || saving}
               className="adopter-profile-editable"
               aria-label={en ? 'Edit profile' : 'Editează profilul'}
             >
@@ -467,28 +483,33 @@ function ProfileForm({
               ))}
             </fieldset>
             <div className="adopter-profile-actions">
-              <button
-                type="submit"
-                disabled={!dirty || saving || Boolean(retry)}
-              >
-                {saving
-                  ? en
-                    ? 'Saving…'
-                    : 'Se salvează…'
-                  : en
-                    ? 'Save changes'
-                    : 'Salvează modificările'}
-              </button>
-              <button
-                type="button"
-                disabled={!dirty || saving || Boolean(retry)}
-                onClick={() => {
-                  setDraft(saved);
-                  setNotice(undefined);
-                }}
-              >
-                {en ? 'Discard changes' : 'Renunță la modificări'}
-              </button>
+              {editing && (
+                <>
+                  <button
+                    type="submit"
+                    disabled={!dirty || saving || Boolean(retry)}
+                  >
+                    {saving
+                      ? en
+                        ? 'Saving…'
+                        : 'Se salvează…'
+                      : en
+                        ? 'Save changes'
+                        : 'Salvează modificările'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      setDraft(saved);
+                      setEditing(false);
+                      setNotice(undefined);
+                    }}
+                  >
+                    {en ? 'Discard changes' : 'Renunță la modificări'}
+                  </button>
+                </>
+              )}
               <p role={notice === 'error' ? 'alert' : 'status'}>
                 {notice === 'success' &&
                   (en ? 'Profile saved.' : 'Profilul a fost salvat.')}
