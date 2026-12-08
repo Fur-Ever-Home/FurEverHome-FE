@@ -102,6 +102,37 @@ function writeStoredDonations(items: DistanceDonationItem[]): void {
   }
 }
 
+function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem: PendingIntent): void {
+  try {
+    const storages = [localStorage, sessionStorage];
+    const targetId = String(targetItem.animalId ?? '').trim();
+    const targetName = String(targetItem.animalName ?? '').trim().toLowerCase();
+
+    for (const store of storages) {
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (!key || !/intent/i.test(key)) continue;
+        const raw = store.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const filtered = parsed.filter((entry: any) => {
+            if (!entry || entry.type !== targetType) return true;
+            const entryId = String(entry.animalId ?? entry.id ?? '').trim();
+            const entryName = String(entry.animalName ?? entry.name ?? '').trim().toLowerCase();
+            const matchesId = targetId !== '' && entryId === targetId;
+            const matchesName = targetName !== '' && entryName === targetName;
+            return !(matchesId || matchesName);
+          });
+          store.setItem(key, JSON.stringify(filtered));
+        }
+      }
+    }
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
 function readStoredCardsCount(): number {
   try {
     const raw = sessionStorage.getItem(SAVED_CARDS_COUNT_KEY);
@@ -360,6 +391,51 @@ export default function PanoulMeu() {
       });
   }, []);
 
+  const handleCancelExistingRequest = (requestId: string) => {
+    setExistingRequests((prev) => prev.filter((item) => item.id !== requestId));
+  };
+
+  const handleCancelVisitIntent = (intentToRemove: PendingIntent, indexToRemove: number) => {
+    removeStoredPendingIntent('visit', intentToRemove);
+    setPendingIntents((prev) => {
+      let visitIdx = -1;
+      return prev.filter((entry) => {
+        if (entry.type !== 'visit') return true;
+        visitIdx += 1;
+        return visitIdx !== indexToRemove;
+      });
+    });
+  };
+
+  const handleCancelDonation = (donationItem: DistanceDonationItem) => {
+    setExistingDonations((prev) => {
+      const nextList = prev.filter((item) => item.id !== donationItem.id);
+      writeStoredDonations(nextList);
+      return nextList;
+    });
+    clearDonationIntent({
+      animalId: donationItem.animalId,
+      animalName: donationItem.animalName,
+    });
+    setPendingIntents(getPendingIntents());
+  };
+
+  const handleCancelDonationIntent = (intentToRemove: PendingIntent, indexToRemove: number) => {
+    clearDonationIntent({
+      animalId: intentToRemove.animalId,
+      animalName: intentToRemove.animalName,
+    });
+    removeStoredPendingIntent('donation', intentToRemove);
+    setPendingIntents((prev) => {
+      let donationIdx = -1;
+      return prev.filter((entry) => {
+        if (entry.type !== 'donation') return true;
+        donationIdx += 1;
+        return donationIdx !== indexToRemove;
+      });
+    });
+  };
+
   const handleScroll = (direction: 'left' | 'right') => {
     if (carouselRef.current) {
       const scrollAmount = 280;
@@ -442,16 +518,6 @@ export default function PanoulMeu() {
     navigate(`/detalii-cerere/${encodeURIComponent(String(reqItem.id))}`, {
       state: {
         request: reqItem,
-        from: 'panoul-meu',
-      },
-    });
-  };
-
-  const handleOpenSingleDonationDetails = (donationItem: DistanceDonationItem) => {
-    navigate(`/detalii-donatie/${encodeURIComponent(String(donationItem.id))}`, {
-      state: {
-        donation: donationItem,
-        donations: existingDonations,
         from: 'panoul-meu',
       },
     });
@@ -692,13 +758,23 @@ export default function PanoulMeu() {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRequestDetails(reqItem)}
-                          className="request-details-btn"
-                        >
-                          Vezi detalii cerere &rarr;
-                        </button>
+                        <div className="request-card-actions">
+                          <button
+                            type="button"
+                            onClick={() => handleCancelExistingRequest(reqItem.id)}
+                            className="cancel-action-btn"
+                          >
+                            ✕ Anuleaza
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRequestDetails(reqItem)}
+                            className="request-details-btn"
+                          >
+                            Vezi detalii cerere &rarr;
+                          </button>
+                        </div>
                       </div>
 
                       {renderRequestSteps(reqItem.stage)}
@@ -758,24 +834,34 @@ export default function PanoulMeu() {
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(`/formular-adoptie/${encodeURIComponent(String(itemAnimalId))}`, {
-                                state: {
-                                  animal: matchedAnimal || {
-                                    id: itemAnimalId,
-                                    name: itemAnimalName,
-                                    shelter: itemShelterName,
-                                    imageUrl: itemAnimalImage,
+                          <div className="request-card-actions">
+                            <button
+                              type="button"
+                              onClick={() => handleCancelVisitIntent(intentItem, index)}
+                              className="cancel-action-btn"
+                            >
+                              ✕ Anuleaza
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/formular-adoptie/${encodeURIComponent(String(itemAnimalId))}`, {
+                                  state: {
+                                    animal: matchedAnimal || {
+                                      id: itemAnimalId,
+                                      name: itemAnimalName,
+                                      shelter: itemShelterName,
+                                      imageUrl: itemAnimalImage,
+                                    },
                                   },
-                                },
-                              })
-                            }
-                            className="request-cta-btn"
-                          >
-                            Completează formularul de pre-adopție &rarr;
-                          </button>
+                                })
+                              }
+                              className="request-cta-btn"
+                            >
+                              Completează formularul de pre-adopție &rarr;
+                            </button>
+                          </div>
                         </div>
 
                         {renderRequestSteps('submitted')}
@@ -892,10 +978,10 @@ export default function PanoulMeu() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleOpenSingleDonationDetails(donation)}
-                            className="donation-row-link"
+                            onClick={() => handleCancelDonation(donation)}
+                            className="cancel-action-btn cancel-action-btn--compact"
                           >
-                            Detalii &rarr;
+                            ✕ Anuleaza
                           </button>
                         </div>
                       </div>
@@ -975,22 +1061,32 @@ export default function PanoulMeu() {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleGoToCardPage(
-                              matchedAnimal || {
-                                id: itemAnimalId,
-                                name: itemAnimalName,
-                                shelter: itemShelterName,
-                                imageUrl: itemAnimalImage,
-                              }
-                            )
-                          }
-                          className="request-cta-btn request-cta-btn--accent"
-                        >
-                          Continuă spre plată &amp; adaugă cardul &rarr;
-                        </button>
+                        <div className="request-card-actions">
+                          <button
+                            type="button"
+                            onClick={() => handleCancelDonationIntent(intentItem, index)}
+                            className="cancel-action-btn"
+                          >
+                            ✕ Anuleaza
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleGoToCardPage(
+                                matchedAnimal || {
+                                  id: itemAnimalId,
+                                  name: itemAnimalName,
+                                  shelter: itemShelterName,
+                                  imageUrl: itemAnimalImage,
+                                }
+                              )
+                            }
+                            className="request-cta-btn request-cta-btn--accent"
+                          >
+                            Continuă spre plată &amp; adaugă cardul &rarr;
+                          </button>
+                        </div>
                       </div>
 
                       <div className="request-stepper">
