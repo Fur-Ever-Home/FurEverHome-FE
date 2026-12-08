@@ -54,55 +54,11 @@ interface AnimalModalProps {
     childFriendly?: boolean;
     noAllergies?: boolean;
     /*Agnes*/
-
     descriptionRo?: string;
     descriptionEn?: string;
   };
   onClose: () => void;
   isDistanceMode?: boolean;
-}
-
-function hasStoredAuthSession(): boolean {
-  try {
-    const exactKeys = [
-      "user",
-      "authUser",
-      "currentUser",
-      "fureverhome_user",
-      "fureverhome_session",
-      "fureverhome_auth",
-      "auth_user",
-      "session",
-      "token",
-      "authToken",
-      "accessToken",
-    ];
-
-    const storages = [localStorage, sessionStorage];
-
-    for (const store of storages) {
-      for (const key of exactKeys) {
-        const val = store.getItem(key);
-        if (val && val.trim() && val !== "null" && val !== "undefined" && val !== "{}") {
-          return true;
-        }
-      }
-
-      for (let i = 0; i < store.length; i++) {
-        const key = store.key(i);
-        if (!key) continue;
-        if (/user|auth|session|token|furever/i.test(key)) {
-          const val = store.getItem(key);
-          if (val && val.trim() && val !== "null" && val !== "undefined" && val !== "{}") {
-            return true;
-          }
-        }
-      }
-    }
-  } catch {
-    // ignoră erorile de storage
-  }
-  return false;
 }
 
 export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal, onClose, isDistanceMode }) => {
@@ -137,7 +93,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
   }, [initialAnimal, lang]);
 
   const { user } = useAuthSession();
-  const isLoggedIn = Boolean(user) || hasStoredAuthSession();
+  const isLoggedIn = Boolean(user);
 
   if (!animal) return null;
 
@@ -240,14 +196,15 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
     const shelterName = animal.shelter || animal.location || "Fundația Sky";
     const resolvedImage = getResolvedAnimalImage();
 
+    addPendingIntent("donation", {
+      id: animalId,
+      name: animal.name,
+      shelter: shelterName,
+      imageUrl: resolvedImage,
+      images: resolvedImage ? [resolvedImage] : animal.images,
+    });
+
     if (!isLoggedIn) {
-      addPendingIntent("donation", {
-        id: animalId,
-        name: animal.name,
-        shelter: shelterName,
-        imageUrl: resolvedImage,
-        images: resolvedImage ? [resolvedImage] : animal.images,
-      });
       setAuthMessage(
         lang?.toLowerCase() === "en"
           ? `To donate for ${animal.name}, you need to be logged in`
@@ -310,14 +267,15 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
     const shelterName = animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou";
     const resolvedImage = getResolvedAnimalImage();
 
+    addPendingIntent("visit", {
+      id: animalId,
+      name: animal.name,
+      shelter: shelterName,
+      imageUrl: resolvedImage,
+      images: resolvedImage ? [resolvedImage] : animal.images,
+    });
+
     if (!isLoggedIn) {
-      addPendingIntent("visit", {
-        id: animalId,
-        name: animal.name,
-        shelter: shelterName,
-        imageUrl: resolvedImage,
-        images: resolvedImage ? [resolvedImage] : animal.images,
-      });
       setAuthMessage(
         lang?.toLowerCase() === "en"
           ? `To schedule a visit with ${animal.name}, you need to be logged in`
@@ -326,14 +284,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
       setIsAuthModalOpen(true);
       return;
     }
-
-    addPendingIntent("visit", {
-      id: animalId,
-      name: animal.name,
-      shelter: shelterName,
-      imageUrl: resolvedImage,
-      images: resolvedImage ? [resolvedImage] : animal.images,
-    });
 
     onClose();
     navigate(`/formular-adoptie/${encodeURIComponent(String(animalId))}`, {

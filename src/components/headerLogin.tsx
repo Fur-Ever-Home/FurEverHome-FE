@@ -43,7 +43,7 @@ export default function HeaderLogin() {
   const location = useLocation();
   const navigate = useNavigate();
   const { lang, changeLanguage } = useLanguage();
-  const { user, csrfToken, refreshSession } = useAuthSession();
+  const { user, isCheckingSession, csrfToken, refreshSession } = useAuthSession();
   const t = translations[lang] || translations.ro;
   const h = headerTranslations[lang] || headerTranslations.ro;
 
@@ -53,10 +53,13 @@ export default function HeaderLogin() {
     if (user) {
       setCachedUser(user);
       writeCachedUser(user);
+    } else if (!isCheckingSession) {
+      setCachedUser(null);
+      writeCachedUser(null);
     }
-  }, [user]);
+  }, [user, isCheckingSession]);
 
-  const activeUser = user || cachedUser;
+  const activeUser = user || (isCheckingSession ? cachedUser : null);
   const isAuthenticated = Boolean(activeUser);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -166,6 +169,18 @@ export default function HeaderLogin() {
             >
               {h.adoptionGuide || 'Ghidul adoptatorului'}
             </Link>
+            <Link
+              to="/colaborari"
+              className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`}
+            >
+              {t.navCollaborators || 'Colaborări'}
+            </Link>
+            <Link
+              to="/despre-noi"
+              className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`}
+            >
+              {t.navAbout || 'Despre noi'}
+            </Link>
           </>
         ) : (
           <>
@@ -238,6 +253,20 @@ export default function HeaderLogin() {
               onClick={closeMenu}
             >
               {h.adoptionGuide || 'Ghidul adoptatorului'}
+            </Link>
+            <Link
+              to="/colaborari"
+              className={`nav-item ${location.pathname === '/colaborari' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navCollaborators || 'Colaborări'}
+            </Link>
+            <Link
+              to="/despre-noi"
+              className={`nav-item ${location.pathname === '/despre-noi' ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              {t.navAbout || 'Despre noi'}
             </Link>
 
             <hr className="mobile-menu-divider" />
@@ -459,22 +488,25 @@ export default function HeaderLogin() {
               </button>
 
               {dropdownOpen && (
-                <div className="user-dropdown-menu">
-                  <Link to={profilePath} onClick={() => setDropdownOpen(false)}>
-                    {h.myProfile}
-                  </Link>
-                  <Link to={requestsPath} onClick={() => setDropdownOpen(false)}>
-                    {h.myAdoptionRequests}
-                  </Link>
-                  <Link to={favoritesPath} onClick={() => setDropdownOpen(false)}>
-                    {h.favoriteAnimals}
-                  </Link>
-                  <hr className="dropdown-divider" />
-                  <button type="button" onClick={handleLogout}>
-                    {h.logout}
-                  </button>
-                </div>
-              )}
+  <div className="user-dropdown-menu">
+    <Link to={profilePath} onClick={() => setDropdownOpen(false)}>
+      {h.myProfile}
+    </Link>
+    <Link to={requestsPath} onClick={() => setDropdownOpen(false)}>
+      {h.myAdoptionRequests}
+    </Link>
+    <Link to="/adoptii-distanta" onClick={() => setDropdownOpen(false)}>
+      {lang === 'en' ? 'Distance adoptions & Donations' : 'Adopții la distanță & Donații'}
+    </Link>
+    <Link to={favoritesPath} onClick={() => setDropdownOpen(false)}>
+      {h.favoriteAnimals}
+    </Link>
+    <hr className="dropdown-divider" />
+    <button type="button" onClick={handleLogout}>
+      {h.logout}
+    </button>
+  </div>
+)}
             </div>
           </div>
         ) : (

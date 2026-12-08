@@ -2,14 +2,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 32px;
+  padding: 14px 24px;
   background-color: #f7f4ed;
   border-bottom: 1px solid #e5dfd3;
   width: 100%;
   box-sizing: border-box;
   position: relative;
   z-index: 1000;
-  gap: 12px;
+  gap: 10px;
 }
 
 .site-header,
@@ -46,7 +46,7 @@
 .nav-menu.desktop-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: nowrap;
 }
 
@@ -58,14 +58,13 @@
   text-decoration: none;
   color: #3f2c20;
   font-weight: 700;
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.2;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border-radius: 999px;
   white-space: nowrap;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
-
 .nav-item:hover {
   background-color: rgba(58, 38, 24, 0.06);
 }

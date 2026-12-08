@@ -27,6 +27,7 @@ const DetaliiCerere = lazy(() => import('./pages/DetaliiCerere'));
 const DetaliiDonatie = lazy(() => import('./pages/DetaliiDonatie'));
 const PlataCard = lazy(() => import('./pages/PlataCard'));
 const ConfirmareDonatie = lazy(() => import('./pages/ConfirmareDonatie'));
+const AdoptiiDistanta = lazy(() => import('./pages/AdoptiiDistanta'));
 
 // Pagini legale
 const InformatiiLegale = lazy(() => import('./components/informatii_legale'));
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/panoul-meu" element={<PanoulMeu />} />
           <Route path="/favorite" element={<Favorite />} />
           <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
+          <Route path="/adoptii-distanta" element={<AdoptiiDistanta />} />
           <Route path="/profilul-meu" element={<ProfilulMeu />} />
           <Route path="/profil" element={<Navigate to="/profilul-meu" replace />} />
           <Route path="/detalii-cerere/:id" element={<DetaliiCerere />} />
