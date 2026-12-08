@@ -6,6 +6,7 @@ import { useLanguage } from '../useLanguage';
 import { translations } from '../translations';
 import { headerTranslations } from '../headerTranslations';
 import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
+import { useFavorites } from '../features/favorites';
 import { API_BASE_URL } from '../config';
 
 const SESSION_CACHE_KEY = 'fureverhome_auth_user_cache';
@@ -122,7 +123,7 @@ export default function HeaderLogin() {
   const requestsPath = '/cereri-adoptie';
   const favoritesPath = '/favorite';
 
-  const favoritesCount = 0;
+  const { favoritesCount } = useFavorites();
   const notificationsCount = notifications.filter((n) => n.unread).length;
 
   return (

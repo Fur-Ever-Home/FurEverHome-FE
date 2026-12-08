@@ -1,3 +1,1 @@
-export default function CereriAdoptie() {
-  return <div>Cererile mele de adopție</div>;
-}
+export { default } from '../features/requests/pages/CereriAdoptiePage';

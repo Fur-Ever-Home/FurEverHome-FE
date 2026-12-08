@@ -12,6 +12,12 @@ import { panoulMeuTranslations } from '../panoulMeuTranslations';
 import { useAuthSession } from '../useAuthSession';
 import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
 import { API_BASE_URL } from '../config';
+import {
+  CancelRequestModal,
+  useRequests,
+  type AdoptionRequestItem,
+  type RequestStageKey,
+} from '../features/requests';
 import './PanoulMeu.css';
 import {
   emptyAdopterProfile,
@@ -47,21 +53,6 @@ interface Animal {
 }
 
 type ActiveSummaryTab = 'physical' | 'distance';
-type RequestStageKey = 'submitted' | 'review' | 'visited';
-
-interface AdoptionRequestItem {
-  id: string;
-  animalId: string | number;
-  animalName: string;
-  animalImage: string;
-  shelterName: string;
-  proposedVisit: string;
-  statusBadge: string;
-  stage: RequestStageKey;
-  submittedDate?: string;
-  reviewNote?: string;
-  visitNote?: string;
-}
 
 interface DistanceDonationItem {
   id: string;
@@ -86,7 +77,7 @@ const ACTIVE_CARD_LABEL_KEY = 'fureverhome_active_card_label';
 const STAGE_ORDER: Record<RequestStageKey, number> = {
   submitted: 1,
   review: 2,
-  visited: 3,
+  approved: 3,
 };
 
 function calculateProfileCompletion(
@@ -317,8 +308,10 @@ export default function PanoulMeu() {
 
   const [pendingIntents, setPendingIntents] = useState<PendingIntent[]>(() => getPendingIntents());
 
-  // Înlocuiește / populează aceste liste din API sau din datele utilizatorului logat
-  const [existingRequests, setExistingRequests] = useState<AdoptionRequestItem[]>([]);
+  const { activeRequests: existingRequests, cancelRequest } = useRequests();
+  const [cancelRequestTarget, setCancelRequestTarget] = useState<AdoptionRequestItem | null>(null);
+  const [cancelRequestSuccessName, setCancelRequestSuccessName] = useState<string | null>(null);
+  const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
     readStoredDonations()
   );
@@ -496,8 +489,19 @@ export default function PanoulMeu() {
       });
   }, []);
 
-  const handleCancelExistingRequest = (requestId: string) => {
-    setExistingRequests((prev) => prev.filter((item) => item.id !== requestId));
+  const handleCancelExistingRequest = (reqItem: AdoptionRequestItem) => {
+    setCancelRequestSuccessName(null);
+    setCancelRequestTarget(reqItem);
+  };
+
+  const handleConfirmCancelExistingRequest = async () => {
+    if (!cancelRequestTarget || isCancellingRequest) return;
+    setIsCancellingRequest(true);
+    const ok = await cancelRequest(cancelRequestTarget.id);
+    setIsCancellingRequest(false);
+    if (ok) {
+      setCancelRequestSuccessName(cancelRequestTarget.animalName);
+    }
   };
 
   const handleCancelVisitIntent = (intentToRemove: PendingIntent, indexToRemove: number) => {
@@ -667,7 +671,8 @@ export default function PanoulMeu() {
     const currentStep = STAGE_ORDER[stage];
 
     const step1Done = currentStep >= 1;
-    const step2Done = currentStep >= 2;
+    const step2Done = currentStep >= 3;
+    const step2Current = currentStep === 2;
     const step3Done = currentStep >= 3;
 
     return (
@@ -677,17 +682,17 @@ export default function PanoulMeu() {
             {step1Done ? '✓' : '1'}
           </span>
           <span className={`step-label ${step1Done ? 'is-active' : ''}`}>
-            Trimite cerere
+            Trimis
           </span>
         </div>
 
-        <div className={`step-connector ${step2Done ? 'is-green' : ''}`} />
+        <div className={`step-connector ${step2Current || step2Done ? 'is-green' : ''}`} />
 
         <div className="step-item">
-          <span className={`step-dot ${step2Done ? 'is-green' : ''}`}>
+          <span className={`step-dot ${step2Done ? 'is-green' : step2Current ? 'is-green' : ''}`}>
             {step2Done ? '✓' : '2'}
           </span>
-          <span className={`step-label ${step2Done ? 'is-active' : ''}`}>
+          <span className={`step-label ${step2Current || step2Done ? 'is-active' : ''}`}>
             În analiză
           </span>
         </div>
@@ -699,7 +704,7 @@ export default function PanoulMeu() {
             {step3Done ? '✓' : '3'}
           </span>
           <span className={`step-label ${step3Done ? 'is-active' : ''}`}>
-            Vizitează
+            Aprobat
           </span>
         </div>
       </div>
@@ -857,8 +862,7 @@ export default function PanoulMeu() {
                               <span className="request-status-badge">{reqItem.statusBadge}</span>
                             </div>
                             <p className="request-shelter-name">
-                              {reqItem.shelterName} · Vizită propusă:{' '}
-                              <strong>{reqItem.proposedVisit}</strong>
+                              {reqItem.shelterName} · Cerere trimisă pe {reqItem.submittedDate}
                             </p>
                           </div>
                         </div>
@@ -866,10 +870,10 @@ export default function PanoulMeu() {
                         <div className="request-card-actions">
                           <button
                             type="button"
-                            onClick={() => handleCancelExistingRequest(reqItem.id)}
+                            onClick={() => handleCancelExistingRequest(reqItem)}
                             className="cancel-action-btn"
                           >
-                            ✕ Anuleaza
+                            ✕ Anulează cererea
                           </button>
 
                           <button
@@ -1334,6 +1338,19 @@ export default function PanoulMeu() {
       {selectedAnimal && (
         <AnimalModal animal={selectedAnimal} onClose={() => setSelectedAnimal(null)} />
       )}
+
+      <CancelRequestModal
+        isOpen={Boolean(cancelRequestTarget)}
+        animalName={cancelRequestSuccessName || cancelRequestTarget?.animalName || ''}
+        isSuccess={Boolean(cancelRequestSuccessName)}
+        isSubmitting={isCancellingRequest}
+        onConfirm={handleConfirmCancelExistingRequest}
+        onClose={() => {
+          if (isCancellingRequest) return;
+          setCancelRequestTarget(null);
+          setCancelRequestSuccessName(null);
+        }}
+      />
 
       <Footer />
       <FloatingBtn />

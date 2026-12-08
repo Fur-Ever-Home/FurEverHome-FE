@@ -71,9 +71,12 @@ export default function Home() {
 
     setLoading(true);
     fetch(url)
-      .then((response) => response.json())
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
       .then((data) => {
-        setAnimals(data);
+        setAnimals(Array.isArray(data) ? data : (animalsMock as any[]));
         setLoading(false);
       })
       .catch((error) => {

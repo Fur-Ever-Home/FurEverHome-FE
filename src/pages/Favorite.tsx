@@ -1,3 +1,1 @@
-export default function Favorite() {
-  return <div>Animale favorite</div>;
-}
+export { default } from '../features/favorites/pages/FavoritePage';

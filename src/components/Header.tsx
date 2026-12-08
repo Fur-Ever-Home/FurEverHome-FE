@@ -5,6 +5,7 @@ import './Header.css';
 import { useLanguage } from '../useLanguage';
 import { translations } from '../translations';
 import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
+import { useFavorites } from '../features/favorites';
 import { API_BASE_URL } from '../config';
 
 export default function Header() {
@@ -53,7 +54,7 @@ export default function Header() {
     : '';
 
   const dashboardPath = user?.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
-  const favoritesCount = 0;
+  const { favoritesCount } = useFavorites();
   const notificationsCount = 0;
 
   return (
@@ -121,8 +122,8 @@ export default function Header() {
                 : `Favorite${favoritesCount > 0 ? ` (${favoritesCount})` : ''}`}
             </Link>
             <Link
-              to="/cererile-mele"
-              className={`nav-item ${location.pathname === '/cererile-mele' ? 'active' : ''}`}
+              to="/cereri-adoptie"
+              className={`nav-item ${location.pathname === '/cereri-adoptie' ? 'active' : ''}`}
               onClick={closeMenu}
             >
               {lang === 'en' ? 'My adoption requests' : 'Cererile mele de adopție'}
