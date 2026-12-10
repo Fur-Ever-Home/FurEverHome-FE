@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './PhonePrefixSelect.css';
+import { useLanguage } from '../useLanguage';
 
 export interface CountryOption {
   iso: string;
@@ -114,6 +115,7 @@ export default function PhonePrefixSelect({
   onChange,
   ariaLabel = 'Prefix țară',
 }: PhonePrefixSelectProps) {
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedIso, setSelectedIso] = useState<string>(() => {
@@ -216,7 +218,7 @@ export default function PhonePrefixSelect({
               ref={searchInputRef}
               type="text"
               className="phone-prefix-search"
-              placeholder="Caută țară sau prefix..."
+              placeholder={lang === 'ro' ? 'Caută țară sau prefix...' : 'Search by country or code...'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -224,7 +226,7 @@ export default function PhonePrefixSelect({
 
           <div className="phone-prefix-list">
             {filteredCountries.length === 0 ? (
-              <div className="phone-prefix-empty">Niciun rezultat</div>
+              <div className="phone-prefix-empty">{lang === 'ro' ? 'Niciun rezultat' : 'No results'}</div>
             ) : (
               filteredCountries.map((country) => {
                 const isSelected = country.iso === selectedCountry.iso;
