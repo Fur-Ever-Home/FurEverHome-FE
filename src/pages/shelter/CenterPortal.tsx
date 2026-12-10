@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimalCard } from '../../components/AnimalCard';
+import FloatingBtn from '../../components/floating-btn';
 import logo from '../../assets/logo.png';
 import { API_BASE_URL } from '../../config';
 import { CSRF_HEADER, useAuthSession, type SessionUser } from '../../useAuthSession';
@@ -142,12 +143,12 @@ function CenterWorkspace({ user }: { user: SessionUser }) {
       <header className="center-header">
         <div className="center-header-inner">
           <div className="center-inline center-brand-group">
-            <Link to={centerPath} className="center-brand">
-              <img src={logo} alt="" /><span>FUREVER<span>HOME</span></span>
+            <Link to={centerPath} className="center-brand logo-container">
+              <img src={logo} alt="" /><span className="logo-text"><span className="logo-dark">FUREVER</span><span className="logo-gold">HOME</span></span>
             </Link>
             <details className="center-account" ref={accountMenu}>
-              <summary>{data.profile.logo && <img src={data.profile.logo} alt="" />}{centerName}</summary>
-              <div>
+              <summary className="btn-user-pill">{data.profile.logo && <img src={data.profile.logo} alt="" />}{centerName}</summary>
+              <div className="user-dropdown-menu">
                 <Link to={centerPath + '/setari'} onClick={() => { if (accountMenu.current) accountMenu.current.open = false; }}>
                   {t('Setările centrului', 'Center settings')}
                 </Link>
@@ -157,12 +158,12 @@ function CenterWorkspace({ user }: { user: SessionUser }) {
           </div>
           <nav aria-label={t('Navigare centru', 'Center navigation')}>
             {centerSections.slice(0, -1).map(([key, ro, en]) =>
-              <NavLink key={key} end to={key === 'panou' ? centerPath : `${centerPath}/${key}`}>{t(ro, en)}</NavLink>
+              <NavLink className="nav-item" key={key} end to={key === 'panou' ? centerPath : `${centerPath}/${key}`}>{t(ro, en)}</NavLink>
             )}
           </nav>
-          <div className="center-language" role="group" aria-label={t('Limba site-ului', 'Site language')}>
-            <button type="button" aria-label="Română" aria-pressed={lang === 'ro'} onClick={() => changeLanguage('ro')}>RO</button>
-            <button type="button" aria-label="English" aria-pressed={lang === 'en'} onClick={() => changeLanguage('en')}>EN</button>
+          <div className="center-language lang-toggle" role="group" aria-label={t('Limba site-ului', 'Site language')}>
+            <button type="button" aria-label="Română" className={lang === 'ro' ? 'lang-btn active' : 'lang-btn'} aria-pressed={lang === 'ro'} onClick={() => changeLanguage('ro')}>RO</button>
+            <button type="button" aria-label="English" className={lang === 'en' ? 'lang-btn active' : 'lang-btn'} aria-pressed={lang === 'en'} onClick={() => changeLanguage('en')}>EN</button>
           </div>
         </div>
       </header>
@@ -188,6 +189,7 @@ function CenterWorkspace({ user }: { user: SessionUser }) {
       <footer className="center-footer"><span>FurEverHome · {t('Portal centru de adopție', 'Adoption center portal')}</span>
         {data.profile.county && <span>{data.profile.county}</span>}
       </footer>
+      <FloatingBtn />
       {slug === 'animale' && (edit === 'nou' || animal) && <CenterDialog
         {...dialogProps} title={animal ? t('Editează animalul', 'Edit animal') : t('Adaugă animal', 'Add animal')}>
         <CenterAnimalForm key={edit} t={t} animal={animal} onSave={(saved) => {

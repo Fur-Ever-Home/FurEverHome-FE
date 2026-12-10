@@ -54,9 +54,12 @@ export function CenterDashboard({ t, data, locale, onReview }: DataProps & { onR
       <h2>{t('Pași de configurare inițială', 'Initial setup')}</h2>
       <p>{complete} / {steps.length} {t('pași completați', 'steps completed')}</p>
       <progress aria-label={t('Progres configurare', 'Setup progress')} value={complete} max={steps.length} />
-      <ul className="center-list">
-        {steps.map(([done, to, label]) => <li key={to}>
-          <Link to={`${centerPath}/${to}`}>{done && '✓ '}{label}</Link>
+      <ul className="center-list center-setup">
+        {steps.map(([done, to, label]) => <li className="center-inline center-between" key={to}>
+          <span>{label}</span>
+          <Link className="center-action" to={`${centerPath}/${to}`} aria-label={label}>
+            {done ? t('Revizuiește', 'Review') : t('Configurează', 'Set up')}
+          </Link>
         </li>)}
       </ul>
     </section>}
