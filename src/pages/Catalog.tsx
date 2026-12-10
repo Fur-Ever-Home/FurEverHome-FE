@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { AnimalCard } from '../components/AnimalCard';
@@ -110,8 +110,18 @@ function getAnimalAgeCategory(ageRaw?: string | number): string {
 
 export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const categorieParam = normalizeCategoryParam(searchParams.get('categorie'));
   const tipParam = searchParams.get('tip');
+  const stateAdoptionType = (location.state as { adoptionType?: string } | null)?.adoptionType;
+  const rawAdoptionType = stateAdoptionType || tipParam || '';
+  const initialAdoptionType =
+    rawAdoptionType === 'la_distanta' || rawAdoptionType === 'distanta'
+      ? 'la_distanta'
+      : rawAdoptionType === 'fizica'
+        ? 'fizica'
+        : '';
+
   const shelterIdParam = searchParams.get('shelterId');
   const shelterId = shelterIdParam && /^[1-9]\d*$/.test(shelterIdParam) ? shelterIdParam : '';
   const navigate = useNavigate();
@@ -128,7 +138,7 @@ export default function Catalog() {
 
   const [filters, setFilters] = useState<FilterState>({
     ...initialFilterState,
-    adoptionType: tipParam === 'la_distanta' ? 'la_distanta' : '',
+    adoptionType: initialAdoptionType,
     species: categorieParam,
   });
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -186,8 +196,12 @@ export default function Catalog() {
   }, [filters, shelterId, requestVersion]);
 
   useEffect(() => {
-    setFilters((prev) => ({ ...prev, species: categorieParam }));
-  }, [categorieParam]);
+    setFilters((prev) => ({
+      ...prev,
+      species: categorieParam,
+      adoptionType: initialAdoptionType || prev.adoptionType,
+    }));
+  }, [categorieParam, initialAdoptionType]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/animals`)
@@ -236,6 +250,7 @@ export default function Catalog() {
     nextParams.delete('shelterId');
     nextParams.delete('shelter');
     nextParams.delete('categorie');
+    nextParams.delete('tip');
     setSearchParams(nextParams, { replace: true });
     setFilters(initialFilterState);
   };
@@ -483,12 +498,12 @@ export default function Catalog() {
             <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
               <button
                 type="button"
-                onClick={() => setFilters((prev) => ({ ...prev, adoptionType: '' }))}
+                onClick={() => setFilters((prev) => ({ ...prev, adoptionType: 'fizica' }))}
                 style={{
                   padding: '6px 16px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600',
-                  border: !isDistanceMode ? '1px solid #3F2C20' : '1px solid #8c7b6c',
-                  backgroundColor: !isDistanceMode ? '#3F2C20' : 'transparent',
-                  color: !isDistanceMode ? '#FFFDF8' : '#3F2C20',
+                  border: filters.adoptionType === 'fizica' ? '1px solid #3F2C20' : '1px solid #8c7b6c',
+                  backgroundColor: filters.adoptionType === 'fizica' ? '#3F2C20' : 'transparent',
+                  color: filters.adoptionType === 'fizica' ? '#FFFDF8' : '#3F2C20',
                 }}
               >
                 {lang === 'en' ? 'Physical' : 'Fizică'}

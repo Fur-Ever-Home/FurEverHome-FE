@@ -51,6 +51,24 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
 
+.status-badge.is-available,
+.status-badge-card.is-available {
+  background-color: #587b56;
+  color: #ffffff;
+}
+
+.status-badge.is-reserved,
+.status-badge-card.is-reserved {
+  background-color: #b67b37;
+  color: #ffffff;
+}
+
+.status-badge.is-adopted,
+.status-badge-card.is-adopted {
+  background-color: #6c4e38;
+  color: #ffffff;
+}
+
 .status-badge.senior-badge {
   background-color: #c89551;
 }

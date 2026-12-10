@@ -9,6 +9,7 @@ export type Field = {
   options?: readonly Option[];
   type?: 'number' | 'textarea' | 'checkbox';
   when?: (profile: AdopterProfile) => boolean;
+  optional?: boolean;
   span?: boolean;
   autoComplete?: string;
   max?: number;
@@ -167,7 +168,8 @@ export const sections: {
       },
       {
         key: 'occupationField',
-        title: ['Ocupație sau domeniu', 'Occupation or field'],
+        title: ['Ocupație sau domeniu (opțional)', 'Occupation or field (optional)'],
+        optional: true,
       },
       {
         key: 'workMode',
@@ -278,6 +280,7 @@ export const sections: {
           'Experience details (optional)',
         ],
         type: 'textarea',
+        optional: true,
         span: true,
       },
       {

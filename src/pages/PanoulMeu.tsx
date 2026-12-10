@@ -89,22 +89,26 @@ const STAGE_ORDER: Record<RequestStageKey, number> = {
   visited: 3,
 };
 
+const OPTIONAL_PROFILE_KEYS = new Set<string>([
+  'occupationField',
+  'experienceDetails',
+]);
+
 function calculateProfileCompletion(
   profile: AdopterProfile,
   email?: string
 ): number {
-  const progressFields = sections
+  const standardFields = sections
+    .filter(({ id }) => id !== 'conditii-de-trai')
     .flatMap(({ fields }) => fields)
     .filter(
       (field) =>
         field.type !== 'checkbox' &&
-        field.key !== 'experienceDetails' &&
+        !OPTIONAL_PROFILE_KEYS.has(field.key) &&
         isApplicable(field, profile)
     );
 
-  if (progressFields.length === 0) return 0;
-
-  const answered = progressFields.filter(({ key }) => {
+ const standardAnswered = standardFields.filter(({ key }) => {
     if (key === 'email') return Boolean(email);
     if (key === 'speciesInterest') {
       return (
@@ -112,28 +116,56 @@ function calculateProfileCompletion(
         profile.speciesInterest.length > 0
       );
     }
-    return Boolean(profile[key]?.trim());
+    const val = profile[key];
+    return typeof val === 'string' && Boolean(val.trim());
   }).length;
 
-  return Math.round((answered * 100) / progressFields.length);
+  let livingAnswered = [
+    profile.hoursAlone?.trim(),
+    profile.placeWhenAlone?.trim(),
+    profile.placeToSleep?.trim(),
+  ].filter(Boolean).length;
+
+  if (email) {
+    try {
+      const livingRaw = localStorage.getItem(
+        `fureverhome_living_conditions_${email}`
+      );
+      if (livingRaw) {
+        const living = JSON.parse(livingRaw);
+        livingAnswered = [
+          living.hoursAloneOption,
+          typeof living.whereAlone === 'string' ? living.whereAlone.trim() : '',
+          typeof living.whereSleep === 'string' ? living.whereSleep.trim() : '',
+        ].filter(Boolean).length;
+      }
+    } catch {
+      // ignoră erorile de storage
+    }
+  }
+
+  const totalRequired = standardFields.length + 3;
+  if (totalRequired === 0) return 0;
+
+  return Math.round(((standardAnswered + livingAnswered) * 100) / totalRequired);
 }
 
 function readStoredProfileCompletion(user?: any): number {
   const email = user?.email;
   try {
     if (email) {
+      const savedPct = localStorage.getItem(
+        `fureverhome_profile_completion_${email}`
+      );
+      if (savedPct !== null && !Number.isNaN(Number(savedPct))) {
+        return Math.min(100, Math.max(0, Math.round(Number(savedPct))));
+      }
       const localRaw = localStorage.getItem(
         `fureverhome_adopter_profile_${email}`
       );
       if (localRaw) {
         const parsed = JSON.parse(localRaw) as AdopterProfile;
         return calculateProfileCompletion(parsed, email);
-      }
-      const savedPct = localStorage.getItem(
-        `fureverhome_profile_completion_${email}`
-      );
-      if (savedPct !== null && !Number.isNaN(Number(savedPct))) {
-        return Math.min(100, Math.max(0, Math.round(Number(savedPct))));
       }
     }
 
@@ -597,10 +629,10 @@ export default function PanoulMeu() {
   };
 
   // Navighează spre Catalog.tsx (/catalog)
-  const handleGoToCatalog = () => {
+  const handleGoToCatalog = (adoptionType?: 'fizica' | 'distanta') => {
     navigate('/catalog', {
       state: {
-        adoptionType: 'distanta',
+        ...(adoptionType ? { adoptionType } : {}),
         from: 'panoul-meu',
       },
     });
@@ -960,7 +992,7 @@ export default function PanoulMeu() {
                   <div className="request-empty-actions">
                     <button
                       type="button"
-                      onClick={handleGoToCatalog}
+                      onClick={() => handleGoToCatalog('fizica')}
                       className="request-cta-btn"
                     >
                       Explorează animalele din catalog
@@ -1203,7 +1235,7 @@ export default function PanoulMeu() {
                 <div className="request-empty-actions">
                   <button
                     type="button"
-                    onClick={handleGoToCatalog}
+                    onClick={() => handleGoToCatalog('distanta')}
                     className="request-cta-btn request-cta-btn--accent"
                   >
                     Vezi animalele pentru adopție la distanță
