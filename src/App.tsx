@@ -36,6 +36,19 @@ const PoliticaConfidentialitate = lazy(() => import('./components/politica-confi
 const PoliticaCookies = lazy(() => import('./components/politica-cookies'));
 const GDPR = lazy(() => import('./components/GDPR'));
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (hash) return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname, hash]);
+
+  return null;
+}
+
 function ActiveHeader() {
   const { user } = useAuthSession();
   const { pathname } = useLocation();
@@ -61,6 +74,7 @@ export default function App() {
 
   return (
     <>
+      <ScrollToTop />
       <ActiveHeader />
       <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#FDFBF7' }} />}>
         <Routes>

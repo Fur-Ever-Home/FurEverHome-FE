@@ -69,6 +69,13 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
     return st;
   };
 
+  const getStatusClass = (st?: string) => {
+    const lower = (st || '').toLowerCase().trim();
+    if (lower.includes('rezervat') || lower.includes('reserved')) return 'is-reserved';
+    if (lower.includes('adoptat') || lower.includes('adopted')) return 'is-adopted';
+    return 'is-available';
+  };
+
   const translateAge = (age: string | number) => {
     if (!age) return '';
     const ageStr = String(age).toLowerCase().trim();
@@ -93,13 +100,10 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
     <div className={`animal-card ${isDistanceMode ? 'distance-card-style' : ''}`}>
       <div className="card-image-wrapper">
         {!isDistanceMode && (
-  <span 
-    className="status-badge-card"
-    style={isDistanceMode ? { backgroundColor: '#A66E38', color: '#FFFDF8' } : undefined}
-  >
-    {translateStatus(animal.status)}
-  </span>
-)}
+          <span className={`status-badge-card ${getStatusClass(animal.status)}`}>
+            {translateStatus(animal.status)}
+          </span>
+        )}
         
         <img 
           src={imageSrc} 
@@ -139,11 +143,11 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
         )}
 
         <h3 
-  className="card-title" 
-  style={isDistanceMode ? { marginTop: '16px' } : undefined}
->
-  {animal.name}
-</h3>
+          className="card-title" 
+          style={isDistanceMode ? { marginTop: '16px' } : undefined}
+        >
+          {animal.name}
+        </h3>
         <p className="card-subtitle">
           {translateGender(genderValue)} · {translateAge(animal.age)} · {translateSize(animal.size)}
         </p>
@@ -165,19 +169,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
               </span>
             </div>
 
-           {/*<div className="distance-progress-container">
-              <div className="progress-bar-bg">
-                <div 
-                  className="progress-bar-fill" 
-                  style={{ width: `${animal.fundingPercent || 45}%` }}
-                />
-              </div>
-              <span className="progress-text">
-                {animal.fundingPercent || 45}% {t.fundingCovered || 'din necesarul lunar acoperit'}
-              </span>
-            </div>*/}
-          
-             <div className="distance-progress-container">
+            <div className="distance-progress-container">
               <div className="progress-bar-bg">
                 <div 
                   className="progress-bar-fill" 
@@ -188,7 +180,6 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
                 {animal.fundingPercent ?? 0}% {t.fundingCovered || 'din necesarul lunar acoperit'}
               </span>
             </div>
-
           </>
         )}
 

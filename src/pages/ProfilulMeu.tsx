@@ -30,6 +30,11 @@ const numberKeys = [
   'hoursAlone',
 ] as const;
 
+const OPTIONAL_FIELD_KEYS = new Set<string>([
+  'occupationField',
+  'experienceDetails',
+]);
+
 const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
   { value: '0', label: ['Deloc / sub 1 oră', 'None / under 1 hour'] },
   { value: '2', label: ['1–3 ore', '1–3 hours'] },
@@ -560,27 +565,36 @@ function ProfileForm({
     JSON.stringify(saved) !== JSON.stringify(draft) ||
     JSON.stringify(savedLiving) !== JSON.stringify(draftLiving);
 
-  const progressFields = sections
+  const standardFields = sections
+    .filter(({ id }) => id !== 'conditii-de-trai')
     .flatMap(({ fields }) => fields)
     .filter(
       (field) =>
         field.type !== 'checkbox' &&
-        field.key !== 'experienceDetails' &&
+        !OPTIONAL_FIELD_KEYS.has(field.key) &&
         isApplicable(field, saved)
     );
 
-  const answered = progressFields.filter(
-    ({ key }) =>
-      key === 'email' ||
-      (key === 'speciesInterest'
+  const standardAnswered = standardFields.filter(({ key }) =>
+    key === 'email'
+      ? Boolean(email)
+      : key === 'speciesInterest'
         ? saved.speciesInterest.length > 0
-        : saved[key].trim())
+        : Boolean(saved[key]?.trim())
   ).length;
 
+  const livingTotal = 3;
+  const livingAnswered = [
+    savedLiving.hoursAloneOption,
+    savedLiving.whereAlone.trim(),
+    savedLiving.whereSleep.trim(),
+  ].filter(Boolean).length;
+
+  const totalRequired = standardFields.length + livingTotal;
+  const totalAnswered = standardAnswered + livingAnswered;
+
   const completion =
-    progressFields.length > 0
-      ? Math.round((answered * 100) / progressFields.length)
-      : 0;
+    totalRequired > 0 ? Math.round((totalAnswered * 100) / totalRequired) : 0;
 
   useEffect(() => {
     try {
@@ -610,7 +624,7 @@ function ProfileForm({
     const applicable = section.fields.filter(
       (field) =>
         field.type !== 'checkbox' &&
-        field.key !== 'experienceDetails' &&
+        !OPTIONAL_FIELD_KEYS.has(field.key) &&
         isApplicable(field, saved)
     );
 

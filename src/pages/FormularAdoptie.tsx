@@ -1,4 +1,4 @@
-import {
+import React, {
   useEffect,
   useMemo,
   useRef,
@@ -25,7 +25,6 @@ import { isApplicable, sections, type Localized } from './adopterProfileFields';
 import './AdopterProfile.css';
 import './FormularAdoptie.css';
 
-
 import {
   createAdoptionRequestOnApi,
   type CreateAdoptionRequestPayload,
@@ -41,23 +40,76 @@ const steps: Localized[] = [
   ['Data vizitei', 'Visit date'],
   ['Condiții și semnătură', 'Terms and signature'],
 ];
-const conditions: Localized[] = [
-  [
-    'Am înțeles că adopția se finalizează prin contract, după evaluarea cererii.',
-    'I understand adoption is finalized by contract after the application is reviewed.',
-  ],
-  [
-    'Mă angajez să ofer îngrijire și condiții de trai potrivite speciei.',
-    'I agree to provide appropriate care and living conditions.',
-  ],
-  [
-    'Nu voi abandona, vinde sau înstrăina animalul fără acordul centrului.',
-    'I will not abandon, sell or transfer the animal without the shelter’s consent.',
-  ],
-  [
-    'Voi oferi vești despre integrarea animalului și voi contacta centrul dacă apar probleme.',
-    'I will provide updates and contact the shelter if problems arise.',
-  ],
+
+const conditions: {
+  ro: React.ReactNode;
+  en: React.ReactNode;
+}[] = [
+  {
+    ro: (
+      <>
+        Înțeleg că după evaluarea formularului poate avea loc o{' '}
+        <strong>vizită de pre-adopție</strong>, iar adopția se finalizează prin
+        semnarea <strong>contractului de adopție</strong> (cu act de identitate,
+        adoptator major).
+      </>
+    ),
+    en: (
+      <>
+        I understand that after application review a{' '}
+        <strong>pre-adoption visit</strong> may take place, and adoption is
+        finalized by signing the <strong>adoption contract</strong> (with ID,
+        adult adopter).
+      </>
+    ),
+  },
+  {
+    ro: (
+      <>
+        Mă angajez să ofer <strong>îngrijire medicală responsabilă</strong>,
+        condiții adecvate speciei și să respect cerințele de{' '}
+        <strong>sterilizare/castrare</strong> (unde este aplicabil speciei),
+        fără reproducere necontrolată.
+      </>
+    ),
+    en: (
+      <>
+        I agree to provide <strong>responsible medical care</strong>,
+        species-appropriate living conditions and respect{' '}
+        <strong>spay/neuter</strong> requirements (where applicable), without
+        uncontrolled breeding.
+      </>
+    ),
+  },
+  {
+    ro: (
+      <>
+        <strong>Nu voi vinde, abandona sau înstrăina animalul</strong> fără
+        notificarea și acordul prealabil al centrului.
+      </>
+    ),
+    en: (
+      <>
+        <strong>I will not sell, abandon or transfer the animal</strong>{' '}
+        without prior notice and consent from the shelter.
+      </>
+    ),
+  },
+  {
+    ro: (
+      <>
+        Sunt de acord să ofer <strong>vești periodice</strong> despre integrarea
+        animalului și să contactez centrul cu prioritate în cazul oricărei
+        probleme.
+      </>
+    ),
+    en: (
+      <>
+        I agree to provide <strong>periodic updates</strong> on the animal’s
+        integration and contact the shelter first if any issue arises.
+      </>
+    ),
+  },
 ];
 
 const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
@@ -328,10 +380,7 @@ function LivingConditionsStep({
       {value.hasOtherPets === 'yes' && (
         <div className="living-subcard living-pets-box">
           <div className="living-pets-box-top">
-            <label
-              htmlFor="living-pet-0"
-              className="living-field-label"
-            >
+            <label htmlFor="living-pet-0" className="living-field-label">
               {t([
                 'Specifică detaliile fiecărui animal (specie, rasă, vârstă, sex, temperament):',
                 'Specify details for each pet (species, breed, age, sex, temperament):',
@@ -976,11 +1025,15 @@ function readDraft(key: string): VisitDraft | null {
   }
 }
 
-function Signature({
+function SignatureSection({
+  signatureName,
+  onSignatureNameChange,
   value,
   onChange,
   en,
 }: {
+  signatureName: string;
+  onSignatureNameChange: (value: string) => void;
   value: string;
   onChange: (value: string) => void;
   en: boolean;
@@ -988,6 +1041,15 @@ function Signature({
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointer = useRef<number | null>(null);
   const drawn = useRef('');
+
+  const todayFormatted = useMemo(() => {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    return `${dd}.${mm}.${yyyy}`;
+  }, []);
+
   useEffect(() => {
     const surface = canvas.current;
     const context = surface?.getContext('2d');
@@ -1017,58 +1079,101 @@ function Signature({
       ((event.clientY - box.top) * surface.height) / box.height,
     ] as const;
   }
+
   function finish(event: PointerEvent<HTMLCanvasElement>) {
     if (pointer.current !== event.pointerId) return;
     pointer.current = null;
     drawn.current = event.currentTarget.toDataURL();
     onChange(drawn.current);
   }
+
   return (
-    <div className="preadoption-signature">
-      <span>
-        {en
-          ? 'Draw your signature (optional)'
-          : 'Desenează semnătura (opțional)'}
-      </span>
-      <canvas
-        ref={canvas}
-        width={480}
-        height={132}
-        aria-label={
-          en ? 'Signature drawing area' : 'Zonă pentru desenarea semnăturii'
-        }
-        onPointerDown={(event) => {
-          if (pointer.current !== null || event.button !== 0) return;
-          const context = event.currentTarget.getContext('2d');
-          if (!context) return;
-          pointer.current = event.pointerId;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          context.strokeStyle = '#3f2c20';
-          context.lineWidth = 2;
-          context.lineCap = 'round';
-          context.beginPath();
-          context.moveTo(...point(event));
-        }}
-        onPointerMove={(event) => {
-          if (pointer.current !== event.pointerId) return;
-          const context = event.currentTarget.getContext('2d');
-          const coordinate = point(event);
-          context?.lineTo(...coordinate);
-          context?.stroke();
-          context?.beginPath();
-          context?.moveTo(...coordinate);
-        }}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-      />
-      <button
-        type="button"
-        className="preadoption-secondary"
-        onClick={() => onChange('')}
-        disabled={!value}
-      >
-        {en ? 'Clear signature' : 'Șterge semnătura'}
-      </button>
+    <div className="terms-signature-box">
+      <div className="terms-signature-top-grid">
+        <div className="terms-sig-field">
+          <label htmlFor="visit-signature-name">
+            {en ? 'ADOPTER FULL NAME' : 'NUME COMPLET ADOPTATOR'}
+          </label>
+          <input
+            required
+            id="visit-signature-name"
+            type="text"
+            maxLength={200}
+            placeholder={en ? 'e.g. Popescu Maria' : 'ex: Popescu Maria'}
+            value={signatureName}
+            onChange={(event) => onSignatureNameChange(event.target.value)}
+          />
+        </div>
+
+        <div className="terms-sig-field">
+          <label htmlFor="visit-completion-date">
+            {en ? 'COMPLETION DATE' : 'DATA COMPLETĂRII'}
+          </label>
+          <input
+            id="visit-completion-date"
+            type="text"
+            readOnly
+            value={todayFormatted}
+          />
+        </div>
+      </div>
+
+      <div className="terms-canvas-block">
+        <div className="terms-canvas-header">
+          <span>
+            {en
+              ? 'Digital signature (draw with mouse or touch)'
+              : 'Semnătură digitală (desenează cu mouse-ul sau touch)'}
+          </span>
+          <button
+            type="button"
+            className="terms-clear-sig-link"
+            onClick={() => onChange('')}
+            disabled={!value}
+          >
+            {en ? 'Clear signature' : 'Șterge semnătura'}
+          </button>
+        </div>
+
+        <div className="terms-canvas-wrap">
+          {!value && (
+            <span className="terms-canvas-placeholder" aria-hidden="true">
+              {en ? 'Sign here...' : 'Semnează aici...'}
+            </span>
+          )}
+          <canvas
+            ref={canvas}
+            width={920}
+            height={140}
+            aria-label={
+              en ? 'Signature drawing area' : 'Zonă pentru desenarea semnăturii'
+            }
+            onPointerDown={(event) => {
+              if (pointer.current !== null || event.button !== 0) return;
+              const context = event.currentTarget.getContext('2d');
+              if (!context) return;
+              pointer.current = event.pointerId;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              context.strokeStyle = '#3a2618';
+              context.lineWidth = 2.2;
+              context.lineCap = 'round';
+              context.beginPath();
+              context.moveTo(...point(event));
+            }}
+            onPointerMove={(event) => {
+              if (pointer.current !== event.pointerId) return;
+              const context = event.currentTarget.getContext('2d');
+              const coordinate = point(event);
+              context?.lineTo(...coordinate);
+              context?.stroke();
+              context?.beginPath();
+              context?.moveTo(...coordinate);
+            }}
+            onPointerUp={finish}
+            onPointerCancel={finish}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -1242,36 +1347,8 @@ function VisitForm({
     setSlotError('');
     requestAnimationFrame(() => heading.current?.focus());
   }
-  /*function save() {
-    changedSource.current = true;
-    try {
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          ...visit,
-          step,
-          profile,
-          living,
-          email,
-        } satisfies VisitDraft)
-      );
-      if (living.saveToAccount) {
-        try {
-          const existingLocal = readLocalProfile(user.email);
-          localStorage.setItem(
-            `fureverhome_adopter_profile_${user.email}`,
-            JSON.stringify({ ...existingLocal, ...profile })
-          );
-        } catch {
-          // ignoră erorile de storage
-        }
-      }
-      setNotice('saved');
-    } catch {
-      setNotice('error');
-    }
-  }*/
- function saveDraftLocal() {
+
+  function saveDraftLocal() {
     changedSource.current = true;
     try {
       sessionStorage.setItem(
@@ -1554,22 +1631,64 @@ function VisitForm({
                 />
               </div>
             ) : (
-              <>
-                <h2 id="preadoption-step-title" ref={heading} tabIndex={-1}>
-                  {t([
-                    'Condiții de adopție și semnătură',
-                    'Adoption terms and signature',
-                  ])}
-                </h2>
+              <div className="terms-step">
+                <div className="terms-step-header">
+                  <div className="terms-step-heading">
+                    <span className="terms-step-badge">7</span>
+                    <div>
+                      <h2 id="preadoption-step-title" ref={heading} tabIndex={-1}>
+                        {t([
+                          'Condiții generale de adopție & Semnătură',
+                          'General Adoption Terms & Signature',
+                        ])}
+                      </h2>
+                      <p>
+                        {t([
+                          'Confirmă angajamentele de adopție responsabilă',
+                          'Confirm your responsible adoption commitments',
+                        ])}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`terms-status-pill ${
+                      visit.accepted.every(Boolean) && visit.signatureName.trim()
+                        ? 'is-ready'
+                        : ''
+                    }`}
+                  >
+                    <span className="terms-status-dot" />
+                    {visit.accepted.every(Boolean) && visit.signatureName.trim()
+                      ? t(['Confirmat', 'Confirmed'])
+                      : t(['De confirmat', 'To confirm'])}
+                  </span>
+                </div>
+
+                <p className="terms-intro">
+                  {en ? (
+                    <>
+                      By submitting this form you confirm that you have read the
+                      general conditions of{' '}
+                      <strong>{shelter || 'the Shelter / Center'}</strong>:
+                    </>
+                  ) : (
+                    <>
+                      Prin trimiterea acestui formular confirmi că ai luat la
+                      cunoștință condițiile generale ale centrului{' '}
+                      <strong>{shelter || 'Adăpostului'}</strong>:
+                    </>
+                  )}
+                </p>
+
                 <fieldset className="preadoption-fields preadoption-terms">
-                  <legend>
-                    {t([
-                      'Condiții generale de adopție',
-                      'General adoption conditions',
-                    ])}
-                  </legend>
                   {conditions.map((condition, index) => (
-                    <label key={condition[0]}>
+                    <label
+                      key={index}
+                      className={`terms-condition-card ${
+                        visit.accepted[index] ? 'is-checked' : ''
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         required
@@ -1583,39 +1702,23 @@ function VisitForm({
                           })
                         }
                       />
-                      {t(condition)}
+                      <span>{en ? condition.en : condition.ro}</span>
                     </label>
                   ))}
                 </fieldset>
-                <div className="adopter-profile-fields">
-                  <div>
-                    <label htmlFor="visit-signature-name">
-                      {t([
-                        'Numele complet pentru semnătură',
-                        'Full name for signature',
-                      ])}
-                    </label>
-                    <input
-                      required
-                      id="visit-signature-name"
-                      maxLength={200}
-                      value={visit.signatureName}
-                      onChange={(event) =>
-                        setVisit({
-                          ...visit,
-                          signatureName: event.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-                <Signature
+
+                <SignatureSection
+                  signatureName={visit.signatureName}
+                  onSignatureNameChange={(signatureName) =>
+                    setVisit((current) => ({ ...current, signatureName }))
+                  }
                   value={visit.signature}
                   en={en}
                   onChange={(signature) =>
                     setVisit((current) => ({ ...current, signature }))
                   }
                 />
+
                 <aside className="preadoption-summary">
                   <h3>{t(['Rezumatul vizitei', 'Visit summary'])}</h3>
                   <dl>
@@ -1637,7 +1740,7 @@ function VisitForm({
                     </div>
                   </dl>
                 </aside>
-              </>
+              </div>
             )}
             <div className="preadoption-actions">
               {step > 0 && (

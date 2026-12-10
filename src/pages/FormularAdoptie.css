@@ -180,76 +180,305 @@
   min-width: 0;
 }
 
-.preadoption-terms {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 24px;
+/* =========================================================
+   PASUL 7: CONDIȚII GENERALE DE ADOPȚIE & SEMNĂTURĂ
+   ========================================================= */
+.terms-step {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.preadoption-terms legend {
-  margin-bottom: 12px;
+.terms-step-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #eee7dc;
+}
+
+.terms-step-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.terms-step-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: #f2ebe0;
+  color: #8c6d53;
+  font-size: 0.95rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.terms-step-heading h2 {
+  margin: 0 0 3px;
+  font-family: 'Libertinus Serif', Georgia, serif;
+  font-size: 1.55rem;
   font-weight: 700;
   color: #3a2618;
 }
 
-.preadoption-terms label {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  line-height: 1.45;
+.terms-step-heading p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #6e5f53;
 }
 
-.preadoption-terms input {
-  accent-color: #2f7a4d;
-  margin-top: 3px;
-}
-
-.preadoption-signature {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  margin-top: 20px;
+.terms-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background-color: #f6eedf;
+  color: #9b6829;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.82rem;
   font-weight: 700;
 }
 
-.preadoption-signature canvas {
+.terms-status-pill.is-ready {
+  background-color: #e6f4ec;
+  color: #266b43;
+}
+
+.terms-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.terms-intro {
+  margin: 0;
+  font-size: 0.94rem;
+  color: #3a2618;
+  line-height: 1.5;
+}
+
+.preadoption-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.terms-condition-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background-color: #ffffff;
+  border: 1px solid #e7dfd3;
+  border-radius: 16px;
+  padding: 16px 20px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #3a2618;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.terms-condition-card:hover {
+  border-color: #c28e4e;
+  background-color: #fdfaf5;
+}
+
+.terms-condition-card.is-checked {
+  border-color: #b78242;
+  background-color: #fbf7f0;
+}
+
+.terms-condition-card input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  margin-top: 2px;
+  accent-color: #3a2618;
+  border-radius: 6px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* Caseta caldă pentru nume, dată și semnătură digitală */
+.terms-signature-box {
+  background-color: #f4ede1;
+  border: 1px solid #e6dccb;
+  border-radius: 20px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.terms-signature-top-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+}
+
+.terms-sig-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.terms-sig-field label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #6e5f53;
+}
+
+.terms-sig-field input {
+  width: 100%;
+  box-sizing: border-box;
+  background-color: #ffffff;
+  border: 1px solid #e2d8c9;
+  border-radius: 13px;
+  padding: 11px 16px;
+  font-family: inherit;
+  font-size: 0.93rem;
+  color: #3a2618;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.terms-sig-field input:focus:not([readonly]) {
+  border-color: #c28e4e;
+}
+
+.terms-sig-field input[readonly] {
+  background-color: #faf7f2;
+  color: #5c4b3f;
+  cursor: default;
+}
+
+.terms-canvas-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.terms-canvas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #3a2618;
+}
+
+.terms-clear-sig-link {
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  min-height: auto !important;
+  color: #b78242 !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+.terms-clear-sig-link:hover:not(:disabled) {
+  color: #8f5f24 !important;
+  text-decoration: underline;
+}
+
+.terms-clear-sig-link:disabled {
+  color: #a5988b !important;
+  opacity: 0.7;
+}
+
+.terms-canvas-wrap {
+  position: relative;
+  width: 100%;
+  border: 1.5px dashed #d5c7b4;
+  border-radius: 14px;
+  background-color: #ffffff;
+  overflow: hidden;
+}
+
+.terms-canvas-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: italic;
+  font-size: 0.9rem;
+  color: #9e9184;
+  pointer-events: none;
+}
+
+.terms-canvas-wrap canvas {
   display: block;
-  width: min(100%, 480px);
+  width: 100%;
   height: 132px;
-  border: 1px solid #c9b8a2;
-  border-radius: 12px;
-  background: #fff;
   touch-action: none;
   cursor: crosshair;
 }
 
+/* Rezumatul vizitei */
 .preadoption-summary {
-  margin: 22px 0 14px;
-  border: 1.5px solid #e2d5c1;
+  margin: 4px 0 0;
+  border: 1px solid #e6dccb;
   border-radius: 18px;
-  background: #f5ebd8;
+  background-color: #f4ede1;
   padding: 20px 24px;
 }
 
-.preadoption-summary h3,
-.preadoption-summary dd {
+.preadoption-summary h3 {
   margin: 0;
+  font-family: 'Libertinus Serif', Georgia, serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #3a2618;
 }
 
 .preadoption-summary dl {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 14px 18px;
 }
 
 .preadoption-summary dt {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7c6d60;
+  margin-bottom: 3px;
+}
+
+.preadoption-summary dd {
+  margin: 0;
+  font-size: 0.94rem;
   font-weight: 700;
+  color: #3a2618;
 }
 
 .preadoption-note {
   margin: 14px 0 0 !important;
   color: #6e5f53;
+}
+
+@media (max-width: 680px) {
+  .terms-signature-top-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .terms-signature-box {
+    padding: 18px 16px;
+  }
 }
 
 @media (max-width: 640px) {
