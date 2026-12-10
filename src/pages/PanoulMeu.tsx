@@ -303,6 +303,19 @@ export default function PanoulMeu() {
   const p = panoulMeuTranslations[lang as keyof typeof panoulMeuTranslations] || panoulMeuTranslations.ro;
   const { user } = useAuthSession();
 
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!user?.email) {
+      setNotifications([]);
+      return;
+    } 
+    fetch(`${API_BASE_URL}/api/notifications`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setNotifications(Array.isArray(data) ? data : []))
+      .catch(() => setNotifications([]));
+  }, [user]);
+
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
@@ -1207,6 +1220,47 @@ export default function PanoulMeu() {
               </div>
             )}
           </section>
+
+{notifications.length > 0 && (
+            <section className="my-requests-section">
+              <h2 className="section-heading">Notificări favorite</h2>
+              <div className="requests-list-stack">
+                {notifications.map((n: any) => (
+                  <div key={n.id} className="request-tracker-card">
+                    <div className="request-card-header-row">
+                      <div>
+                        <p className="request-animal-name">{n.mesaj}</p>
+                      </div>
+                      {!n.citita && (
+                        <button
+                          type="button"
+                          className="request-details-btn"
+                          onClick={() => {
+                            fetch(`${API_BASE_URL}/api/notifications/${n.id}/read`, {
+                              method: 'PATCH',
+                              credentials: 'include',
+                            })
+                              .then((res) => (res.ok ? res.json() : null))
+                              .then(() => {
+                                setNotifications((prev) =>
+                                  prev.map((item) =>
+                                    item.id === n.id ? { ...item, citita: true } : item
+                                  )
+                                );
+                              })
+                              .catch(() => {});
+                          }}
+                        >
+                          Marchează citită
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
 
           {/* Secțiunea Recomandări pentru tine */}
           <section className="recommendations-section">
