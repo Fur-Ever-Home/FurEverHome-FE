@@ -307,5 +307,58 @@ export async function fetchShelterContactByName(
     };
   } catch {
     return fallback;
+  } 
+}
+
+
+export interface CreateAdoptionRequestPayload {
+  animalId: string | number;
+  animalName: string;
+  animalImage?: string;
+  shelterName: string;
+  shelterId?: number;
+  shelterLocation?: string;
+  visitDate?: string;
+  visitTime?: string;
+  preferredSlot?: string;
+  proposedVisit?: string;
+  applicantNotes?: string;
+  applicantDetails?: string;
+  signatureName?: string;
+  signatureImage?: string;
+  acceptedConditions?: Record<string, unknown>;
+}
+
+export async function createAdoptionRequestOnApi(
+  payload: CreateAdoptionRequestPayload,
+  csrfToken?: string | null
+): Promise<{ ok: boolean; item?: AdoptionRequestItem; status?: number }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (csrfToken) {
+      headers[CSRF_HEADER] = csrfToken;
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/adoption-requests`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      return { ok: false, status: response.status };
+    }
+
+    return {
+      ok: true,
+      status: response.status,
+      item: data ? normalizeRequestItem(data) : undefined,
+    };
+  } catch {
+    return { ok: false };
   }
 }
