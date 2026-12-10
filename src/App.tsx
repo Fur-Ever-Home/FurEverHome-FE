@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route, matchPath, useLocation } from 'react-router-dom';
 import { API_BASE_URL } from './config';
 import { useAuthSession } from './useAuthSession';
 import Header from './components/Header';
@@ -20,6 +20,7 @@ const Login = lazy(() => import('./pages/Login'));
 const AnimalProfile = lazy(() => import('./pages/AnimalProfile'));
 const FormularAdoptie = lazy(() => import('./pages/FormularAdoptie'));
 const PanoulMeu = lazy(() => import('./pages/PanoulMeu'));
+const CenterPortal = lazy(() => import('./pages/shelter/CenterPortal'));
 const Favorite = lazy(() => import('./pages/Favorite'));
 const CereriAdoptie = lazy(() => import('./pages/CereriAdoptie'));
 const ProfilulMeu = lazy(() => import('./pages/ProfilulMeu'));
@@ -37,6 +38,7 @@ const GDPR = lazy(() => import('./components/GDPR'));
 
 function ActiveHeader() {
   const { user } = useAuthSession();
+  const { pathname } = useLocation();
   const hasCachedUser = (() => {
     try {
       return Boolean(window.localStorage.getItem('fureverhome_auth_user_cache'));
@@ -47,6 +49,7 @@ function ActiveHeader() {
 
   const isLoggedIn = Boolean(user || hasCachedUser);
 
+  if (matchPath('/panou-centru/*', pathname)) return null;
   return isLoggedIn ? <HeaderLogin /> : <Header />;
 }
 
@@ -70,6 +73,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/animal/:id" element={<AnimalProfile />} />
           <Route path="/panoul-meu" element={<PanoulMeu />} />
+          <Route path="/panou-centru/*" element={<CenterPortal />} />
           <Route path="/favorite" element={<Favorite />} />
           <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
           <Route path="/cererile-mele" element={<Navigate to="/cereri-adoptie" replace />} />

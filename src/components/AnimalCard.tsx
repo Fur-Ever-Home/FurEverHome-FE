@@ -30,9 +30,12 @@ export interface AnimalCardProps {
     needType?: string;
   };
   isDistanceMode?: boolean;
+  showFavorite?: boolean;
+  detailsLabel?: string;
+  onViewDetails?: () => void;
 }
 
-export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode = false }) => {
+export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode = false, showFavorite = true, detailsLabel, onViewDetails }) => {
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
   const { user } = useAuthSession();
@@ -108,7 +111,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
           }}
         />
 
-        <div className="card-fav-btn">
+        {showFavorite && <div className="card-fav-btn">
           <FavoriteBtn
             animal={{
               ...animal,
@@ -116,7 +119,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
             }}
             isLoggedIn={Boolean(user)}
           />
-        </div>
+        </div>}
       </div>
 
       <div className="card-content">
@@ -192,6 +195,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
         <button 
           type="button" 
           className="btn-card-details"
+          onClick={onViewDetails}
           style={isDistanceMode ? { 
             backgroundColor: '#A66E38', 
             color: '#FFFDF8',
@@ -201,13 +205,13 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
             gap: '6px'
           } : undefined}
         >
-          {isDistanceMode ? (
+          {detailsLabel ?? (isDistanceMode ? (
             <>
               {lang === 'en' ? 'View details' : 'Vezi detalii'}
             </>
           ) : (
             t.btnViewDetails || 'Vezi detalii'
-          )}
+          ))}
         </button>
       </div>
     </div>

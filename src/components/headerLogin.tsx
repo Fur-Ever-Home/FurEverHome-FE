@@ -119,7 +119,7 @@ export default function HeaderLogin() {
     : '';
 
   const dashboardPath = activeUser?.role === 'shelter' ? '/panou-centru' : '/panoul-meu';
-  const profilePath = '/profilul-meu';
+  const profilePath = activeUser?.role === 'shelter' ? '/panou-centru/setari' : '/profilul-meu';
   const requestsPath = '/cereri-adoptie';
   const favoritesPath = '/favorite';
 
