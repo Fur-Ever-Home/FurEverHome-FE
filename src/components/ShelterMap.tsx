@@ -69,6 +69,9 @@ export default function ShelterMap({ shelters, lang, onShowShelter }: ShelterMap
 
     const map = L.map(host, {
       scrollWheelZoom: false,
+      touchZoom: true,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
       zoomControl: false,
       attributionControl: false,
     });
@@ -84,10 +87,35 @@ export default function ShelterMap({ shelters, lang, onShowShelter }: ShelterMap
       attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
     }).addTo(map);
 
+    // Zoom cu Ctrl + Scroll și cu pinch-to-zoom pe touchpad, centrat pe cursor
+    let wheelTimer: number | null = null;
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (wheelTimer !== null) return;
+      wheelTimer = window.setTimeout(() => {
+        wheelTimer = null;
+      }, 60);
+
+      const latLng = map.mouseEventToLatLng(event);
+      const currentZoom = map.getZoom();
+      const step = Math.abs(event.deltaY) < 40 ? 0.5 : 1; // pas fin pe touchpad, pas normal pe rotița mouse-ului
+      const nextZoom = event.deltaY < 0 ? currentZoom + step : currentZoom - step;
+
+      map.setZoomAround(latLng, nextZoom);
+    };
+
+    host.addEventListener('wheel', handleWheel, { passive: false });
+
     const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     resizeObserver.observe(host);
 
     return () => {
+      if (wheelTimer !== null) window.clearTimeout(wheelTimer);
+      host.removeEventListener('wheel', handleWheel);
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;

@@ -289,12 +289,7 @@ export default function Colaborari() {
       {/*<Header />*/}
 
       <main className="colaborari-container">
-        {/* ================= BREADCRUMBS ================= */}
-        <nav className="colab-breadcrumbs" aria-label="Breadcrumb">
-          <Link to="/">{t.breadcrumbHome}</Link>
-          <span className="colab-breadcrumb-separator">&gt;</span>
-          <span className="colab-breadcrumb-current">{t.breadcrumbCollaborators}</span>
-        </nav>
+        
 
         {/* ================= HERO SECTION ================= */}
         <section className="colab-hero">

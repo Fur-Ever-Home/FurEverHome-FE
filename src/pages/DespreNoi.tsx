@@ -86,18 +86,7 @@ export default function DespreNoi() {
      {/* <Header />*/}
 
       <main className="dn-container">
-        {/* ================= BREADCRUMBS ================= */}
-        <nav className="dn-breadcrumbs" aria-label="Breadcrumb">
-          <Link
-            to="/"
-            className="dn-breadcrumb-link"
-            onClick={() => window.scrollTo(0, 0)}
-          >
-            {t.breadcrumbHome}
-          </Link>
-          <span className="dn-breadcrumb-separator">&gt;</span>
-          <span className="dn-breadcrumb-current">{t.breadcrumbAbout}</span>
-        </nav>
+        
 
         {/* ================= HERO SECTION ================= */}
         <section className="dn-hero-section">
