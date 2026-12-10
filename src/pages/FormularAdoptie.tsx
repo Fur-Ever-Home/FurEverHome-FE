@@ -25,6 +25,12 @@ import { isApplicable, sections, type Localized } from './adopterProfileFields';
 import './AdopterProfile.css';
 import './FormularAdoptie.css';
 
+
+import {
+  createAdoptionRequestOnApi,
+  type CreateAdoptionRequestPayload,
+} from '../features/requests/services/requestsApi';
+
 const questionnaire = sections.filter(({ id }) => id !== 'preferinte');
 const steps: Localized[] = [
   ['Contact', 'Contact'],
@@ -1089,6 +1095,7 @@ function VisitForm({
   const en = lang === 'en';
   const t = ([ro, english]: Localized) => (en ? english : ro);
   const { state } = useLocation();
+  const { csrfToken } = useAuthSession();
   const storageKey = `fureverhome_visit_draft:${encodeURIComponent(user.email)}:${encodeURIComponent(animalId)}`;
   const [stored] = useState(() => readDraft(storageKey));
   const [fromAccount, setFromAccount] = useState(() =>
@@ -1234,7 +1241,7 @@ function VisitForm({
     setSlotError('');
     requestAnimationFrame(() => heading.current?.focus());
   }
-  function save() {
+  /*function save() {
     changedSource.current = true;
     try {
       sessionStorage.setItem(
@@ -1262,7 +1269,69 @@ function VisitForm({
     } catch {
       setNotice('error');
     }
+  }*/
+ async function save() {
+    changedSource.current = true;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          ...visit,
+          step,
+          profile,
+          living,
+          email,
+        } satisfies VisitDraft)
+      );
+      if (living.saveToAccount) {
+        try {
+          const existingLocal = readLocalProfile(user.email);
+          localStorage.setItem(
+            `fureverhome_adopter_profile_${user.email}`,
+            JSON.stringify({ ...existingLocal, ...profile })
+          );
+        } catch {
+          // ignoră erorile de storage
+        }
+      }
+
+      const rawAnimalId =
+        (context as { id?: string | number; idAnimal?: string | number })?.id ??
+        (context as { id?: string | number; idAnimal?: string | number })?.idAnimal ??
+        animalId;
+
+      const rawAnimalImage =
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.imageUrl ??
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.imagineUrl ??
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.image;
+
+      const payload: CreateAdoptionRequestPayload = {
+        animalId: rawAnimalId,
+        animalName: animal,
+        animalImage: typeof rawAnimalImage === 'string' ? rawAnimalImage : undefined,
+        shelterName: shelter || 'Adăpost FurEverHome',
+        shelterLocation: location || undefined,
+        visitDate: visit.date || undefined,
+        visitTime: visit.time || undefined,
+        applicantNotes:
+          typeof (visit as { message?: unknown })?.message === 'string'
+            ? (visit as { message?: string }).message
+            : undefined,
+        applicantDetails: JSON.stringify({ profile, living }),
+      };
+
+      const apiRes = await createAdoptionRequestOnApi(payload, csrfToken);
+      if (!apiRes.ok) {
+        setNotice('error');
+        return;
+      }
+
+      setNotice('saved');
+    } catch {
+      setNotice('error');
+    }
   }
+  
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === 5 && (!visit.date || !visit.time)) {
