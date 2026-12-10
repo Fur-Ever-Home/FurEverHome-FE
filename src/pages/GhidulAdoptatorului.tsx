@@ -186,13 +186,7 @@ const GhidulAdoptatorului: React.FC = () => {
        { /* <Header /> */}
       <div className="adopter-guide-page">
         <div className="adopter-guide-container">
-          {/* BREADCRUMB */}
-          <nav className="ag-breadcrumb" aria-label="Breadcrumb">
-            <Link to="/">{t.breadcrumbHome}</Link>
-            <span>&gt;</span>
-            <strong>{t.breadcrumbCurrent}</strong>
-          </nav>
-
+          
           {/* 1. HERO SECTION */}
           <section className="ag-hero">
             <div className="ag-hero-left">

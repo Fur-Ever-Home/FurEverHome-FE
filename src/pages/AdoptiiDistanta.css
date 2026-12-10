@@ -432,18 +432,23 @@
 }
 
 .ad-field {
-  display: flex;
-  flex-direction: column;
+  display: flex !important;
+  flex-direction: column !important;
   gap: 6px;
 }
 
 .ad-field span {
+  display: inline-block !important;
   font-size: 0.84rem;
   font-weight: 700;
   color: #3a2618;
 }
 
 .ad-field input {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  height: auto !important;
   background-color: #f6f2ea;
   border: 1px solid #e2d9cb;
   border-radius: 12px;

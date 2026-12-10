@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type PointerEvent,
 } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { API_BASE_URL } from '../config';
@@ -1091,6 +1091,7 @@ function VisitForm({
   user: SessionUser;
   animalId: string;
 }) {
+  const navigate = useNavigate();
   const { lang } = useLanguage();
   const en = lang === 'en';
   const t = ([ro, english]: Localized) => (en ? english : ro);
@@ -1270,7 +1271,7 @@ function VisitForm({
       setNotice('error');
     }
   }*/
- async function save() {
+ function saveDraftLocal() {
     changedSource.current = true;
     try {
       sessionStorage.setItem(
@@ -1283,6 +1284,26 @@ function VisitForm({
           email,
         } satisfies VisitDraft)
       );
+      if (living.saveToAccount) {
+        try {
+          const existingLocal = readLocalProfile(user.email);
+          localStorage.setItem(
+            `fureverhome_adopter_profile_${user.email}`,
+            JSON.stringify({ ...existingLocal, ...profile })
+          );
+        } catch {
+          // ignoră erorile de storage
+        }
+      }
+      setNotice('saved');
+    } catch {
+      setNotice('error');
+    }
+  }
+
+  async function save() {
+    changedSource.current = true;
+    try {
       if (living.saveToAccount) {
         try {
           const existingLocal = readLocalProfile(user.email);
@@ -1326,12 +1347,13 @@ function VisitForm({
         return;
       }
 
-      setNotice('saved');
+      sessionStorage.removeItem(storageKey);
+      navigate('/cereri-adoptie');
     } catch {
       setNotice('error');
     }
   }
-  
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === 5 && (!visit.date || !visit.time)) {
@@ -1615,12 +1637,6 @@ function VisitForm({
                     </div>
                   </dl>
                 </aside>
-                <p className="preadoption-note">
-                  {t([
-                    'Poți salva formularul ca ciornă în această filă. Trimiterea cererii și confirmarea vizitei sunt momentan indisponibile.',
-                    'You can save the form as a draft in this tab. Sending the application and confirming a visit are currently unavailable.',
-                  ])}
-                </p>
               </>
             )}
             <div className="preadoption-actions">
@@ -1637,7 +1653,7 @@ function VisitForm({
                 <button
                   className="preadoption-secondary"
                   type="button"
-                  onClick={save}
+                  onClick={saveDraftLocal}
                 >
                   {t(['Salvează ciorna', 'Save draft'])}
                 </button>
@@ -1645,7 +1661,7 @@ function VisitForm({
               <button type="submit" className="preadoption-primary">
                 {step < 6
                   ? t(['Pasul următor', 'Next step'])
-                  : t(['Salvează ca ciornă', 'Save as draft'])}
+                  : t(['Trimite cererea', 'Submit request'])}
               </button>
             </div>
             {notice && (
@@ -1659,8 +1675,8 @@ function VisitForm({
                       'Draft saved in this tab.',
                     ])
                   : t([
-                      'Ciorna nu a putut fi salvată în această filă.',
-                      'Could not save the draft in this tab.',
+                      'Cererea nu a putut fi trimisă.',
+                      'Could not submit the request.',
                     ])}
               </p>
             )}
