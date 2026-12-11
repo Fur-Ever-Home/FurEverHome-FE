@@ -6,7 +6,7 @@ import logo from '../../assets/logo.png';
 import { API_BASE_URL } from '../../config';
 import { CSRF_HEADER, useAuthSession, type SessionUser } from '../../useAuthSession';
 import { useLanguage } from '../../useLanguage';
-import { CenterDashboard, CenterRequests, CenterCalendar, CenterDonations, CenterReports, CenterEmpty, type ConfirmAction } from './CenterActivity';
+import { CenterRequests, CenterCalendar, CenterDonations, CenterReports, CenterEmpty, type ConfirmAction } from './CenterActivity';
 import { CenterAnimalForm, CenterProfileForm } from './CenterForms';
 import {
   animalStatuses, centerPath, centerSections, centerStorageKey, dateKey, formatDate, getVisitHours, readCenter, timeInMinutes,
@@ -14,6 +14,8 @@ import {
 } from './centerData';
 import { fetchCenterCatalog, type CenterCatalog } from './centerCatalog';
 import './CenterPortal.css';
+import CentruDateNoi from './CentruDateNoi';
+import CentruDateVechi from './CentruDateVechi';
 
 export default function CenterPortal() {
   const { user, isCheckingSession } = useAuthSession();
@@ -35,7 +37,7 @@ function CenterAccount({ user }: { user: SessionUser }) {
       if (!controller.signal.aborted) setCatalog(catalog);
     }).catch(() => {
       if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
-      setCatalog({ animals: [] });
+      setCatalog({ isNewShelter: true, animals: [] });
       setCatalogFailed(true);
     }).finally(() => window.clearTimeout(timeout));
     return () => {
@@ -73,6 +75,7 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
   const t: Translate = (ro, en) => lang === 'ro' ? ro : en;
   const locale = lang === 'ro' ? 'ro-RO' : 'en-GB';
   const [savedData, setSavedData] = useState(() => readCenter(user, catalog.profile));
+  const [isNewShelter, setIsNewShelter] = useState(catalog.isNewShelter);
   const localIds = new Set(savedData.animals.map((animal) => animal.id));
   const data = { ...savedData, animals: [
     ...savedData.animals, ...catalog.animals.filter((animal) => !localIds.has(animal.id)),
@@ -88,7 +91,11 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
   const { csrfToken, refreshSession } = useAuthSession();
   const slug = location.pathname.slice(centerPath.length).replace(/^\/|\/$/g, '') || 'panou';
   const route = centerSections.find(([key]) => key === slug);
-  const centerName = data.profile.name || user.shelterName || t('Cont centru', 'Center account');
+  const centerName =
+    data.profile.name ||
+    catalog.profile?.name ||
+    user.shelterName ||
+    t('Cont centru', 'Center account');
   const accountMenu = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -228,7 +235,10 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
         {catalogFailed && <p className="center-error" role="status">{t('Catalogul nu este disponibil momentan.', 'The catalog is temporarily unavailable.')}</p>}
         {message && <p className={message.ok ? 'center-success' : 'center-error'}
           role={message.ok ? 'status' : 'alert'}>{t(message.ro, message.en)}</p>}
-        {slug === 'panou' && <CenterDashboard {...sectionProps} onReview={openRequest} />}
+        {slug === 'panou' && (isNewShelter
+          ? <CentruDateNoi {...sectionProps} />
+          : <CentruDateVechi {...sectionProps} onReview={openRequest} />
+        )}
         {slug === 'cereri' && <CenterRequests {...sectionProps} onReview={openRequest} />}
         {slug === 'calendar' && <CenterCalendar key={String(startEditing)} {...sectionProps} update={update} confirm={confirm} startEditing={startEditing} />}
         {slug === 'animale' && <CenterAnimals t={t} data={data} onEdit={(id) => setParams({ edit: id })} onChangeStatus={changeAnimalStatus} />}
@@ -237,7 +247,37 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
         {slug === 'setari' && <>
           <div><h1>{t('Profil centru și setări', 'Center profile and settings')}</h1>
             <p>{t('Datele organizației, informațiile de contact și detaliile bancare.', 'Organization details, contact information and bank details.')}</p></div>
-          <CenterProfileForm key={String(startEditing)} t={t} profile={data.profile} startEditing={startEditing} onSave={(profile) => update({ ...data, profile })} />
+          <CenterProfileForm key={String(startEditing)} t={t} profile={data.profile} startEditing={startEditing} onSave={(profile) => {
+            if (!update({ ...data, profile })) return false;
+            void (async () => {
+              try {
+                const res = await fetch(`${API_BASE_URL}/api/shelter/me`, {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+                  },
+                  body: JSON.stringify({
+                    numeCentru: profile.name,
+                    codTara: profile.prefix,
+                    nrTelefon: profile.phone,
+                    email: profile.email,
+                    adresa: profile.address,
+                    oras: profile.city,
+                    judet: profile.county,
+                    descriereRo: profile.description,
+                    urlSiteOficial: profile.website,
+                    urlPozaProfil: profile.logo,
+                  }),
+                });
+                if (res.ok) setIsNewShelter(false);
+              } catch {
+                // fallback local
+              }
+            })();
+            return true;
+          }} />
         </>}
       </main>
       <footer className="center-footer"><span>FurEverHome · {t('Portal centru de adopție', 'Adoption center portal')}</span>

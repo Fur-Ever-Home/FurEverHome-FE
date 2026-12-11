@@ -113,7 +113,14 @@ export function readCenter(user: SessionUser, registered?: Partial<CenterProfile
     const saved = JSON.parse(localStorage.getItem(centerStorageKey(user.email)) ?? 'null') as Partial<CenterData> | null;
     return {
       ...empty, ...saved,
-      profile: { ...profile, ...saved?.profile },
+      profile: {
+        ...profile,
+        ...saved?.profile,
+        name: registered?.name || saved?.profile?.name || profile.name,
+        county: registered?.county || saved?.profile?.county || '',
+        city: registered?.city || saved?.profile?.city || '',
+        address: registered?.address || saved?.profile?.address || '',
+      },
       schedule: { ...defaultSchedule, ...saved?.schedule },
       animals: Array.isArray(saved?.animals) ? saved.animals : [],
       requests: Array.isArray(saved?.requests) ? saved.requests : [],
