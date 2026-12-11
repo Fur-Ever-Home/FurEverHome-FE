@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer";
 import FloatingBtn from "../components/floating-btn";
 import dogIcon from "../assets/dog-icon.svg";
+import { API_BASE_URL } from "../config";
+import { useLanguage } from "../useLanguage";
 import { useAuthSession } from "../useAuthSession";
 import { getPendingIntents, clearDonationIntent } from "../pendingIntent";
 import "./PlataCard.css";
@@ -18,9 +20,21 @@ interface CheckoutAnimalInfo {
   badgeLabel: string;
   monthlyGoal: number;
   monthlyRaised: number;
+  fundingPercent?: number;
+}
+
+interface AccountSavedCard {
+  id: string;
+  brand: "VISA" | "MASTERCARD" | "CARD";
+  last4: string;
+  holderName: string;
+  expiry: string;
+  isPrimary?: boolean;
 }
 
 const PRESET_AMOUNTS = [30, 50, 100, 200];
+const CARDS_STORAGE_KEY = "fureverhome_saved_cards";
+const CARDS_LIST_STORAGE_KEY = "fureverhome_saved_cards_list";
 
 const DEFAULT_ANIMAL: CheckoutAnimalInfo = {
   id: "barika",
@@ -30,11 +44,161 @@ const DEFAULT_ANIMAL: CheckoutAnimalInfo = {
   imageUrl: dogIcon,
   badgeLabel: "Cazare permanentă",
   monthlyGoal: 500,
-  monthlyRaised: 50,
+  monthlyRaised: 0,
 };
 
-function getImpactQuoteWithoutEmoji(amount: number, frequency: FrequencyType): string {
-  const safeAmount = Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 30;
+function readAccountSavedCards(): AccountSavedCard[] {
+  const result: AccountSavedCard[] = [];
+  const seen = new Set<string>();
+
+  try {
+    const rawPrimary = localStorage.getItem(CARDS_STORAGE_KEY);
+    if (rawPrimary) {
+      const parsed = JSON.parse(rawPrimary);
+      if (Array.isArray(parsed)) {
+        for (const c of parsed) {
+          if (!c || !c.last4) continue;
+          const last4 = String(c.last4).slice(-4);
+          const brandUpper = String(c.brand || "CARD").toUpperCase();
+          const brand: "VISA" | "MASTERCARD" | "CARD" =
+            brandUpper === "VISA"
+              ? "VISA"
+              : brandUpper === "MASTERCARD"
+                ? "MASTERCARD"
+                : "CARD";
+          const key = `${brand}-${last4}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          result.push({
+            id: String(c.id || `card-${last4}`),
+            brand,
+            last4,
+            holderName: String(c.holderName || c.holder || "TITULAR CARD").toUpperCase(),
+            expiry: String(c.expiry || "09/29"),
+            isPrimary: Boolean(c.isPrimary ?? c.isDefault),
+          });
+        }
+      }
+    }
+
+    const rawLegacy =
+      localStorage.getItem(CARDS_LIST_STORAGE_KEY) ||
+      sessionStorage.getItem(CARDS_LIST_STORAGE_KEY);
+    if (rawLegacy) {
+      const parsed = JSON.parse(rawLegacy);
+      if (Array.isArray(parsed)) {
+        for (const c of parsed) {
+          if (!c || !c.last4) continue;
+          const last4 = String(c.last4).slice(-4);
+          const brandUpper = String(c.brand || "CARD").toUpperCase();
+          const brand: "VISA" | "MASTERCARD" | "CARD" =
+            brandUpper === "VISA"
+              ? "VISA"
+              : brandUpper === "MASTERCARD"
+                ? "MASTERCARD"
+                : "CARD";
+          const key = `${brand}-${last4}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          result.push({
+            id: String(c.id || `card-${last4}`),
+            brand,
+            last4,
+            holderName: String(c.holderName || c.holder || "TITULAR CARD").toUpperCase(),
+            expiry: String(c.expiry || "09/29"),
+            isPrimary: Boolean(c.isPrimary ?? c.isDefault),
+          });
+        }
+      }
+    }
+  } catch {
+    // ignoră erorile de storage
+  }
+
+  return result;
+}
+
+function calculateDonationBreakdown(totalAmount: number) {
+  const safeTotal =
+    Number.isFinite(totalAmount) && totalAmount > 0 ? totalAmount : 0;
+  const netopiaFee =
+    safeTotal > 0 ? Math.round((safeTotal * 0.0119 + 0.3) * 100) / 100 : 0;
+  const platformFee =
+    safeTotal > 0 ? Math.round(safeTotal * 0.03 * 100) / 100 : 0;
+  const shelterAmount =
+    safeTotal > 0
+      ? Math.max(
+          0,
+          Math.round((safeTotal - netopiaFee - platformFee) * 100) / 100
+        )
+      : 0;
+  const shelterPct =
+    safeTotal > 0 ? ((shelterAmount / safeTotal) * 100).toFixed(1) : "95.2";
+
+  return {
+    total: safeTotal,
+    netopiaFee,
+    platformFee,
+    shelterAmount,
+    shelterPct,
+  };
+}
+
+function extractGoalMetrics(source: Record<string, any> | null | undefined): {
+  monthlyGoal: number;
+  monthlyRaised: number;
+  fundingPercent?: number;
+} {
+  if (!source) {
+    return { monthlyGoal: 0, monthlyRaised: 0 };
+  }
+
+  const rawGoal = Number(
+    source.monthlyGoal ??
+      source.necesarLunar ??
+      source.necesar_lunar ??
+      source.monthlyNeed ??
+      source.targetAmount ??
+      source.fundingGoal ??
+      0
+  );
+  const rawRaised = Number(
+    source.monthlyRaised ??
+      source.sumaStransa ??
+      source.suma_stransa ??
+      source.currentAmount ??
+      source.raisedAmount ??
+      0
+  );
+  const rawPct =
+    source.fundingPercent !== undefined && source.fundingPercent !== null
+      ? Number(source.fundingPercent)
+      : source.procentFinantare !== undefined && source.procentFinantare !== null
+        ? Number(source.procentFinantare)
+        : undefined;
+
+  const monthlyGoal = Number.isFinite(rawGoal) && rawGoal > 0 ? rawGoal : 0;
+  const monthlyRaised =
+    Number.isFinite(rawRaised) && rawRaised >= 0
+      ? rawRaised
+      : monthlyGoal > 0 && rawPct !== undefined && Number.isFinite(rawPct)
+        ? Math.round((monthlyGoal * rawPct) / 100)
+        : 0;
+
+  return {
+    monthlyGoal,
+    monthlyRaised,
+    fundingPercent:
+      rawPct !== undefined && Number.isFinite(rawPct) ? rawPct : undefined,
+  };
+}
+
+function getImpactQuoteWithoutEmoji(
+  amount: number,
+  frequency: FrequencyType
+): string {
+  const safeAmount =
+    Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 30;
   const modeSuffix =
     frequency === "monthly"
       ? " Sprijinul tău lunar menține continuitatea îngrijirii."
@@ -92,6 +256,8 @@ function detectCardBrand(cardNumber: string): "VISA" | "MASTERCARD" | "CARD" {
 export default function PlataCard() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { lang } = useLanguage();
+  const en = lang === "en";
   const { user } = useAuthSession();
 
   useEffect(() => {
@@ -100,7 +266,7 @@ export default function PlataCard() {
     }
   }, [user, navigate]);
 
-  const animalInfo = useMemo<CheckoutAnimalInfo>(() => {
+  const initialAnimalInfo = useMemo<CheckoutAnimalInfo>(() => {
     const stateObj = (location.state as any) || {};
     const stateAnimal = stateObj.animal;
     const pendingList = getPendingIntents();
@@ -108,7 +274,18 @@ export default function PlataCard() {
       .reverse()
       .find((item) => item.type === "donation") as any;
 
-    const source = stateAnimal || latestDonationIntent;
+    const source =
+      stateAnimal ||
+      (stateObj.animalId || stateObj.animalName
+        ? {
+            id: stateObj.animalId,
+            name: stateObj.animalName,
+            shelter: stateObj.shelterName,
+            imageUrl: stateObj.animalImage,
+          }
+        : null) ||
+      latestDonationIntent;
+
     if (!source) {
       return DEFAULT_ANIMAL;
     }
@@ -131,32 +308,150 @@ export default function PlataCard() {
 
     const resolvedImage =
       (Array.isArray(source.images) &&
-        source.images.find((img: any) => typeof img === "string" && img.trim() !== "")) ||
+        source.images.find(
+          (img: any) => typeof img === "string" && img.trim() !== ""
+        )) ||
       (typeof source.imageUrl === "string" && source.imageUrl.trim() !== ""
         ? source.imageUrl.trim()
-        : typeof source.animalImage === "string" && source.animalImage.trim() !== ""
+        : typeof source.animalImage === "string" &&
+            source.animalImage.trim() !== ""
           ? source.animalImage.trim()
           : dogIcon);
 
-    const monthlyGoal = Number(source.monthlyGoal) > 0 ? Number(source.monthlyGoal) : 500;
-    const monthlyRaised =
-      Number(source.monthlyRaised) >= 0 ? Number(source.monthlyRaised) : 50;
+    const metrics = extractGoalMetrics(source);
 
     return {
       id: source.id ?? source.animalId ?? DEFAULT_ANIMAL.id,
       name: resolvedName,
       shelter: resolvedShelter,
       detailsLine:
-        metaParts.length > 0 ? metaParts.join(" · ") : DEFAULT_ANIMAL.detailsLine,
+        metaParts.length > 0
+          ? metaParts.join(" · ")
+          : DEFAULT_ANIMAL.detailsLine,
       imageUrl: resolvedImage,
-      badgeLabel: source.badgeLabel || DEFAULT_ANIMAL.badgeLabel,
-      monthlyGoal,
-      monthlyRaised,
+      badgeLabel:
+        source.needType || source.badgeLabel || DEFAULT_ANIMAL.badgeLabel,
+      monthlyGoal: metrics.monthlyGoal > 0 ? metrics.monthlyGoal : 500,
+      monthlyRaised: metrics.monthlyRaised,
+      fundingPercent: metrics.fundingPercent,
     };
   }, [location.state]);
 
+  const [dbAnimal, setDbAnimal] = useState<Record<string, any> | null>(null);
+
+  // Preluăm animalul din baza de date pentru necesarul lunar real, imagine și tip nevoie
+  useEffect(() => {
+    const controller = new AbortController();
+    const numericId = String(initialAnimalInfo.id ?? "").trim();
+
+    if (/^\d+$/.test(numericId)) {
+      fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(numericId)}`, {
+        signal: controller.signal,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!controller.signal.aborted && data && typeof data === "object") {
+            setDbAnimal(data);
+          }
+        })
+        .catch(() => {});
+    } else if (initialAnimalInfo.name) {
+      fetch(`${API_BASE_URL}/api/animals?adoptionType=la_distanta`, {
+        signal: controller.signal,
+      })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((list) => {
+          if (controller.signal.aborted || !Array.isArray(list)) return;
+          const targetName = initialAnimalInfo.name.trim().toLowerCase();
+          const found = list.find(
+            (a: any) =>
+              String(a?.name ?? "")
+                .trim()
+                .toLowerCase() === targetName
+          );
+          if (found) setDbAnimal(found);
+        })
+        .catch(() => {});
+    }
+
+    return () => controller.abort();
+  }, [initialAnimalInfo.id, initialAnimalInfo.name]);
+
+  const animalInfo = useMemo<CheckoutAnimalInfo>(() => {
+    if (!dbAnimal) return initialAnimalInfo;
+
+    const dbMetrics = extractGoalMetrics(dbAnimal);
+    const resolvedShelter =
+      dbAnimal.shelter || dbAnimal.location || initialAnimalInfo.shelter;
+    const metaParts = [
+      dbAnimal.gender || dbAnimal.sex,
+      dbAnimal.age,
+      resolvedShelter,
+    ]
+      .map((part: any) => (typeof part === "string" ? part.trim() : ""))
+      .filter(Boolean);
+
+    const resolvedImage =
+      (Array.isArray(dbAnimal.images) &&
+        dbAnimal.images.find(
+          (img: any) => typeof img === "string" && img.trim() !== ""
+        )) ||
+      (typeof dbAnimal.imageUrl === "string" && dbAnimal.imageUrl.trim() !== ""
+        ? dbAnimal.imageUrl.trim()
+        : initialAnimalInfo.imageUrl);
+
+    const resolvedGoal =
+      dbMetrics.monthlyGoal > 0
+        ? dbMetrics.monthlyGoal
+        : initialAnimalInfo.monthlyGoal > 0
+          ? initialAnimalInfo.monthlyGoal
+          : 500;
+
+    const resolvedRaised =
+      dbMetrics.monthlyGoal > 0 || dbMetrics.monthlyRaised > 0
+        ? dbMetrics.monthlyRaised
+        : dbMetrics.fundingPercent !== undefined
+          ? Math.round((resolvedGoal * dbMetrics.fundingPercent) / 100)
+          : initialAnimalInfo.monthlyRaised;
+
+    return {
+      id: dbAnimal.id ?? initialAnimalInfo.id,
+      name: dbAnimal.name || initialAnimalInfo.name,
+      shelter: resolvedShelter,
+      detailsLine:
+        metaParts.length > 0
+          ? metaParts.join(" · ")
+          : initialAnimalInfo.detailsLine,
+      imageUrl: resolvedImage,
+      badgeLabel:
+        dbAnimal.needType ||
+        dbAnimal.badgeLabel ||
+        initialAnimalInfo.badgeLabel,
+      monthlyGoal: resolvedGoal,
+      monthlyRaised: resolvedRaised,
+      fundingPercent:
+        dbMetrics.fundingPercent ?? initialAnimalInfo.fundingPercent,
+    };
+  }, [dbAnimal, initialAnimalInfo]);
+
+  const [savedAccountCards, setSavedAccountCards] = useState<AccountSavedCard[]>(
+    () => readAccountSavedCards()
+  );
+  const [selectedAccountCardId, setSelectedAccountCardId] = useState<string>("");
+  const [isCardPickerOpen, setIsCardPickerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const syncCards = () => setSavedAccountCards(readAccountSavedCards());
+    window.addEventListener("focus", syncCards);
+    window.addEventListener("storage", syncCards);
+    return () => {
+      window.removeEventListener("focus", syncCards);
+      window.removeEventListener("storage", syncCards);
+    };
+  }, []);
+
   const [frequency, setFrequency] = useState<FrequencyType>("monthly");
-  const [selectedPreset, setSelectedPreset] = useState<number | null>(30);
+  const [selectedPreset, setSelectedPreset] = useState<number | null>(50);
   const [customAmountInput, setCustomAmountInput] = useState<string>("");
 
   const [cardNumber, setCardNumber] = useState<string>("");
@@ -171,29 +466,46 @@ export default function PlataCard() {
     return null;
   }
 
-  const parsedCustomAmount = Number(customAmountInput.replace(",", "."));
+  const parsedCustomAmount = parseFloat(customAmountInput.replace(",", "."));
   const activeAmount =
     customAmountInput.trim() !== "" &&
     Number.isFinite(parsedCustomAmount) &&
     parsedCustomAmount > 0
-      ? Math.round(parsedCustomAmount)
-      : selectedPreset ?? 30;
+      ? Math.round(parsedCustomAmount * 100) / 100
+      : selectedPreset ?? 50;
 
+  const breakdown = calculateDonationBreakdown(activeAmount);
   const impactMessage = getImpactQuoteWithoutEmoji(activeAmount, frequency);
   const nextDebitFormatted = formatNextDebitDate();
-  const cardBrand = detectCardBrand(cardNumber);
 
+  const selectedAccountCard = savedAccountCards.find(
+    (c) => c.id === selectedAccountCardId
+  );
+  const cardBrand = selectedAccountCard
+    ? selectedAccountCard.brand
+    : detectCardBrand(cardNumber);
+
+  // Calcul progres necesar lunar (întotdeauna afișat cu suma exactă)
+  const displayGoal = animalInfo.monthlyGoal > 0 ? animalInfo.monthlyGoal : 500;
+  const effectiveRaised =
+    animalInfo.monthlyRaised + (frequency === "monthly" ? activeAmount : 0);
   const goalPercentage = Math.min(
     100,
-    Math.max(
-      0,
-      Math.round(
-        ((animalInfo.monthlyRaised + (frequency === "monthly" ? activeAmount : 0)) /
-          Math.max(1, animalInfo.monthlyGoal)) *
-          100
-      )
-    )
+    Math.max(0, Math.round((effectiveRaised / displayGoal) * 100))
   );
+
+  const handleApplySavedCard = (card: AccountSavedCard) => {
+    const prefix =
+      card.brand === "VISA" ? "4532" : card.brand === "MASTERCARD" ? "5412" : "4000";
+    setSelectedAccountCardId(card.id);
+    setCardNumber(`${prefix} •••• •••• ${card.last4}`);
+    setCardHolder(card.holderName);
+    setExpiryDate(card.expiry);
+    setCvv("");
+    setSaveCard(false);
+    setIsCardPickerOpen(false);
+    setFormError("");
+  };
 
   const handleSelectPreset = (amount: number) => {
     setSelectedPreset(amount);
@@ -206,33 +518,27 @@ export default function PlataCard() {
     setCustomAmountInput(cleaned);
     setFormError("");
 
-    const numeric = Number(cleaned.replace(",", "."));
+    const numeric = parseFloat(cleaned.replace(",", "."));
     if (cleaned.trim() === "") {
       if (selectedPreset === null) {
-        setSelectedPreset(30);
+        setSelectedPreset(50);
       }
-    } else if (PRESET_AMOUNTS.includes(Math.round(numeric))) {
-      setSelectedPreset(Math.round(numeric));
+    } else if (
+      Number.isInteger(numeric) &&
+      PRESET_AMOUNTS.includes(numeric)
+    ) {
+      setSelectedPreset(numeric);
     } else {
       setSelectedPreset(null);
     }
   };
 
-  const handleFillDemoData = () => {
-    setCardNumber("4532 1488 0099 4242");
-    setCardHolder("RADU MARIN");
-    setExpiryDate("09/29");
-    setCvv("742");
-    setSaveCard(true);
-    setFormError("");
-  };
-
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    const digitsOnly = cardNumber.replace(/\s+/g, "");
+    const digitsOnly = cardNumber.replace(/\D/g, "");
 
-    if (digitsOnly.length < 13) {
-      setFormError("Introdu un număr de card valid (minimum 13 cifre).");
+    if (!selectedAccountCard && digitsOnly.length < 13) {
+      setFormError("Introdu un număr de card valid (minimum 13 cifre) sau selectează un card din cont.");
       return;
     }
     if (cardHolder.trim().length < 3) {
@@ -244,7 +550,7 @@ export default function PlataCard() {
       return;
     }
     if (cvv.trim().length < 3) {
-      setFormError("Introdu codul CVV / CVC (3-4 cifre).");
+      setFormError("Introdu codul CVV / CVC (3-4 cifre) pentru confirmare.");
       return;
     }
 
@@ -256,7 +562,9 @@ export default function PlataCard() {
       animalName: animalInfo.name,
     });
 
-    const last4 = digitsOnly.slice(-4);
+    const last4 = selectedAccountCard
+      ? selectedAccountCard.last4
+      : digitsOnly.slice(-4);
     const receiptNumber = `FH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     setTimeout(() => {
@@ -268,10 +576,15 @@ export default function PlataCard() {
           shelterName: animalInfo.shelter,
           animalImage: animalInfo.imageUrl,
           amount: activeAmount,
+          shelterAmount: breakdown.shelterAmount,
+          platformFee: breakdown.platformFee,
+          netopiaFee: breakdown.netopiaFee,
+          monthlyGoal: displayGoal,
+          monthlyRaised: effectiveRaised,
           frequency,
           cardBrand,
           last4,
-          saveCard,
+          saveCard: selectedAccountCard ? false : saveCard,
           receiptNumber,
         },
       });
@@ -279,7 +592,7 @@ export default function PlataCard() {
   };
 
   const visualCardDigits = cardNumber.trim() || "•••• •••• •••• ••••";
-  const visualCardHolder = cardHolder.trim().toUpperCase() || "RADU MARIN";
+  const visualCardHolder = cardHolder.trim().toUpperCase() || "TITULAR CARD";
   const visualCardExpiry = expiryDate.trim() || "LL/AA";
 
   return (
@@ -364,7 +677,7 @@ export default function PlataCard() {
                   <input
                     id="custom-donation-amount"
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     placeholder="ex: 75"
                     value={customAmountInput}
                     onChange={(e) => handleCustomAmountChange(e.target.value)}
@@ -382,7 +695,7 @@ export default function PlataCard() {
 
             {/* 3. Introduceți datele cardului bancar */}
             <section className="checkout-card-box">
-              <div className="card-section-header">
+             <div className="card-section-header">
                 <div>
                   <h2 className="checkout-step-heading">
                     Introduceți datele cardului bancar
@@ -394,12 +707,80 @@ export default function PlataCard() {
 
                 <button
                   type="button"
-                  onClick={handleFillDemoData}
                   className="fill-demo-btn"
+                  onClick={() => {
+                    const latestCards = readAccountSavedCards();
+                    setSavedAccountCards(latestCards);
+                    if (latestCards.length === 0) {
+                      navigate('/adoptii-distanta', {
+                        state: { initialTab: 'cards', from: 'plata-card' },
+                      });
+                      return;
+                    }
+                    if (latestCards.length === 1) {
+                      handleApplySavedCard(latestCards[0]);
+                    } else {
+                      setIsCardPickerOpen((prev) => !prev);
+                    }
+                  }}
                 >
-                  Completează date demo
+                  💳{' '}
+                  {selectedAccountCard
+                    ? `Card selectat (•••• ${selectedAccountCard.last4})`
+                    : savedAccountCards.length > 0
+                      ? 'Selectează cardul din cont'
+                      : 'Selectează / Adaugă card din cont'}
                 </button>
               </div>
+
+              {/* Lista de carduri salvate în cont dacă utilizatorul are mai multe */}
+              {isCardPickerOpen && savedAccountCards.length > 0 && (
+                <div
+                  style={{
+                    marginBottom: "14px",
+                    padding: "10px 12px",
+                    borderRadius: "12px",
+                    background: "#FAF6EE",
+                    border: "1px solid #DFCEB8",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#3F2C20" }}>
+                    Alege un card salvat în contul tău:
+                  </span>
+                  {savedAccountCards.map((card) => (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => handleApplySavedCard(card)}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "8px 12px",
+                        borderRadius: "10px",
+                        border:
+                          selectedAccountCardId === card.id
+                            ? "1.5px solid #3F2C20"
+                            : "1px solid #DFCEB8",
+                        background: "#FFFDF8",
+                        color: "#3F2C20",
+                        cursor: "pointer",
+                        fontSize: "13px",
+                      }}
+                    >
+                      <span>
+                        <strong>{card.brand}</strong> •••• {card.last4} · {card.holderName}
+                      </span>
+                      <span style={{ fontSize: "12px", color: "#6E5D50" }}>
+                        Exp. {card.expiry}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="card-details-layout">
                 <div className="card-inputs-column">
@@ -411,11 +792,11 @@ export default function PlataCard() {
                       <input
                         id="card-number-input"
                         type="text"
-                        inputMode="numeric"
                         autoComplete="cc-number"
                         placeholder="0000 0000 0000 0000"
                         value={cardNumber}
                         onChange={(e) => {
+                          setSelectedAccountCardId("");
                           setCardNumber(formatCardNumberInput(e.target.value));
                           setFormError("");
                         }}
@@ -433,7 +814,7 @@ export default function PlataCard() {
                       id="card-holder-input"
                       type="text"
                       autoComplete="cc-name"
-                      placeholder="EX: RADU MARIN"
+                      placeholder="EX: POPESCU MARIA"
                       value={cardHolder}
                       onChange={(e) => {
                         setCardHolder(e.target.value);
@@ -484,16 +865,18 @@ export default function PlataCard() {
                     </div>
                   </div>
 
-                  <label className="save-card-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={saveCard}
-                      onChange={(e) => setSaveCard(e.target.checked)}
-                    />
-                    <span>
-                      Salvează cardul în cont pentru plăți viitoare / donații recurente
-                    </span>
-                  </label>
+                  {!selectedAccountCard && (
+                    <label className="save-card-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={saveCard}
+                        onChange={(e) => setSaveCard(e.target.checked)}
+                      />
+                      <span>
+                        Salvează cardul în cont pentru plăți viitoare / donații recurente
+                      </span>
+                    </label>
+                  )}
                 </div>
 
                 <div className="card-preview-column">
@@ -538,7 +921,6 @@ export default function PlataCard() {
               )}
             </section>
 
-            {/* Buton confirmare fără sumă afișată */}
             <button
               type="submit"
               disabled={isSubmitting}
@@ -568,11 +950,12 @@ export default function PlataCard() {
                 <h2 className="animal-summary-name">{animalInfo.name}</h2>
                 <p className="animal-summary-meta">{animalInfo.detailsLine}</p>
 
+                {/* Necesarul lunar întotdeauna vizibil */}
                 <div className="animal-goal-block">
                   <div className="animal-goal-labels">
                     <span>{goalPercentage}% din necesarul lunar</span>
                     <strong>
-                      {animalInfo.monthlyRaised} / {animalInfo.monthlyGoal} RON
+                      {Math.round(effectiveRaised)} / {displayGoal} RON
                     </strong>
                   </div>
                   <div className="animal-goal-track">
@@ -588,7 +971,12 @@ export default function PlataCard() {
                 <h3 className="summary-section-title">SUMAR TRANSPARENT PLATĂ</h3>
 
                 <div className="summary-line-row">
-                  <span>Sumă aleasă:</span>
+                  <span>Necesar lunar animal:</span>
+                  <strong>{displayGoal} RON / lună</strong>
+                </div>
+
+                <div className="summary-line-row">
+                  <span>Sumă totală aleasă:</span>
                   <strong>{activeAmount} RON</strong>
                 </div>
 
@@ -607,8 +995,49 @@ export default function PlataCard() {
                 )}
 
                 <div className="summary-line-row">
-                  <span>Comision platformă:</span>
-                  <strong className="summary-zero-fee">0 RON</strong>
+                  <span>Ajung efectiv la adăpost ({breakdown.shelterPct}%):</span>
+                  <strong className="summary-zero-fee">
+                    {breakdown.shelterAmount.toFixed(2)} RON
+                  </strong>
+                </div>
+
+                <div className="summary-line-row">
+                  <span>Comision platformă (3%):</span>
+                  <strong>{breakdown.platformFee.toFixed(2)} RON</strong>
+                </div>
+
+                <div className="summary-line-row">
+                  <span>Procesator plăți Netopia (1.19% + 0.30 lei):</span>
+                  <strong>{breakdown.netopiaFee.toFixed(2)} RON</strong>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    background: "#FAF6EE",
+                    border: "1px solid #E5D7C3",
+                    fontSize: "12px",
+                    lineHeight: 1.45,
+                    color: "#5A4A3F",
+                  }}
+                >
+                  {en ? (
+                    <>
+                      From your donation of <strong>{activeAmount} RON</strong>:{" "}
+                      <strong>{breakdown.shelterAmount.toFixed(2)} RON</strong> ({breakdown.shelterPct}%) goes directly to the shelter for animal care and food,{" "}
+                      <strong>{breakdown.platformFee.toFixed(2)} RON</strong> (3%) supports platform maintenance, and{" "}
+                      <strong>{breakdown.netopiaFee.toFixed(2)} RON</strong> covers the Netopia Payments fee (1.19% + 0.30 RON/transaction).
+                    </>
+                  ) : (
+                    <>
+                      Din suma de <strong>{activeAmount} RON</strong>:{" "}
+                      <strong>{breakdown.shelterAmount.toFixed(2)} RON</strong> ({breakdown.shelterPct}%) ajung direct la adăpost pentru hrana și îngrijirea lui {animalInfo.name},{" "}
+                      <strong>{breakdown.platformFee.toFixed(2)} RON</strong> (3%) susțin mentenanța platformei, iar{" "}
+                      <strong>{breakdown.netopiaFee.toFixed(2)} RON</strong> acoperă tariful Netopia Payments (1.19% + 0.30 lei/tranzacție).
+                    </>
+                  )}
                 </div>
 
                 <hr className="summary-divider" />

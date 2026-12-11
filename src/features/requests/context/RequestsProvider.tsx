@@ -23,12 +23,37 @@ function mergeWithVisitIntents(
   baseList: AdoptionRequestItem[],
   email?: string | null
 ): AdoptionRequestItem[] {
+  const localStored = readStoredRequests(email);
+
+  // Păstrăm cererile anulate/finalizate din localStorage dacă backend-ul le-a șters fizic la DELETE
+  const baseIds = new Set(baseList.map((item) => String(item.id)));
+  const preservedHistory = localStored.filter(
+    (item) =>
+      (item.status === 'cancelled' || item.status === 'completed') &&
+      !baseIds.has(String(item.id))
+  );
+
+  const combinedBase = [...baseList, ...preservedHistory];
+
+  // Dacă există deja o cerere reală activă (in_review / approved) pentru un animal, eliminăm intent-ul temporar
+  const activeRealAnimalKeys = new Set(
+    combinedBase
+      .filter(
+        (item) =>
+          !String(item.id).startsWith('intent-visit-') &&
+          (item.status === 'in_review' || item.status === 'approved')
+      )
+      .flatMap((item) => [
+        `animal:${String(item.animalId ?? '').trim()}`,
+        `name:${String(item.animalName ?? '').trim().toLowerCase()}`,
+      ])
+  );
+
   const intentRequests = getVisitIntentsAsRequests(email);
   const existingKeys = new Set(
-    baseList.flatMap((item) => [
+    combinedBase.flatMap((item) => [
       String(item.id),
-      `animal:${String(item.animalId ?? '').trim()}`,
-      `name:${String(item.animalName ?? '').trim().toLowerCase()}`,
+      ...activeRealAnimalKeys,
     ])
   );
 
@@ -41,7 +66,7 @@ function mergeWithVisitIntents(
       )
   );
 
-  return [...baseList, ...newFromIntents].map(normalizeRequestItem);
+  return [...combinedBase, ...newFromIntents].map(normalizeRequestItem);
 }
 
 export function RequestsProvider({ children }: { children: ReactNode }) {
@@ -62,7 +87,7 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
       const normalized = next.map(normalizeRequestItem);
       requestsRef.current = normalized;
       setRequests(normalized);
-      // Salvăm în storage cererile persistente (inclusiv cele anulate)
+      // Salvăm în storage cererile persistente (inclusiv cele anulate și finalizate)
       const persistable = normalized.filter(
         (item) => !String(item.id).startsWith('intent-visit-')
       );
@@ -79,7 +104,7 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
     try {
       const result = await fetchRequestsFromApi();
       backendSupportedRef.current = result.supported;
-      if (result.supported && result.items.length > 0) {
+      if (result.supported) {
         commitRequests(mergeWithVisitIntents(result.items, userEmail));
       }
     } catch {
@@ -101,7 +126,7 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
       .then((result) => {
         if (controller.signal.aborted) return;
         backendSupportedRef.current = result.supported;
-        if (result.supported && result.items.length > 0) {
+        if (result.supported) {
           commitRequests(mergeWithVisitIntents(result.items, userEmail));
         }
       })
@@ -144,7 +169,7 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
         year: 'numeric',
       });
 
-      if (targetItem && String(targetItem.id).startsWith('intent-visit-')) {
+      if (targetItem) {
         removeVisitIntentFromStorage(
           targetItem.animalId,
           targetItem.animalName

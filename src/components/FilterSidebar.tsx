@@ -6,15 +6,15 @@ import './FilterSidebar.css';
 
 export interface FilterState {
   adoptionType: string;
-  species: string;
-  gender: string;
-  size: string;
+  species: string[];
+  gender: string[];
+  size: string[];
   ageGroup: string[];
   temperament: string[];
   healthState: string;
   color: string[];
-  county: string;
-  shelter: string;
+  county: string[];
+  shelter: string[];
   locationType: string;
   petFriendly: boolean;
   childFriendly: boolean;
@@ -97,14 +97,11 @@ const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
     <div className="multi-select-wrap" ref={containerRef}>
       <button
         type="button"
-        className={`filter-select multi-select-trigger ${selected.length > 0 ? 'has-selection' : ''}`}
+        className={`filter-select multi-select-trigger ${selected.length > 0 ? 'has-selection' : ''} ${isOpen ? 'is-open' : ''}`}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
       >
         <span className="multi-select-text">{buttonText}</span>
-        <span className={`multi-select-chevron ${isOpen ? 'is-open' : ''}`}>
-          ▾
-        </span>
       </button>
 
       {isOpen && (
@@ -147,12 +144,34 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
 
+  const toArray = (val: string[] | string | undefined): string[] =>
+    Array.isArray(val) ? val : val ? [val] : [];
+
   const handleToggle = (field: keyof FilterState, value: any) => {
     onFilterChange({
       ...filters,
       [field]: filters[field] === value ? '' : value,
     });
   };
+
+  const handleArrayToggle = (
+    field: 'species' | 'gender' | 'size',
+    value: string
+  ) => {
+    const current = toArray(filters[field]);
+    const exists = current.some(
+      (item) => item.toLowerCase() === value.toLowerCase()
+    );
+    onFilterChange({
+      ...filters,
+      [field]: exists
+        ? current.filter((item) => item.toLowerCase() !== value.toLowerCase())
+        : [...current, value],
+    });
+  };
+
+  const isPillActive = (list: string[] | string | undefined, value: string) =>
+    toArray(list).some((item) => item.toLowerCase() === value.toLowerCase());
 
   const handleCheckboxChange = (field: keyof FilterState) => {
     onFilterChange({
@@ -169,7 +188,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   };
 
   const handleMultiSelectChange = (
-    field: 'ageGroup' | 'temperament' | 'color',
+    field: 'ageGroup' | 'temperament' | 'color' | 'county' | 'shelter',
     values: string[]
   ) => {
     onFilterChange({
@@ -207,6 +226,24 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       label: translateColor(displayRo, lang),
     };
   });
+
+  const countyOptions: MultiOption[] = (
+    availableCounties.length > 0
+      ? availableCounties
+      : ['Iași', 'București', 'Cluj', 'Timiș']
+  ).map((county) => ({
+    value: county,
+    label: county,
+  }));
+
+  const shelterOptions: MultiOption[] = (
+    availableShelters.length > 0
+      ? availableShelters
+      : ['Asociația Lumea lui Cindy', 'Fundația Sky']
+  ).map((shelterName) => ({
+    value: shelterName,
+    label: shelterName,
+  }));
 
   const renderFilterContent = () => (
     <div className="filter-body">
@@ -246,37 +283,22 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         <div className="pill-group">
           <button
             type="button"
-            className={`filter-pill ${filters.species.toLowerCase() === 'caine' ? 'active' : ''}`}
-            onClick={() =>
-              onFilterChange({
-                ...filters,
-                species: filters.species.toLowerCase() === 'caine' ? '' : 'Caine',
-              })
-            }
+            className={`filter-pill ${isPillActive(filters.species, 'Caine') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('species', 'Caine')}
           >
             {t.speciesDog || 'Câine'}
           </button>
           <button
             type="button"
-            className={`filter-pill ${filters.species.toLowerCase() === 'pisica' ? 'active' : ''}`}
-            onClick={() =>
-              onFilterChange({
-                ...filters,
-                species: filters.species.toLowerCase() === 'pisica' ? '' : 'Pisica',
-              })
-            }
+            className={`filter-pill ${isPillActive(filters.species, 'Pisica') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('species', 'Pisica')}
           >
             {t.speciesCat || 'Pisică'}
           </button>
           <button
             type="button"
-            className={`filter-pill ${filters.species.toLowerCase() === 'altele' ? 'active' : ''}`}
-            onClick={() =>
-              onFilterChange({
-                ...filters,
-                species: filters.species.toLowerCase() === 'altele' ? '' : 'Altele',
-              })
-            }
+            className={`filter-pill ${isPillActive(filters.species, 'Altele') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('species', 'Altele')}
           >
             {t.speciesOther || 'Altele'}
           </button>
@@ -286,15 +308,15 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         <div className="pill-group">
           <button
             type="button"
-            className={`filter-pill ${filters.gender === 'Mascul' ? 'active' : ''}`}
-            onClick={() => handleToggle('gender', 'Mascul')}
+            className={`filter-pill ${isPillActive(filters.gender, 'Mascul') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('gender', 'Mascul')}
           >
             {t.male || 'Mascul'}
           </button>
           <button
             type="button"
-            className={`filter-pill ${filters.gender === 'Femela' ? 'active' : ''}`}
-            onClick={() => handleToggle('gender', 'Femelă')}
+            className={`filter-pill ${isPillActive(filters.gender, 'Femela') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('gender', 'Femela')}
           >
             {t.female || 'Femelă'}
           </button>
@@ -304,43 +326,43 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         <div className="pill-group">
           <button
             type="button"
-            className={`filter-pill ${filters.size === 'Mica' ? 'active' : ''}`}
-            onClick={() => handleToggle('size', 'Mica')}
+            className={`filter-pill ${isPillActive(filters.size, 'Mica') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('size', 'Mica')}
           >
             {t.small || 'Mică'}
           </button>
           <button
             type="button"
-            className={`filter-pill ${filters.size === 'Medie' ? 'active' : ''}`}
-            onClick={() => handleToggle('size', 'Medie')}
+            className={`filter-pill ${isPillActive(filters.size, 'Medie') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('size', 'Medie')}
           >
             {t.medium || 'Medie'}
           </button>
           <button
             type="button"
-            className={`filter-pill ${filters.size === 'Mare' ? 'active' : ''}`}
-            onClick={() => handleToggle('size', 'Mare')}
+            className={`filter-pill ${isPillActive(filters.size, 'Mare') ? 'active' : ''}`}
+            onClick={() => handleArrayToggle('size', 'Mare')}
           >
             {t.large || 'Mare'}
           </button>
         </div>
       </div>
 
-      {/* DETALII ANIMAL (SELECȚIE MULTIPLĂ LA VÂRSTĂ, TEMPERAMENT, CULOARE) */}
+      {/* DETALII ANIMAL */}
       <div className="filter-group">
         <label className="filter-group-title">{t.animalDetails || 'DETALII ANIMAL'}</label>
 
         <MultiSelectDropdown
           placeholder={t.age || 'Vârstă'}
           options={ageOptions}
-          selected={filters.ageGroup}
+          selected={toArray(filters.ageGroup)}
           onChange={(vals) => handleMultiSelectChange('ageGroup', vals)}
         />
 
         <MultiSelectDropdown
           placeholder={t.temperament || 'Temperament'}
           options={temperamentOptions}
-          selected={filters.temperament}
+          selected={toArray(filters.temperament)}
           onChange={(vals) => handleMultiSelectChange('temperament', vals)}
         />
 
@@ -357,7 +379,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         <MultiSelectDropdown
           placeholder={t.color || 'Culoare'}
           options={colorOptions}
-          selected={filters.color}
+          selected={toArray(filters.color)}
           onChange={(vals) => handleMultiSelectChange('color', vals)}
         />
       </div>
@@ -366,37 +388,19 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       <div className="filter-group">
         <label className="filter-group-title">{t.locationLabel || 'LOCAȚIE'}</label>
 
-        <select
-          className="filter-select"
-          value={filters.county}
-          onChange={(e) => handleSelectChange('county', e.target.value)}
-        >
-          <option value="">{t.county || 'Județ'}</option>
-          {(availableCounties.length > 0
-            ? availableCounties
-            : ['Iași', 'București', 'Cluj', 'Timiș']
-          ).map((county) => (
-            <option key={county} value={county}>
-              {county}
-            </option>
-          ))}
-        </select>
+        <MultiSelectDropdown
+          placeholder={t.county || 'Județ'}
+          options={countyOptions}
+          selected={toArray(filters.county)}
+          onChange={(vals) => handleMultiSelectChange('county', vals)}
+        />
 
-        <select
-          className="filter-select"
-          value={filters.shelter}
-          onChange={(e) => handleSelectChange('shelter', e.target.value)}
-        >
-          <option value="">{t.shelter || 'Centru / Adăpost'}</option>
-          {(availableShelters.length > 0
-            ? availableShelters
-            : ['Asociația Lumea lui Cindy', 'Fundația Sky']
-          ).map((shelterName) => (
-            <option key={shelterName} value={shelterName}>
-              {shelterName}
-            </option>
-          ))}
-        </select>
+        <MultiSelectDropdown
+          placeholder={t.shelter || 'Centru / Adăpost'}
+          options={shelterOptions}
+          selected={toArray(filters.shelter)}
+          onChange={(vals) => handleMultiSelectChange('shelter', vals)}
+        />
 
         <select
           className="filter-select"
@@ -494,22 +498,52 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   return (
     <>
       <style>{`
+        .filter-sidebar-desktop .filter-pill,
+        .filter-mobile-drawer .filter-pill {
+          background-color: #EFECE4 !important;
+          border: 1px solid #423024 !important;
+          border-radius: 999px !important;
+          padding: 6px 16px !important;
+          font-size: 0.85rem !important;
+          font-weight: 600 !important;
+          color: #3f2c20 !important;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+        .filter-sidebar-desktop .filter-pill:hover,
+        .filter-mobile-drawer .filter-pill:hover {
+          border-color: #3f2c20 !important;
+        }
+        .filter-sidebar-desktop .filter-pill.active,
+        .filter-mobile-drawer .filter-pill.active {
+          background-color: #3f2c20 !important;
+          color: #ffffff !important;
+          border-color: #3f2c20 !important;
+        }
+        .filter-sidebar-desktop .filter-select,
+        .filter-mobile-drawer .filter-select {
+          background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%233F2C20' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+          background-repeat: no-repeat !important;
+          background-position: right 18px center !important;
+          background-size: 12px 8px !important;
+          padding-right: 38px !important;
+        }
         .multi-select-wrap {
           position: relative;
           width: 100%;
+          margin-bottom: 12px;
         }
-        .multi-select-trigger {
+        .multi-select-wrap .multi-select-trigger {
           display: flex;
           align-items: center;
           justify-content: space-between;
           width: 100%;
           text-align: left;
           cursor: pointer;
-          background-image: none !important;
-          padding-right: 12px !important;
+          margin-bottom: 0 !important;
         }
         .multi-select-trigger.has-selection {
-          border-color: #A66E38;
+          border-color: #3f2c20;
           font-weight: 600;
           color: #3F2C20;
         }
@@ -517,16 +551,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
-        }
-        .multi-select-chevron {
-          font-size: 12px;
-          color: #6b5b4f;
-          transition: transform 0.18s ease;
-          margin-left: 8px;
-          flex-shrink: 0;
-        }
-        .multi-select-chevron.is-open {
-          transform: rotate(180deg);
         }
         .multi-select-menu {
           position: absolute;
@@ -536,7 +560,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           z-index: 50;
           background: #FFFDF8;
           border: 1px solid #DFCEB8;
-          border-radius: 12px;
+          border-radius: 16px;
           box-shadow: 0 8px 20px rgba(63, 44, 32, 0.12);
           padding: 6px;
           max-height: 210px;
@@ -548,10 +572,10 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         .multi-select-option {
           display: flex;
           align-items: center;
-          gap: 8px;
-          padding: 7px 10px;
-          border-radius: 8px;
-          font-size: 13px;
+          gap: 10px;
+          padding: 8px 12px;
+          border-radius: 10px;
+          font-size: 13.5px;
           color: #3F2C20;
           cursor: pointer;
           user-select: none;
@@ -566,10 +590,11 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         }
         .multi-select-option input[type="checkbox"] {
           accent-color: #3F2C20;
-          width: 15px;
-          height: 15px;
+          width: 16px;
+          height: 16px;
           cursor: pointer;
           margin: 0;
+          flex-shrink: 0;
         }
       `}</style>
 

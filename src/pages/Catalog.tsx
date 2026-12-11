@@ -50,15 +50,15 @@ interface Animal {
 
 const initialFilterState: FilterState = {
   adoptionType: '',
-  species: '',
-  gender: '',
-  size: '',
+  species: [],
+  gender: [],
+  size: [],
   ageGroup: [],
   temperament: [],
   healthState: '',
   color: [],
-  county: '',
-  shelter: '',
+  county: [],
+  shelter: [],
   locationType: '',
   petFriendly: false,
   childFriendly: false,
@@ -72,9 +72,9 @@ const initialFilterState: FilterState = {
 function normalizeCategoryParam(raw: string | null): string {
   if (!raw) return '';
   const lower = raw.trim().toLowerCase();
-  if (lower === 'caine' || lower === 'câine') return 'caine';
-  if (lower === 'pisica' || lower === 'pisică') return 'pisica';
-  if (lower === 'altele') return 'altele';
+  if (lower === 'caine' || lower === 'câine') return 'Caine';
+  if (lower === 'pisica' || lower === 'pisică') return 'Pisica';
+  if (lower === 'altele') return 'Altele';
   return lower;
 }
 
@@ -139,7 +139,7 @@ export default function Catalog() {
   const [filters, setFilters] = useState<FilterState>({
     ...initialFilterState,
     adoptionType: initialAdoptionType,
-    species: categorieParam,
+    species: categorieParam ? [categorieParam] : [],
   });
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
@@ -151,16 +151,16 @@ export default function Catalog() {
 
     const queryParams = new URLSearchParams();
     if (filters.adoptionType) queryParams.append('adoptionType', filters.adoptionType);
-    if (filters.species) queryParams.append('species', filters.species);
-    if (filters.gender) queryParams.append('gender', filters.gender);
-    if (filters.size) queryParams.append('size', filters.size);
+    if (filters.species.length === 1) queryParams.append('species', filters.species[0]);
+    if (filters.gender.length === 1) queryParams.append('gender', filters.gender[0]);
+    if (filters.size.length === 1) queryParams.append('size', filters.size[0]);
     if (filters.ageGroup.length === 1) queryParams.append('ageGroup', filters.ageGroup[0]);
     if (filters.temperament.length === 1) queryParams.append('temperament', filters.temperament[0]);
     if (filters.color.length === 1) queryParams.append('color', filters.color[0]);
     if (shelterId) {
       queryParams.append('shelterId', shelterId);
-    } else if (filters.shelter) {
-      queryParams.append('shelter', filters.shelter);
+    } else if (filters.shelter.length === 1) {
+      queryParams.append('shelter', filters.shelter[0]);
     }
     if (filters.locationType) queryParams.append('locationType', filters.locationType);
     if (filters.petFriendly) queryParams.append('petFriendly', 'true');
@@ -168,7 +168,7 @@ export default function Catalog() {
     if (filters.vaccinated) queryParams.append('vaccinated', 'true');
     if (filters.sterilized) queryParams.append('sterilized', 'true');
     if (filters.dewormed) queryParams.append('dewormed', 'true');
-    if (filters.county) queryParams.append('county', filters.county);
+    if (filters.county.length === 1) queryParams.append('county', filters.county[0]);
 
     const queryString = queryParams.toString();
     const url = `${API_BASE_URL}/api/animals${queryString ? `?${queryString}` : ''}`;
@@ -198,7 +198,7 @@ export default function Catalog() {
   useEffect(() => {
     setFilters((prev) => ({
       ...prev,
-      species: categorieParam,
+      species: categorieParam ? [categorieParam] : [],
       adoptionType: initialAdoptionType || prev.adoptionType,
     }));
   }, [categorieParam, initialAdoptionType]);
@@ -232,7 +232,11 @@ export default function Catalog() {
   };
 
   const handleFilterChange = (nextFilters: FilterState) => {
-    if (shelterId && nextFilters.shelter === routeShelter) {
+    if (
+      shelterId &&
+      nextFilters.shelter.length === 1 &&
+      nextFilters.shelter[0] === routeShelter
+    ) {
       setFilters({ ...nextFilters, shelter: filters.shelter });
       return;
     }
@@ -242,7 +246,7 @@ export default function Catalog() {
 
   const handleClearShelter = () => {
     clearShelterParams();
-    setFilters((previous) => ({ ...previous, shelter: '' }));
+    setFilters((previous) => ({ ...previous, shelter: [] }));
   };
 
   const handleResetFilters = () => {
@@ -276,13 +280,39 @@ export default function Catalog() {
       ? esteAnimalDistanta
       : !esteAnimalDistanta;
 
+    const animalSpeciesNorm = normalizeToken(animal.species);
+    const matchesSpecies =
+      filters.species.length === 0 ||
+      filters.species.some((sp) => {
+        const spNorm = normalizeToken(sp);
+        if (spNorm === 'altele') {
+          return animalSpeciesNorm !== 'caine' && animalSpeciesNorm !== 'pisica';
+        }
+        return animalSpeciesNorm === spNorm;
+      });
+
+    const animalGenderNorm = normalizeToken(animal.gender || animal.sex);
+    const matchesGender =
+      filters.gender.length === 0 ||
+      filters.gender.some((g) => animalGenderNorm === normalizeToken(g));
+
+    const animalSizeNorm = normalizeToken(animal.size);
+    const matchesSize =
+      filters.size.length === 0 ||
+      filters.size.some((sz) => animalSizeNorm === normalizeToken(sz));
+
     const matchesCounty =
-      !filters.county ||
-      normalizeText(animal.county).includes(normalizeText(filters.county));
+      filters.county.length === 0 ||
+      filters.county.some((c) =>
+        normalizeText(animal.county).includes(normalizeText(c))
+      );
 
     const matchesShelter = shelterId
       ? animal.shelterId === selectedShelterId
-      : !filters.shelter || normalizeText(animal.shelter).includes(normalizeText(filters.shelter));
+      : filters.shelter.length === 0 ||
+        filters.shelter.some((s) =>
+          normalizeText(animal.shelter).includes(normalizeText(s))
+        );
 
     const matchesLocationType =
       !filters.locationType ||
@@ -308,6 +338,9 @@ export default function Catalog() {
 
     return (
       matchesAdoptionType &&
+      matchesSpecies &&
+      matchesGender &&
+      matchesSize &&
       matchesCounty &&
       matchesShelter &&
       matchesLocationType &&
@@ -376,6 +409,11 @@ export default function Catalog() {
       setSelectedAnimal(animalDataForModal);
     }
   };
+
+  const sidebarFilters: FilterState =
+    routeShelter && filters.shelter.length === 0
+      ? { ...filters, shelter: [routeShelter] }
+      : filters;
 
   return (
     <div className="catalog-page">
@@ -462,7 +500,7 @@ export default function Catalog() {
 
       <div className="catalog-layout-container">
         <FilterSidebar
-          filters={routeShelter ? { ...filters, shelter: routeShelter } : filters}
+          filters={sidebarFilters}
           onFilterChange={handleFilterChange}
           onApply={() => setRequestVersion((version) => version + 1)}
           onReset={handleResetFilters}
@@ -549,16 +587,27 @@ export default function Catalog() {
 
             <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', marginBottom: '12px' }}>
               {[
-                { val: 'caine', labelRo: 'Câini', labelEn: 'Dogs' },
-                { val: 'pisica', labelRo: 'Pisici', labelEn: 'Cats' },
-                { val: 'altele', labelRo: 'Alte animale', labelEn: 'Other animals' },
+                { val: 'Caine', labelRo: 'Câini', labelEn: 'Dogs' },
+                { val: 'Pisica', labelRo: 'Pisici', labelEn: 'Cats' },
+                { val: 'Altele', labelRo: 'Alte animale', labelEn: 'Other animals' },
               ].map((cat) => {
-                const isActive = filters.species.toLowerCase() === cat.val;
+                const isActive = filters.species.some(
+                  (sp) => sp.toLowerCase() === cat.val.toLowerCase()
+                );
                 return (
                   <button
                     key={cat.val}
                     type="button"
-                    onClick={() => setFilters((prev) => ({ ...prev, species: isActive ? '' : cat.val }))}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        species: isActive
+                          ? prev.species.filter(
+                              (sp) => sp.toLowerCase() !== cat.val.toLowerCase()
+                            )
+                          : [...prev.species, cat.val],
+                      }))
+                    }
                     style={{
                       padding: '5px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap',
                       border: isActive ? '1px solid #3F2C20' : '1px solid #8c7b6c',
