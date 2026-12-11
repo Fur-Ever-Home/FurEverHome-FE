@@ -31,6 +31,20 @@ export type CenterAnimal = Omit<AnimalCardProps['animal'], 'id' | 'status'> & {
   id: string;
   status: (typeof animalStatuses)[number][0];
   description: string;
+  photos?: string[];
+  breed?: string;
+  ageGroup?: string;
+  color?: string;
+  temperament?: string;
+  housing?: string;
+  petFriendly?: boolean;
+  childFriendly?: boolean;
+  apartmentFriendly?: boolean;
+  houseFriendly?: boolean;
+  microchipped?: boolean;
+  allergiesAndConditions?: string;
+  fundedAmount?: number;
+  fundingMonth?: string;
   distance: boolean;
   monthlyGoal: number;
   adoptedOn?: string;
@@ -43,6 +57,8 @@ export type CenterRequest = {
   animalName: string;
   applicant: string;
   submittedOn: string;
+  reviewedOn?: string;
+  visitDuration?: number;
   date: string;
   time: string;
   answers: { question: string; answer: string }[];
@@ -70,7 +86,8 @@ export function defaultProfile(user: SessionUser) {
 }
 
 export type CenterProfile = ReturnType<typeof defaultProfile>;
-export const defaultSchedule = { start: '', end: '', limit: 0, weekdays: [1, 2, 3, 4, 5] };
+export const defaultSchedule = { start: '', end: '', duration: 30, limit: 0, weekdays: [1, 2, 3, 4, 5] };
+export type VisitHours = Omit<typeof defaultSchedule, 'weekdays'>;
 export type CenterSchedule = typeof defaultSchedule;
 
 export type CenterData = {
@@ -80,16 +97,17 @@ export type CenterData = {
   requests: CenterRequest[];
   donations: CenterDonation[];
   blockedDays: string[];
+  dayHours: Record<string, VisitHours>;
   donorUpdates: Record<string, string>;
 };
 
 export const centerStorageKey = (email: string) => `fureverhome_center_v1:${email.toLowerCase()}`;
 
-export function readCenter(user: SessionUser): CenterData {
-  const profile = defaultProfile(user);
+export function readCenter(user: SessionUser, registered?: Partial<CenterProfile>): CenterData {
+  const profile = { ...defaultProfile(user), ...registered };
   const empty: CenterData = {
     profile, schedule: defaultSchedule, animals: [], requests: [], donations: [],
-    blockedDays: [], donorUpdates: {},
+    blockedDays: [], dayHours: {}, donorUpdates: {},
   };
   try {
     const saved = JSON.parse(localStorage.getItem(centerStorageKey(user.email)) ?? 'null') as Partial<CenterData> | null;
@@ -101,6 +119,7 @@ export function readCenter(user: SessionUser): CenterData {
       requests: Array.isArray(saved?.requests) ? saved.requests : [],
       donations: Array.isArray(saved?.donations) ? saved.donations : [],
       blockedDays: Array.isArray(saved?.blockedDays) ? saved.blockedDays : [],
+      dayHours: saved?.dayHours ?? {},
       donorUpdates: saved?.donorUpdates ?? {},
     };
   } catch {
@@ -115,6 +134,18 @@ export function dateKey(date: Date) {
 
 export function formatDate(date: string, locale: string) {
   return date ? new Date(`${date}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'medium' }) : '—';
+}
+
+export function timeInMinutes(value: string) {
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+export function getVisitHours(data: CenterData, date: string): VisitHours | undefined {
+  if (data.dayHours[date]) return data.dayHours[date];
+  const weekday = new Date(`${date}T12:00:00`).getDay();
+  if (data.schedule.limit && data.schedule.weekdays.includes(weekday)) return data.schedule;
+  return undefined;
 }
 
 export function readImage(file: File) {
