@@ -1477,6 +1477,7 @@ export default function PanoulMeu() {
                 &larr;
               </button>
 
+
               <div className="recommendations-track" ref={carouselRef}>
                 {loading ? (
                   <p>{t('Se încarcă...', 'Loading...')}</p>
