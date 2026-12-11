@@ -163,7 +163,52 @@ interface DaySchedule {
   slots: TimeSlotOption[];
 }
 
-const DEFAULT_SLOTS = ['10:00', '11:30', '13:00', '14:30', '16:00', '17:30'];
+interface DayHoursWindow {
+  startMinutes: number;
+  endMinutes: number;
+}
+
+const DAY_NAME_TO_WEEKDAY: Record<string, number> = {
+  duminica: 0,
+  duminică: 0,
+  dum: 0,
+  d: 0,
+  sunday: 0,
+  sun: 0,
+  luni: 1,
+  lun: 1,
+  l: 1,
+  monday: 1,
+  mon: 1,
+  marti: 2,
+  marți: 2,
+  mar: 2,
+  ma: 2,
+  tuesday: 2,
+  tue: 2,
+  miercuri: 3,
+  mie: 3,
+  mi: 3,
+  wednesday: 3,
+  wed: 3,
+  joi: 4,
+  j: 4,
+  thursday: 4,
+  thu: 4,
+  vineri: 5,
+  vin: 5,
+  v: 5,
+  friday: 5,
+  fri: 5,
+  sambata: 6,
+  sâmbătă: 6,
+  sam: 6,
+  s: 6,
+  saturday: 6,
+  sat: 6,
+};
+
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 
 function buildInitialLiving(profile: AdopterProfile): LivingConditionsData {
   const existingDescriptions =
@@ -203,16 +248,185 @@ function dateToday(): string {
   return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-function buildFallbackMonthSchedule(
+function parseTimeToMinutes(raw: string): number | null {
+  const match = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = match[2] ? Number(match[2]) : 0;
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  if (hours < 0 || hours > 24 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function formatMinutesToHHMM(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${pad2(h)}:${pad2(m)}`;
+}
+
+function parseShelterWeeklySchedule(
+  scheduleRaw?: string | null
+): Record<number, DayHoursWindow | null> {
+  const defaultMap: Record<number, DayHoursWindow | null> = {
+    0: null,
+    1: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
+    2: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
+    3: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
+    4: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
+    5: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
+    6: null,
+  };
+
+  const textVal = (scheduleRaw ?? '').trim();
+  if (!textVal) return defaultMap;
+
+  const lowerFull = textVal.toLowerCase();
+  if (lowerFull.includes('non-stop') || lowerFull.includes('24/7')) {
+    const allOpen: Record<number, DayHoursWindow | null> = {};
+    for (const wd of WEEKDAY_ORDER) {
+      allOpen[wd] = { startMinutes: 9 * 60, endMinutes: 18 * 60 };
+    }
+    return allOpen;
+  }
+
+  const parsedMap: Record<number, DayHoursWindow | null> = {
+    0: null,
+    1: null,
+    2: null,
+    3: null,
+    4: null,
+    5: null,
+    6: null,
+  };
+
+  let matchedAnySegment = false;
+  const segments = textVal
+    .split(/[;\n|]+|,(?=\s*[a-zăâîșțA-ZĂÂÎȘȚ])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const segment of segments) {
+    const segLower = segment.toLowerCase();
+    const isClosedSegment =
+      segLower.includes('inchis') ||
+      segLower.includes('închis') ||
+      segLower.includes('closed');
+
+    const timeRangeMatch = segment.match(
+      /(\d{1,2}(?::\d{2})?)\s*[-–—]\s*(\d{1,2}(?::\d{2})?)/
+    );
+    const startMin = timeRangeMatch ? parseTimeToMinutes(timeRangeMatch[1]) : null;
+    const endMin = timeRangeMatch ? parseTimeToMinutes(timeRangeMatch[2]) : null;
+
+    const daysPart = timeRangeMatch
+      ? segment.slice(0, timeRangeMatch.index).replace(/[:\-–—\s]+$/g, '')
+      : segment.replace(/[:\-–—\s]+$/g, '');
+
+    const targetWeekdays = new Set<number>();
+
+    const rangeMatch = daysPart
+      .toLowerCase()
+      .match(/([a-zăâîșț]+)\s*[-–—]\s*([a-zăâîșț]+)/);
+
+    if (
+      rangeMatch &&
+      DAY_NAME_TO_WEEKDAY[rangeMatch[1]] !== undefined &&
+      DAY_NAME_TO_WEEKDAY[rangeMatch[2]] !== undefined
+    ) {
+      const startWd = DAY_NAME_TO_WEEKDAY[rangeMatch[1]];
+      const endWd = DAY_NAME_TO_WEEKDAY[rangeMatch[2]];
+      const startIdx = WEEKDAY_ORDER.indexOf(
+        startWd as (typeof WEEKDAY_ORDER)[number]
+      );
+      const endIdx = WEEKDAY_ORDER.indexOf(
+        endWd as (typeof WEEKDAY_ORDER)[number]
+      );
+      if (startIdx !== -1 && endIdx !== -1) {
+        if (startIdx <= endIdx) {
+          for (let i = startIdx; i <= endIdx; i += 1) {
+            targetWeekdays.add(WEEKDAY_ORDER[i]);
+          }
+        } else {
+          for (let i = startIdx; i < WEEKDAY_ORDER.length; i += 1) {
+            targetWeekdays.add(WEEKDAY_ORDER[i]);
+          }
+          for (let i = 0; i <= endIdx; i += 1) {
+            targetWeekdays.add(WEEKDAY_ORDER[i]);
+          }
+        }
+      }
+    } else {
+      const tokens = daysPart
+        .toLowerCase()
+        .split(/[\s,/&]+/)
+        .map((tok) => tok.trim())
+        .filter(Boolean);
+      for (const tok of tokens) {
+        if (DAY_NAME_TO_WEEKDAY[tok] !== undefined) {
+          targetWeekdays.add(DAY_NAME_TO_WEEKDAY[tok]);
+        }
+      }
+    }
+
+    if (
+      targetWeekdays.size === 0 &&
+      startMin !== null &&
+      endMin !== null &&
+      endMin > startMin
+    ) {
+      [1, 2, 3, 4, 5].forEach((wd) => targetWeekdays.add(wd));
+    }
+
+    if (targetWeekdays.size > 0) {
+      matchedAnySegment = true;
+      for (const wd of targetWeekdays) {
+        if (
+          isClosedSegment ||
+          startMin === null ||
+          endMin === null ||
+          endMin <= startMin
+        ) {
+          parsedMap[wd] = null;
+        } else {
+          parsedMap[wd] = { startMinutes: startMin, endMinutes: endMin };
+        }
+      }
+    }
+  }
+
+  return matchedAnySegment ? parsedMap : defaultMap;
+}
+
+function generateSlotsForWindow(window: DayHoursWindow): string[] {
+  const span = window.endMinutes - window.startMinutes;
+  if (span < 45) return [formatMinutesToHHMM(window.startMinutes)];
+
+  // Intervale de 1h – 1h30 în funcție de durata programului zilei
+  const stepMinutes = span >= 300 ? 90 : span >= 150 ? 75 : 60;
+  const lastSlotStart = window.endMinutes - 45;
+  const slots: string[] = [];
+
+  for (
+    let current = window.startMinutes;
+    current <= lastSlotStart;
+    current += stepMinutes
+  ) {
+    slots.push(formatMinutesToHHMM(current));
+  }
+
+  return slots.length > 0 ? slots : [formatMinutesToHHMM(window.startMinutes)];
+}
+
+function buildScheduleFromShelterHours(
   year: number,
   monthZeroBased: number,
-  shelterSeed: string
+  weeklySchedule: Record<number, DayHoursWindow | null>,
+  bookedByDate: Record<string, Set<string>>
 ): Record<string, DaySchedule> {
   const daysInMonth = new Date(year, monthZeroBased + 1, 0).getDate();
   const todayStr = dateToday();
-  const seedOffset = shelterSeed
-    .split('')
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const now = new Date();
+  const currentMinutesToday = now.getHours() * 60 + now.getMinutes();
 
   const result: Record<string, DaySchedule> = {};
 
@@ -220,8 +434,9 @@ function buildFallbackMonthSchedule(
     const dateObj = new Date(year, monthZeroBased, day, 12, 0, 0);
     const dateStr = toIsoDate(year, monthZeroBased, day);
     const weekday = dateObj.getDay();
+    const hoursWindow = weeklySchedule[weekday] ?? null;
 
-    if (dateStr < todayStr || weekday === 0) {
+    if (dateStr < todayStr || !hoursWindow) {
       result[dateStr] = {
         dateStr,
         dayNumber: day,
@@ -231,35 +446,26 @@ function buildFallbackMonthSchedule(
       continue;
     }
 
-    const hash = (day * 7 + monthZeroBased * 13 + seedOffset) % 11;
-    const isFull = hash === 1 || hash === 6;
+    const rawSlots = generateSlotsForWindow(hoursWindow);
+    const bookedSet = bookedByDate[dateStr] ?? new Set<string>();
 
-    if (isFull) {
-      result[dateStr] = {
-        dateStr,
-        dayNumber: day,
-        status: 'full',
-        slots: DEFAULT_SLOTS.map((time) => ({ time, available: false })),
-      };
-      continue;
-    }
-
-    const slots: TimeSlotOption[] = DEFAULT_SLOTS.map((time, idx) => {
-      const busyPattern = (day + idx * 3 + seedOffset) % 5 === 0;
+    const slots: TimeSlotOption[] = rawSlots.map((time) => {
+      const slotMin = parseTimeToMinutes(time) ?? 0;
+      const isPastToday =
+        dateStr === todayStr && slotMin <= currentMinutesToday + 30;
+      const isBooked = bookedSet.has(time);
       return {
         time,
-        available: !busyPattern,
+        available: !isPastToday && !isBooked,
       };
     });
 
-    if (!slots.some((s) => s.available)) {
-      slots[0].available = true;
-    }
+    const hasAnyAvailable = slots.some((s) => s.available);
 
     result[dateStr] = {
       dateStr,
       dayNumber: day,
-      status: 'available',
+      status: hasAnyAvailable ? 'available' : 'full',
       slots,
     };
   }
@@ -657,6 +863,7 @@ function LivingConditionsStep({
 
 function VisitScheduler({
   shelterName,
+  shelterSchedule,
   animalId,
   selectedDate,
   selectedTime,
@@ -667,6 +874,7 @@ function VisitScheduler({
   en,
 }: {
   shelterName: string;
+  shelterSchedule?: string | null;
   animalId: string;
   selectedDate: string;
   selectedTime: string;
@@ -688,39 +896,79 @@ function VisitScheduler({
   const [remoteSchedule, setRemoteSchedule] = useState<
     Record<string, DaySchedule>
   >({});
+  const [bookedByDate, setBookedByDate] = useState<Record<string, Set<string>>>(
+    {}
+  );
 
   const monthKey = `${viewYear}-${pad2(viewMonth + 1)}`;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(
-      `${API_BASE_URL}/api/animals/${encodeURIComponent(animalId)}/availability?month=${monthKey}`,
-      { signal: controller.signal }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (
-          !controller.signal.aborted &&
-          data &&
-          typeof data === 'object' &&
-          data.days
-        ) {
-          setRemoteSchedule(data.days);
-        }
+
+    Promise.all([
+      fetch(
+        `${API_BASE_URL}/api/animals/${encodeURIComponent(animalId)}/availability?month=${monthKey}`,
+        { signal: controller.signal }
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch(`${API_BASE_URL}/api/adoption-requests`, {
+        credentials: 'include',
+        signal: controller.signal,
       })
-      .catch(() => {});
+        .then((res) => (res.ok ? res.json() : []))
+        .catch(() => []),
+    ]).then(([availData, requestsData]) => {
+      if (controller.signal.aborted) return;
+
+      if (availData && typeof availData === 'object' && availData.days) {
+        setRemoteSchedule(availData.days);
+      } else {
+        setRemoteSchedule({});
+      }
+
+      const nextBooked: Record<string, Set<string>> = {};
+      if (Array.isArray(requestsData)) {
+        for (const req of requestsData) {
+          const st = String(req?.status ?? '').toLowerCase();
+          if (
+            st === 'cancelled' ||
+            st === 'anulata' ||
+            st === 'rejected' ||
+            st === 'respinsa'
+          ) {
+            continue;
+          }
+          const d = String(req?.visitDate ?? req?.data_vizita ?? '').trim();
+          const t = String(req?.visitTime ?? req?.ora_vizita ?? '')
+            .trim()
+            .slice(0, 5);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d{2}:\d{2}$/.test(t)) {
+            if (!nextBooked[d]) nextBooked[d] = new Set();
+            nextBooked[d].add(t);
+          }
+        }
+      }
+      setBookedByDate(nextBooked);
+    });
 
     return () => controller.abort();
   }, [animalId, monthKey]);
 
+  const weeklySchedule = useMemo(
+    () => parseShelterWeeklySchedule(shelterSchedule),
+    [shelterSchedule]
+  );
+
   const monthSchedule = useMemo(() => {
-    const fallback = buildFallbackMonthSchedule(
+    const computed = buildScheduleFromShelterHours(
       viewYear,
       viewMonth,
-      shelterName || animalId
+      weeklySchedule,
+      bookedByDate
     );
-    return { ...fallback, ...remoteSchedule };
-  }, [viewYear, viewMonth, shelterName, animalId, remoteSchedule]);
+    return { ...computed, ...remoteSchedule };
+  }, [viewYear, viewMonth, weeklySchedule, bookedByDate, remoteSchedule]);
 
   useEffect(() => {
     if (selectedDate && monthSchedule[selectedDate]?.status === 'available') {
@@ -800,8 +1048,6 @@ function VisitScheduler({
     ? ['M', 'TU', 'W', 'TH', 'F', 'SA', 'SU']
     : ['L', 'MA', 'MI', 'J', 'V', 'S', 'D'];
 
-  const hasCompleteSelection = Boolean(selectedDate && selectedTime);
-
   return (
     <div className="visit-scheduler">
       <div className="visit-scheduler-top">
@@ -813,22 +1059,11 @@ function VisitScheduler({
             </h2>
             <p>
               {en
-                ? `Availability at ${shelterName || 'Shelter'} — select an open day from the calendar`
-                : `Disponibilitate la ${shelterName || 'Adăpost'} — selectează o zi liberă din calendar`}
+                ? `Availability at ${shelterName || 'Shelter'}${shelterSchedule ? ` (${shelterSchedule})` : ''} — select an open day from the calendar`
+                : `Disponibilitate la ${shelterName || 'Adăpost'}${shelterSchedule ? ` (${shelterSchedule})` : ''} — selectează o zi liberă din calendar`}
             </p>
           </div>
         </div>
-
-        <span
-          className={`visit-scheduler-status-pill ${hasCompleteSelection ? 'is-ready' : ''}`}
-        >
-          <span className="visit-status-dot" />
-          {hasCompleteSelection
-            ? `${selectedTime}`
-            : en
-              ? 'To choose'
-              : 'De ales'}
-        </span>
       </div>
 
       <div className="visit-legend-bar" aria-hidden="true">
@@ -913,7 +1148,7 @@ function VisitScheduler({
                   {cell.status === 'full' && (
                     <span className="visit-day-tag">PLIN</span>
                   )}
-                  {cell.status === 'closed' && cell.dayNumber >= 6 && (
+                  {cell.status === 'closed' && cell.dateStr >= dateToday() && (
                     <span className="visit-day-tag">
                       {en ? 'Closed' : 'Închis'}
                     </span>
@@ -1260,7 +1495,11 @@ function VisitForm({
     Record<number, boolean>
   >(() => {
     const defaultChecked =
-      (stored ? 'draft' : fromAccount.autofill === 'yes' ? 'account' : 'blank') === 'account';
+      (stored
+        ? 'draft'
+        : fromAccount.autofill === 'yes'
+          ? 'account'
+          : 'blank') === 'account';
     return {
       0: defaultChecked,
       1: defaultChecked,
@@ -1281,6 +1520,7 @@ function VisitForm({
       address?: string | null;
       city?: string | null;
       county?: string | null;
+      schedule?: string | null;
     }>
   >([]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -1576,7 +1816,13 @@ function VisitForm({
             .replace(/\p{M}/gu, '') === normalizedTarget
       ) ?? null
     );
-  }, [sheltersList, context.shelterId, context.idCentru, context.id_centru, shelter]);
+  }, [
+    sheltersList,
+    context.shelterId,
+    context.idCentru,
+    context.id_centru,
+    shelter,
+  ]);
 
   const shelterDbLocation = useMemo(() => {
     if (!matchedShelter) return '';
@@ -1605,6 +1851,13 @@ function VisitForm({
     context.location
   );
 
+  const shelterSchedule = text(
+    matchedShelter?.schedule,
+    context.shelterSchedule,
+    context.schedule,
+    context.program
+  );
+
   async function save() {
     changedSource.current = true;
     try {
@@ -1620,18 +1873,23 @@ function VisitForm({
 
       const rawAnimalId =
         (context as { id?: string | number; idAnimal?: string | number })?.id ??
-        (context as { id?: string | number; idAnimal?: string | number })?.idAnimal ??
+        (context as { id?: string | number; idAnimal?: string | number })
+          ?.idAnimal ??
         animalId;
 
       const rawAnimalImage =
-        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.imageUrl ??
-        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.imagineUrl ??
-        (context as { imageUrl?: string; imagineUrl?: string; image?: string })?.image;
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })
+          ?.imageUrl ??
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })
+          ?.imagineUrl ??
+        (context as { imageUrl?: string; imagineUrl?: string; image?: string })
+          ?.image;
 
       const payload: CreateAdoptionRequestPayload = {
         animalId: rawAnimalId,
         animalName: animal,
-        animalImage: typeof rawAnimalImage === 'string' ? rawAnimalImage : undefined,
+        animalImage:
+          typeof rawAnimalImage === 'string' ? rawAnimalImage : undefined,
         shelterName: shelter || 'Adăpost FurEverHome',
         shelterLocation: location || undefined,
         visitDate: visit.date || undefined,
@@ -1693,12 +1951,23 @@ function VisitForm({
   const fallback = t(['—', '—']);
 
   // Filtrează speciile de interes să arate doar Câini, Pisici și Altele
-  function normalizeFieldOptions(field: (typeof questionnaire)[number]['fields'][number]) {
+  function normalizeFieldOptions(
+    field: (typeof questionnaire)[number]['fields'][number]
+  ) {
     if (field.key !== 'speciesInterest' || !field.options) return field;
     const filtered = field.options.filter(([val]) =>
-      ['dog', 'dogs', 'caine', 'caini', 'cat', 'cats', 'pisica', 'pisici', 'other', 'altele'].includes(
-        val.toLowerCase()
-      )
+      [
+        'dog',
+        'dogs',
+        'caine',
+        'caini',
+        'cat',
+        'cats',
+        'pisica',
+        'pisici',
+        'other',
+        'altele',
+      ].includes(val.toLowerCase())
     );
     return {
       ...field,
@@ -1935,6 +2204,7 @@ function VisitForm({
               <div ref={heading} tabIndex={-1}>
                 <VisitScheduler
                   shelterName={shelter}
+                  shelterSchedule={shelterSchedule || null}
                   animalId={animalId}
                   selectedDate={visit.date}
                   selectedTime={visit.time}

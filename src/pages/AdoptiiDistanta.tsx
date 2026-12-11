@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
+import { AnimalModal } from '../components/AnimalModal';
 import dogIcon from '../assets/dog-icon.svg';
 import { API_BASE_URL } from '../config';
+import { useLanguage } from '../useLanguage';
 import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
 import './AdoptiiDistanta.css';
 
@@ -35,6 +37,7 @@ interface DistanceDonationItem {
   monthlyGoal?: number;
   monthlyRaised?: number;
   cardLabel?: string;
+  receiptNumber?: string;
 }
 
 type PageTab = 'animals' | 'cards' | 'history';
@@ -65,6 +68,76 @@ function calculateDonationBreakdown(totalAmount: number) {
     shelterAmount,
     shelterPct,
   };
+}
+
+function escapePdfText(input: string): string {
+  const normalized = input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, ' ');
+  return normalized.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function buildReceiptPdfBlob(
+  item: DistanceDonationItem,
+  breakdown: ReturnType<typeof calculateDonationBreakdown>
+): Blob {
+  const receiptCode = item.receiptNumber || `FH-${item.id.slice(-6).toUpperCase()}`;
+  const lines = [
+    'FUREVERHOME - CHITANTA DONATIE',
+    '------------------------------------------------------------',
+    `Numar chitanta: ${receiptCode}`,
+    `Data: ${item.date || new Date().toLocaleDateString('ro-RO')}`,
+    `Animal sustinut: ${item.animalName}`,
+    `Adapost: ${item.shelterName}`,
+    `Tip donatie: ${item.frequency === 'monthly' ? 'Recurenta lunara' : 'Donatie unica'}`,
+    `Metoda de plata: ${item.cardLabel || 'Card bancar'}`,
+    `Status: ${item.status === 'cancelled' ? 'Sustinere oprita' : 'Confirmata'}`,
+    '------------------------------------------------------------',
+    `Suma totala platita: ${item.amount.toFixed(2)} RON`,
+    `Ajunge la adapost (${breakdown.shelterPct}%): ${breakdown.shelterAmount.toFixed(2)} RON`,
+    `Comision platforma (3%): ${breakdown.platformFee.toFixed(2)} RON`,
+    `Procesator Netopia (1.19% + 0.30 lei): ${breakdown.netopiaFee.toFixed(2)} RON`,
+    '------------------------------------------------------------',
+    'Multumim pentru sprijinul acordat animalelor din adaposturi.',
+  ];
+
+  const streamOps = [
+    'BT',
+    '/F1 11 Tf',
+    '50 760 Td',
+    '16 TL',
+    ...lines.map((line, idx) =>
+      idx === 0 ? `(${escapePdfText(line)}) Tj` : `T* (${escapePdfText(line)}) Tj`
+    ),
+    'ET',
+  ].join('\n');
+
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${streamOps.length} >>\nstream\n${streamOps}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj;
+  }
+
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i <= objects.length; i += 1) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+  return new Blob([pdf], { type: 'application/pdf' });
 }
 
 function readSavedCards(): SavedCardItem[] {
@@ -143,10 +216,14 @@ function formatExpiryInput(value: string): string {
 export default function AdoptiiDistanta() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { lang } = useLanguage();
+  const en = lang === 'en';
+  const t = (ro: string, english: string) => (en ? english : ro);
 
-  const [activeTab, setActiveTab] = useState<PageTab>(() =>
-    (location.state as any)?.initialTab === 'cards' ? 'cards' : 'animals'
-  );
+  const [activeTab, setActiveTab] = useState<PageTab>(() => {
+    const requestedTab = (location.state as any)?.initialTab;
+    return requestedTab === 'cards' || requestedTab === 'history' ? requestedTab : 'animals';
+  });
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
 
   const [donations, setDonations] = useState<DistanceDonationItem[]>(() => readDonations());
@@ -156,7 +233,9 @@ export default function AdoptiiDistanta() {
   const [savedCards, setSavedCards] = useState<SavedCardItem[]>(() => readSavedCards());
   const [dbAnimalsById, setDbAnimalsById] = useState<Record<string, any>>({});
 
-  // Modal confirmare oprire susținere / anulare donație
+  const [detailDonation, setDetailDonation] = useState<DistanceDonationItem | null>(null);
+  const [modalAnimal, setModalAnimal] = useState<any | null>(null);
+
   const [stopTarget, setStopTarget] = useState<
     | { kind: 'donation'; item: DistanceDonationItem }
     | { kind: 'intent'; item: PendingIntent }
@@ -164,7 +243,6 @@ export default function AdoptiiDistanta() {
   >(null);
   const [stopSuccessName, setStopSuccessName] = useState<string | null>(null);
 
-  // Formular adăugare card
   const [cardNumber, setCardNumber] = useState('');
   const [holderName, setHolderName] = useState('');
   const [expiry, setExpiry] = useState('');
@@ -173,6 +251,13 @@ export default function AdoptiiDistanta() {
   const [isPrimaryCard, setIsPrimaryCard] = useState(true);
   const [cardError, setCardError] = useState('');
   const [cardSuccess, setCardSuccess] = useState('');
+
+  useEffect(() => {
+    const requestedTab = (location.state as any)?.initialTab;
+    if (requestedTab === 'animals' || requestedTab === 'cards' || requestedTab === 'history') {
+      setActiveTab(requestedTab);
+    }
+  }, [location.state]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,6 +290,14 @@ export default function AdoptiiDistanta() {
     };
   }, []);
 
+  const handleOpenReceiptPdf = (item: DistanceDonationItem) => {
+    const breakdown = calculateDonationBreakdown(item.amount);
+    const blob = buildReceiptPdfBlob(item, breakdown);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  };
+
   const handleSaveCard = (e: React.FormEvent) => {
     e.preventDefault();
     setCardError('');
@@ -212,19 +305,39 @@ export default function AdoptiiDistanta() {
 
     const digits = cardNumber.replace(/\D/g, '');
     if (digits.length < 13) {
-      setCardError('Introdu un număr de card valid (minim 13 cifre).');
+      setCardError(
+        t(
+          'Introdu un număr de card valid (minim 13 cifre).',
+          'Enter a valid card number (at least 13 digits).'
+        )
+      );
       return;
     }
     if (!holderName.trim()) {
-      setCardError('Introdu numele titularului exact ca pe card.');
+      setCardError(
+        t(
+          'Introdu numele titularului exact ca pe card.',
+          'Enter the cardholder name exactly as shown on the card.'
+        )
+      );
       return;
     }
     if (!/^\d{2}\/\d{2}$/.test(expiry)) {
-      setCardError('Introdu data expirării în formatul LL/AA.');
+      setCardError(
+        t(
+          'Introdu data expirării în formatul LL/AA.',
+          'Enter the expiry date in MM/YY format.'
+        )
+      );
       return;
     }
     if (cvv.replace(/\D/g, '').length < 3) {
-      setCardError('Introdu codul CVV/CVC de pe spatele cardului.');
+      setCardError(
+        t(
+          'Introdu codul CVV/CVC de pe spatele cardului.',
+          'Enter the CVV/CVC security code from the back of the card.'
+        )
+      );
       return;
     }
 
@@ -251,7 +364,9 @@ export default function AdoptiiDistanta() {
     setExpiry('');
     setCvv('');
     setBillingAddress('');
-    setCardSuccess('Cardul a fost salvat în contul tău.');
+    setCardSuccess(
+      t('Cardul a fost salvat în contul tău.', 'The card has been saved to your account.')
+    );
   };
 
   const handleSetPrimaryCard = (cardId: string) => {
@@ -277,7 +392,7 @@ export default function AdoptiiDistanta() {
 
     if (stopTarget.kind === 'donation') {
       const targetItem = stopTarget.item;
-      const todayFormatted = new Date().toLocaleDateString('ro-RO', {
+      const todayFormatted = new Date().toLocaleDateString(en ? 'en-GB' : 'ro-RO', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -287,7 +402,7 @@ export default function AdoptiiDistanta() {
           ? {
               ...d,
               status: 'cancelled' as const,
-              statusBadge: 'Oprită',
+              statusBadge: t('Oprită', 'Stopped'),
               stoppedDate: todayFormatted,
               nextPaymentDate: undefined,
             }
@@ -348,73 +463,80 @@ export default function AdoptiiDistanta() {
   return (
     <div className="ad-page">
       <div className="ad-container">
-        {/* Top bar: Înapoi + Susține încă un animal */}
         <div className="ad-top-bar">
-          <button
-            type="button"
-            className="ad-back-link"
-            onClick={() => navigate('/panoul-meu')}
-          >
-            &larr; Înapoi la Panoul meu
-          </button>
-
           <button
             type="button"
             className="ad-gold-btn"
             onClick={() => navigate('/catalog', { state: { adoptionType: 'distanta' } })}
           >
-            + Susține încă un animal
+            {t('+ Susține încă un animal', '+ Support another animal')}
           </button>
         </div>
 
-        {/* Titlu + KPI-uri dreapta */}
         <div className="ad-header-row">
           <div>
-            <span className="ad-eyebrow">ADOPȚIE LA DISTANȚĂ &amp; PLĂȚI</span>
-            <h1 className="ad-title">Detalii donații, animale susținute &amp; carduri</h1>
+            <span className="ad-eyebrow">
+              {t('ADOPȚIE LA DISTANȚĂ ȘI PLĂȚI', 'REMOTE ADOPTION & PAYMENTS')}
+            </span>
+            <h1 className="ad-title">
+              {t(
+                'Donații, animale susținute și carduri',
+                'Donations, supported animals & cards'
+              )}
+            </h1>
             <p className="ad-subtitle">
-              Administrează animalele pe care le susții, metodele tale de plată și chitanțele fiscale.
+              {t(
+                'Administrează animalele pe care le susții, metodele de plată și chitanțele.',
+                'Manage the animals you support, your payment methods, and receipts.'
+              )}
             </p>
           </div>
 
           <div className="ad-kpi-pair">
             <div className="ad-kpi-card">
-              <span className="ad-kpi-label">Activ lunar</span>
-              <strong className="ad-kpi-value">{activeMonthlyTotal} RON/lună</strong>
+              <span className="ad-kpi-label">{t('Activ lunar', 'Active monthly')}</span>
+              <strong className="ad-kpi-value">
+                {activeMonthlyTotal} {t('RON/lună', 'RON/mo')}
+              </strong>
             </div>
             <div className="ad-kpi-card">
-              <span className="ad-kpi-label">Total donat</span>
+              <span className="ad-kpi-label">{t('Total donat', 'Total donated')}</span>
               <strong className="ad-kpi-value is-green">{totalDonated} RON</strong>
             </div>
           </div>
         </div>
 
-        {/* Bara cu cele 3 tab-uri */}
-        <div className="ad-tabs-pill">
+        <div className="ad-tabs-pill" role="tablist">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'animals'}
             className={`ad-tab-btn ${activeTab === 'animals' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('animals')}
           >
-            1. Animalele susținute ({activeDonations.length + donationIntents.length})
+            {t('Animale susținute', 'Supported animals')} (
+            {activeDonations.length + donationIntents.length})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'cards'}
             className={`ad-tab-btn ${activeTab === 'cards' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('cards')}
           >
-            2. Metode de plată &amp; Carduri ({savedCards.length})
+            {t('Metode de plată', 'Payment methods')} ({savedCards.length})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
             className={`ad-tab-btn ${activeTab === 'history' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('history')}
           >
-            3. Istoric plăți &amp; Chitanțe ({donations.length})
+            {t('Istoric și chitanțe', 'History & receipts')} ({donations.length})
           </button>
         </div>
 
-        {/* TAB 1: ANIMALELE SUSȚINUTE */}
         {activeTab === 'animals' && (
           <div className="ad-tab-panel">
             {donationIntents.length > 0 && (
@@ -434,10 +556,13 @@ export default function AdoptiiDistanta() {
                       <div>
                         <div className="ad-animal-title-row">
                           <h3>{intent.animalName}</h3>
-                          <span className="ad-badge is-pending">Donație nefinalizată</span>
+                          <span className="ad-badge is-pending">
+                            {t('Donație nefinalizată', 'Unfinished donation')}
+                          </span>
                         </div>
                         <p className="ad-animal-meta">
-                          {intent.shelterName || 'Adăpost partener FurEverHome'}
+                          {intent.shelterName ||
+                            t('Adăpost partener FurEverHome', 'FurEverHome partner shelter')}
                         </p>
                       </div>
                     </div>
@@ -451,7 +576,7 @@ export default function AdoptiiDistanta() {
                           setStopTarget({ kind: 'intent', item: intent });
                         }}
                       >
-                        ✕ Anulează
+                        {t('Anulează', 'Cancel')}
                       </button>
                       <button
                         type="button"
@@ -468,7 +593,7 @@ export default function AdoptiiDistanta() {
                           })
                         }
                       >
-                        Continuă donația &rarr;
+                        {t('Continuă donația', 'Continue donation')}
                       </button>
                     </div>
                   </div>
@@ -481,23 +606,6 @@ export default function AdoptiiDistanta() {
                 {activeDonations.map((donation) => {
                   const isMonthly = donation.frequency === 'monthly';
                   const breakdown = calculateDonationBreakdown(donation.amount);
-                  const dbAnimal =
-                    dbAnimalsById[String(donation.animalId)] ||
-                    dbAnimalsById[`name:${donation.animalName.trim().toLowerCase()}`];
-                  const monthlyGoal = Number(
-                    dbAnimal?.monthlyGoal ??
-                      dbAnimal?.necesarLunar ??
-                      dbAnimal?.targetAmount ??
-                      donation.monthlyGoal ??
-                      0
-                  );
-                  const monthlyRaised = Number(
-                    dbAnimal?.monthlyRaised ??
-                      dbAnimal?.sumaStransa ??
-                      dbAnimal?.currentAmount ??
-                      donation.monthlyRaised ??
-                      donation.amount
-                  );
 
                   return (
                     <div key={donation.id} className="ad-animal-card">
@@ -515,34 +623,38 @@ export default function AdoptiiDistanta() {
                           <div className="ad-animal-title-row">
                             <h3>{donation.animalName}</h3>
                             <span className="ad-badge is-active">
-                              {donation.statusBadge || (isMonthly ? 'Activă' : 'Finalizată')}
+                              {donation.statusBadge ||
+                                (isMonthly
+                                  ? t('Activă', 'Active')
+                                  : t('Finalizată', 'Completed'))}
                             </span>
                           </div>
                           <p className="ad-animal-meta">
                             {donation.shelterName} ·{' '}
                             {isMonthly
-                              ? `${donation.amount} RON/lună`
-                              : `Donație unică ${donation.amount} RON`}
+                              ? `${donation.amount} ${t('RON/lună', 'RON/month')}`
+                              : `${t('Donație unică', 'One-time donation')} ${donation.amount} RON`}
                             {isMonthly && donation.nextPaymentDate
-                              ? ` · Următoarea plată: ${donation.nextPaymentDate}`
+                              ? ` · ${t('Următoarea plată', 'Next payment')}: ${donation.nextPaymentDate}`
                               : ''}
                           </p>
-                          <p
-                            className="ad-animal-meta"
-                            style={{ marginTop: '4px', fontSize: '12.5px', color: '#5A4A3F' }}
-                          >
-                            Ajung la adăpost: <strong>{breakdown.shelterAmount.toFixed(2)} RON</strong> (
-                            {breakdown.shelterPct}%) · Platformă (3%):{' '}
-                            <strong>{breakdown.platformFee.toFixed(2)} RON</strong> · Netopia (1.19% + 0.30 lei):{' '}
-                            <strong>{breakdown.netopiaFee.toFixed(2)} RON</strong>
-                            {monthlyGoal > 0
-                              ? ` · Necesar lunar: ${monthlyRaised} / ${monthlyGoal} RON`
-                              : ''}
+                          <p className="ad-animal-submeta">
+                            {t('Adăpost', 'Shelter')}: {breakdown.shelterAmount.toFixed(2)} RON (
+                            {breakdown.shelterPct}%) · {t('Platformă', 'Platform')}:{' '}
+                            {breakdown.platformFee.toFixed(2)} RON · Netopia:{' '}
+                            {breakdown.netopiaFee.toFixed(2)} RON
                           </p>
                         </div>
                       </div>
 
                       <div className="ad-animal-actions">
+                        <button
+                          type="button"
+                          className="ad-secondary-pill-btn"
+                          onClick={() => setDetailDonation(donation)}
+                        >
+                          {t('Vezi detalii', 'View details')}
+                        </button>
                         <button
                           type="button"
                           className="ad-outline-danger-btn"
@@ -551,7 +663,7 @@ export default function AdoptiiDistanta() {
                             setStopTarget({ kind: 'donation', item: donation });
                           }}
                         >
-                          ✕ Oprește susținerea
+                          {t('Oprește susținerea', 'Stop support')}
                         </button>
                       </div>
                     </div>
@@ -561,19 +673,24 @@ export default function AdoptiiDistanta() {
             ) : (
               donationIntents.length === 0 && (
                 <div className="ad-empty-box">
-                  <div className="ad-paw-badge">🐾</div>
-                  <h2 className="ad-empty-title">Nu susții încă niciun animal la distanță</h2>
+                  <h2 className="ad-empty-title">
+                    {t(
+                      'Nu susții încă niciun animal la distanță',
+                      'You are not supporting any remote adoption animal yet'
+                    )}
+                  </h2>
                   <p className="ad-empty-desc">
-                    Alege un animal cu nevoi speciale din catalog
-                    <br />
-                    și susține-i tratamentul și cazarea cu orice sumă dorești.
+                    {t(
+                      'Alege un animal cu nevoi speciale din catalog și susține-i tratamentul și cazarea cu orice sumă dorești.',
+                      'Choose an animal with special needs from the catalog and support its care and shelter with any amount.'
+                    )}
                   </p>
                   <button
                     type="button"
                     className="ad-gold-btn ad-gold-btn--lg"
                     onClick={() => navigate('/catalog', { state: { adoptionType: 'distanta' } })}
                   >
-                    Susține un animal acum &rarr;
+                    {t('Susține un animal acum', 'Support an animal now')}
                   </button>
                 </div>
               )
@@ -581,17 +698,22 @@ export default function AdoptiiDistanta() {
           </div>
         )}
 
-        {/* TAB 2: METODE DE PLATĂ & CARDURI */}
         {activeTab === 'cards' && (
           <div className="ad-tab-panel">
             {savedCards.length === 0 ? (
               <div className="ad-info-banner">
-                <div className="ad-info-icon">💳</div>
                 <div>
-                  <h3>Nu ai niciun card bancar salvat în cont</h3>
+                  <h3>
+                    {t(
+                      'Nu ai niciun card bancar salvat în cont',
+                      'No bank card saved in your account'
+                    )}
+                  </h3>
                   <p>
-                    Adaugă primul tău card bancar pentru a susține rapid animalele prin donații unice sau recurente.
-                    Datele sunt criptate și poți șterge sau modifica cardul oricând.
+                    {t(
+                      'Adaugă un card bancar pentru a susține rapid animalele prin donații unice sau recurente. Poți șterge sau modifica cardul oricând.',
+                      'Add a bank card to quickly support animals through one-time or recurring donations. You can edit or remove it anytime.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -605,11 +727,13 @@ export default function AdoptiiDistanta() {
                         <div className="ad-saved-card-title">
                           <strong>•••• •••• •••• {card.last4}</strong>
                           {card.isPrimary && (
-                            <span className="ad-badge is-active">Card principal</span>
+                            <span className="ad-badge is-active">
+                              {t('Card principal', 'Primary card')}
+                            </span>
                           )}
                         </div>
                         <p className="ad-saved-card-meta">
-                          {card.holderName} · Expiră {card.expiry}
+                          {card.holderName} · {t('Expiră', 'Expires')} {card.expiry}
                         </p>
                       </div>
                     </div>
@@ -621,7 +745,7 @@ export default function AdoptiiDistanta() {
                           className="ad-secondary-pill-btn"
                           onClick={() => handleSetPrimaryCard(card.id)}
                         >
-                          Setează principal
+                          {t('Setează principal', 'Set as primary')}
                         </button>
                       )}
                       <button
@@ -629,7 +753,7 @@ export default function AdoptiiDistanta() {
                         className="ad-outline-danger-btn"
                         onClick={() => handleDeleteCard(card.id)}
                       >
-                        Șterge
+                        {t('Șterge', 'Delete')}
                       </button>
                     </div>
                   </div>
@@ -637,19 +761,27 @@ export default function AdoptiiDistanta() {
               </div>
             )}
 
-            {/* Formular adăugare card + previzualizare card maro */}
             <div className="ad-card-form-panel">
               <div className="ad-card-form-header">
                 <div>
-                  <h2>{savedCards.length === 0 ? 'Adaugă primul tău card' : 'Adaugă un card nou'}</h2>
-                  <p>Toate câmpurile sunt validate automat. Suportă carduri Visa și Mastercard.</p>
+                  <h2>
+                    {savedCards.length === 0
+                      ? t('Adaugă primul tău card', 'Add your first card')
+                      : t('Adaugă un card nou', 'Add a new card')}
+                  </h2>
+                  <p>
+                    {t(
+                      'Suportă carduri Visa și Mastercard. Câmpurile sunt validate automat.',
+                      'Supports Visa and Mastercard. All fields are validated automatically.'
+                    )}
+                  </p>
                 </div>
               </div>
 
               <div className="ad-card-form-grid">
                 <form className="ad-card-inputs" onSubmit={handleSaveCard}>
                   <label className="ad-field">
-                    <span>Număr card</span>
+                    <span>{t('Număr card', 'Card number')}</span>
                     <div className="ad-input-with-tag">
                       <input
                         type="text"
@@ -663,10 +795,15 @@ export default function AdoptiiDistanta() {
                   </label>
 
                   <label className="ad-field">
-                    <span>Nume titular (exact ca pe card)</span>
+                    <span>
+                      {t(
+                        'Nume titular (exact ca pe card)',
+                        'Cardholder name (exact as on card)'
+                      )}
+                    </span>
                     <input
                       type="text"
-                      placeholder="EX: ELENA IONESCU"
+                      placeholder={t('EX: ELENA IONESCU', 'E.G. ELENA IONESCU')}
                       value={holderName}
                       onChange={(e) => setHolderName(e.target.value.toUpperCase())}
                     />
@@ -674,11 +811,11 @@ export default function AdoptiiDistanta() {
 
                   <div className="ad-field-row">
                     <label className="ad-field">
-                      <span>Data expirării (LL/AA)</span>
+                      <span>{t('Data expirării (LL/AA)', 'Expiry date (MM/YY)')}</span>
                       <input
                         type="text"
                         inputMode="numeric"
-                        placeholder="LL/AA"
+                        placeholder={t('LL/AA', 'MM/YY')}
                         value={expiry}
                         onChange={(e) => setExpiry(formatExpiryInput(e.target.value))}
                       />
@@ -687,8 +824,14 @@ export default function AdoptiiDistanta() {
                     <label className="ad-field">
                       <div className="ad-label-split">
                         <span>CVV / CVC</span>
-                        <span className="ad-cvv-hint" title="Ultimele 3 cifre de pe spatele cardului">
-                          Ce este CVV?
+                        <span
+                          className="ad-cvv-hint"
+                          title={t(
+                            'Ultimele 3 cifre de pe spatele cardului',
+                            'Last 3 digits on the back of the card'
+                          )}
+                        >
+                          {t('Ce este CVV?', 'What is CVV?')}
                         </span>
                       </div>
                       <input
@@ -703,10 +846,18 @@ export default function AdoptiiDistanta() {
                   </div>
 
                   <label className="ad-field">
-                    <span>Adresă de facturare (opțională, pentru chitanțe)</span>
+                    <span>
+                      {t(
+                        'Adresă de facturare (opțională)',
+                        'Billing address (optional)'
+                      )}
+                    </span>
                     <input
                       type="text"
-                      placeholder="Str. Păcurari nr. 62, Iași"
+                      placeholder={t(
+                        'Str. Păcurari nr. 62, Iași',
+                        '62 Păcurari St, Iași'
+                      )}
                       value={billingAddress}
                       onChange={(e) => setBillingAddress(e.target.value)}
                     />
@@ -718,47 +869,58 @@ export default function AdoptiiDistanta() {
                       checked={isPrimaryCard}
                       onChange={(e) => setIsPrimaryCard(e.target.checked)}
                     />
-                    <span>Setează ca card principal pentru donațiile recurente</span>
+                    <span>
+                      {t(
+                        'Setează ca card principal pentru donațiile recurente',
+                        'Set as primary card for recurring donations'
+                      )}
+                    </span>
                   </label>
 
                   {cardError && <p className="ad-form-error">{cardError}</p>}
                   {cardSuccess && <p className="ad-form-success">{cardSuccess}</p>}
 
                   <button type="submit" className="ad-dark-submit-btn">
-                    Salvează cardul securizat &rarr;
+                    {t('Salvează cardul', 'Save card')}
                   </button>
                 </form>
 
-                {/* Previzualizare card dreapta */}
                 <div className="ad-card-preview-col">
                   <div className="ad-visual-card">
                     <div className="ad-visual-card-top">
                       <span className="ad-card-chip" />
-                      <span className="ad-visual-brand">&lsaquo; {previewBrand}</span>
+                      <span className="ad-visual-brand">{previewBrand}</span>
                     </div>
 
                     <div className="ad-visual-number-block">
-                      <small>NUMĂR CARD</small>
+                      <small>{t('NUMĂR CARD', 'CARD NUMBER')}</small>
                       <div className="ad-visual-number">{previewNumber}</div>
                     </div>
 
                     <div className="ad-visual-card-bottom">
                       <div>
-                        <small>TITULAR</small>
+                        <small>{t('TITULAR', 'CARDHOLDER')}</small>
                         <strong>{holderName.trim() || 'ELENA IONESCU'}</strong>
                       </div>
                       <div className="ad-visual-expiry">
-                        <small>EXPIRĂ</small>
-                        <strong>{expiry || 'LL/AA'}</strong>
+                        <small>{t('EXPIRĂ', 'EXPIRES')}</small>
+                        <strong>{expiry || t('LL/AA', 'MM/YY')}</strong>
                       </div>
                     </div>
                   </div>
 
                   <div className="ad-security-note">
-                    <strong>🔒 Procesare securizată SSL 256-bit · 3D Secure</strong>
+                    <strong>
+                      {t(
+                        'Procesare securizată SSL 256-bit · 3D Secure',
+                        'SSL 256-bit & 3D Secure processing'
+                      )}
+                    </strong>
                     <p>
-                      Nu stocăm niciodată codul CVV. Datele cardului sunt tokenizate conform
-                      standardului PCI-DSS.
+                      {t(
+                        'Nu stocăm codul CVV. Datele cardului sunt protejate conform standardului PCI-DSS.',
+                        'We never store the CVV code. Card data is protected under PCI-DSS standards.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -767,14 +929,18 @@ export default function AdoptiiDistanta() {
           </div>
         )}
 
-        {/* TAB 3: ISTORIC PLĂȚI & CHITANȚE */}
         {activeTab === 'history' && (
           <div className="ad-tab-panel">
             <div className="ad-history-card">
               <div className="ad-history-header">
                 <div>
-                  <h2>Istoric plăți &amp; Chitanțe</h2>
-                  <p>Toate donațiile tale confirmate, cu chitanță disponibilă instant.</p>
+                  <h2>{t('Istoric plăți și chitanțe', 'Payment history & receipts')}</h2>
+                  <p>
+                    {t(
+                      'Toate donațiile confirmate și chitanțele disponibile în format PDF.',
+                      'All confirmed donations and receipts available in PDF format.'
+                    )}
+                  </p>
                 </div>
 
                 <div className="ad-filter-pills">
@@ -783,28 +949,31 @@ export default function AdoptiiDistanta() {
                     className={historyFilter === 'all' ? 'is-active' : ''}
                     onClick={() => setHistoryFilter('all')}
                   >
-                    Toate
+                    {t('Toate', 'All')}
                   </button>
                   <button
                     type="button"
                     className={historyFilter === 'monthly' ? 'is-active' : ''}
                     onClick={() => setHistoryFilter('monthly')}
                   >
-                    Recurente
+                    {t('Recurente', 'Recurring')}
                   </button>
                   <button
                     type="button"
                     className={historyFilter === 'once' ? 'is-active' : ''}
                     onClick={() => setHistoryFilter('once')}
                   >
-                    Unice
+                    {t('Unice', 'One-time')}
                   </button>
                 </div>
               </div>
 
               {filteredHistory.length === 0 ? (
                 <div className="ad-history-empty">
-                  Nu există plăți înregistrate pentru filtrul selectat.
+                  {t(
+                    'Nu există plăți înregistrate pentru filtrul selectat.',
+                    'No payments found for the selected filter.'
+                  )}
                 </div>
               ) : (
                 <div className="ad-history-list">
@@ -814,27 +983,43 @@ export default function AdoptiiDistanta() {
                     return (
                       <div key={item.id} className="ad-history-row">
                         <div>
-                          <strong>Donație pentru {item.animalName}</strong>
+                          <strong>
+                            {t('Donație pentru', 'Donation for')} {item.animalName}
+                          </strong>
                           <p>
                             {item.shelterName} ·{' '}
-                            {item.frequency === 'monthly' ? 'Recurentă lunar' : 'Donație unică'}
+                            {item.frequency === 'monthly'
+                              ? t('Recurentă lunar', 'Monthly recurring')
+                              : t('Donație unică', 'One-time donation')}
                             {item.cardLabel ? ` · ${item.cardLabel}` : ''}
                             {isStopped && item.stoppedDate
-                              ? ` · Oprită pe ${item.stoppedDate}`
+                              ? ` · ${t('Oprită pe', 'Stopped on')} ${item.stoppedDate}`
                               : ''}
                           </p>
-                          <p style={{ fontSize: '12px', color: '#6E5D50', marginTop: '2px' }}>
-                            Adăpost: {breakdown.shelterAmount.toFixed(2)} RON ({breakdown.shelterPct}%) · Platformă (3%):{' '}
-                            {breakdown.platformFee.toFixed(2)} RON · Netopia: {breakdown.netopiaFee.toFixed(2)} RON
+                          <p className="ad-history-submeta">
+                            {t('Adăpost', 'Shelter')}: {breakdown.shelterAmount.toFixed(2)} RON (
+                            {breakdown.shelterPct}%) · {t('Platformă', 'Platform')}:{' '}
+                            {breakdown.platformFee.toFixed(2)} RON · Netopia:{' '}
+                            {breakdown.netopiaFee.toFixed(2)} RON
                           </p>
                         </div>
+
                         <div className="ad-history-right">
                           <strong className="ad-history-amount">{item.amount} RON</strong>
                           <span
                             className={`ad-badge ${isStopped ? 'is-pending' : 'is-active'}`}
                           >
-                            {isStopped ? 'Susținere oprită' : 'Chitanță emisă'}
+                            {isStopped
+                              ? t('Susținere oprită', 'Support stopped')
+                              : t('Chitanță emisă', 'Receipt issued')}
                           </span>
+                          <button
+                            type="button"
+                            className="ad-secondary-pill-btn"
+                            onClick={() => handleOpenReceiptPdf(item)}
+                          >
+                            {t('Vezi PDF', 'View PDF')}
+                          </button>
                         </div>
                       </div>
                     );
@@ -846,85 +1031,226 @@ export default function AdoptiiDistanta() {
         )}
       </div>
 
-      {/* Modal confirmare oprire susținere / anulare donație */}
+      {detailDonation && (() => {
+        const breakdown = calculateDonationBreakdown(detailDonation.amount);
+        const dbAnimal =
+          dbAnimalsById[String(detailDonation.animalId)] ||
+          dbAnimalsById[`name:${detailDonation.animalName.trim().toLowerCase()}`];
+        const monthlyGoal = Number(
+          dbAnimal?.monthlyDonationTarget ??
+            dbAnimal?.monthlyGoal ??
+            dbAnimal?.necesarLunar ??
+            detailDonation.monthlyGoal ??
+            0
+        );
+        const pct = Number(dbAnimal?.fundingPercent ?? 0);
+        const monthlyRaised =
+          monthlyGoal > 0 && pct > 0
+            ? Math.round((monthlyGoal * pct) / 100)
+            : Number(detailDonation.monthlyRaised ?? detailDonation.amount);
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setDetailDonation(null)}
+            className="ad-modal-backdrop"
+          >
+            <div onClick={(e) => e.stopPropagation()} className="ad-modal-card ad-detail-modal">
+              <div className="ad-detail-top">
+                <img
+                  src={detailDonation.animalImage || dogIcon}
+                  alt={detailDonation.animalName}
+                  className="ad-animal-avatar"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = dogIcon;
+                  }}
+                />
+                <div>
+                  <h3 className="ad-modal-title">{detailDonation.animalName}</h3>
+                  <p className="ad-detail-subtitle">{detailDonation.shelterName}</p>
+                </div>
+              </div>
+
+              <dl className="ad-detail-list">
+                <div>
+                  <dt>{t('Frecvență', 'Frequency')}</dt>
+                  <dd>
+                    {detailDonation.frequency === 'monthly'
+                      ? t('Lunar (recurent)', 'Monthly (recurring)')
+                      : t('O singură dată', 'One-time')}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Sumă', 'Amount')}</dt>
+                  <dd>{detailDonation.amount} RON</dd>
+                </div>
+                {monthlyGoal > 0 && (
+                  <div>
+                    <dt>{t('Necesar lunar', 'Monthly goal')}</dt>
+                    <dd>
+                      {monthlyRaised} / {monthlyGoal} RON
+                    </dd>
+                  </div>
+                )}
+                {detailDonation.nextPaymentDate && (
+                  <div>
+                    <dt>{t('Următoarea plată', 'Next payment')}</dt>
+                    <dd>{detailDonation.nextPaymentDate}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t('Ajunge la adăpost', 'To shelter')}</dt>
+                  <dd>
+                    {breakdown.shelterAmount.toFixed(2)} RON ({breakdown.shelterPct}%)
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Comision platformă', 'Platform fee')}</dt>
+                  <dd>{breakdown.platformFee.toFixed(2)} RON</dd>
+                </div>
+                <div>
+                  <dt>{t('Procesator Netopia', 'Netopia fee')}</dt>
+                  <dd>{breakdown.netopiaFee.toFixed(2)} RON</dd>
+                </div>
+              </dl>
+
+              <div className="ad-modal-actions">
+                <button
+                  type="button"
+                  className="ad-secondary-pill-btn"
+                  onClick={() => handleOpenReceiptPdf(detailDonation)}
+                >
+                  {t('Vezi PDF', 'View PDF')}
+                </button>
+                <button
+                  type="button"
+                  className="ad-secondary-pill-btn"
+                  onClick={() => {
+                    const matched =
+                      dbAnimalsById[String(detailDonation.animalId)] ||
+                      dbAnimalsById[
+                        `name:${detailDonation.animalName.trim().toLowerCase()}`
+                      ];
+                    const animalForModal = {
+                      ...(matched || {}),
+                      id: matched?.id ?? detailDonation.animalId,
+                      name: matched?.name || detailDonation.animalName,
+                      shelter:
+                        matched?.shelter ||
+                        matched?.shelterName ||
+                        detailDonation.shelterName,
+                      location:
+                        matched?.location ||
+                        matched?.shelter ||
+                        matched?.shelterName ||
+                        detailDonation.shelterName,
+                      imageUrl:
+                        matched?.imageUrl ||
+                        detailDonation.animalImage ||
+                        dogIcon,
+                      images:
+                        Array.isArray(matched?.images) && matched.images.length > 0
+                          ? matched.images
+                          : [
+                              matched?.imageUrl ||
+                                detailDonation.animalImage ||
+                                dogIcon,
+                            ],
+                    };
+                    setDetailDonation(null);
+                    setModalAnimal(animalForModal);
+                  }}
+                >
+                  {t('Profil animal', 'Animal profile')}
+                </button>
+                <button
+                  type="button"
+                  className="ad-gold-btn"
+                  onClick={() => setDetailDonation(null)}
+                >
+                  {t('Închide', 'Close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {stopTarget && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={handleCloseStopModal}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(43, 29, 20, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            zIndex: 1100,
-          }}
+          className="ad-modal-backdrop"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: '#FFFDF8',
-              border: '1px solid #DFCEB8',
-              borderRadius: '20px',
-              padding: '24px 28px',
-              maxWidth: '440px',
-              width: '100%',
-              boxShadow: '0 18px 40px rgba(43, 29, 20, 0.2)',
-              color: '#3F2C20',
-            }}
-          >
+          <div onClick={(e) => e.stopPropagation()} className="ad-modal-card">
             {stopSuccessName ? (
               <>
-                <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontFamily: 'Georgia, serif' }}>
-                  Susținerea a fost oprită
+                <h3 className="ad-modal-title">
+                  {t('Susținerea a fost oprită', 'Support has been stopped')}
                 </h3>
-                <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#6E5D50', lineHeight: 1.5 }}>
-                  Susținerea pentru <strong>{stopSuccessName}</strong> a fost oprită. Plățile
-                  efectuate rămân salvate în tab-ul <strong>Istoric plăți &amp; Chitanțe</strong>.
+                <p className="ad-modal-desc">
+                  {t('Susținerea pentru', 'Support for')} <strong>{stopSuccessName}</strong>{' '}
+                  {t(
+                    'a fost oprită. Plățile efectuate rămân salvate în tab-ul',
+                    'has been stopped. Completed payments remain saved in the'
+                  )}{' '}
+                  <strong>{t('Istoric și chitanțe', 'History & receipts')}</strong>{' '}
+                  {t('tab.', 'tab.')}
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div className="ad-modal-actions">
                   <button
                     type="button"
                     className="ad-gold-btn"
                     onClick={handleCloseStopModal}
                   >
-                    Închide
+                    {t('Închide', 'Close')}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontFamily: 'Georgia, serif' }}>
-                  Oprești susținerea pentru {stopTarget.item.animalName}?
+                <h3 className="ad-modal-title">
+                  {t('Oprești susținerea pentru', 'Stop supporting')}{' '}
+                  {stopTarget.item.animalName}?
                 </h3>
-                <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#6E5D50', lineHeight: 1.5 }}>
-                  Nu se vor mai face debitări viitoare pentru{' '}
-                  <strong>{stopTarget.item.animalName}</strong>, iar istoricul donațiilor va rămâne
-                  disponibil în secțiunea de chitanțe.
+                <p className="ad-modal-desc">
+                  {t(
+                    'Nu se vor mai face debitări viitoare pentru',
+                    'No future charges will be made for'
+                  )}{' '}
+                  <strong>{stopTarget.item.animalName}</strong>,{' '}
+                  {t(
+                    'iar istoricul donațiilor va rămâne disponibil în secțiunea de chitanțe.',
+                    'and your donation history will remain available in the receipts section.'
+                  )}
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <div className="ad-modal-actions">
                   <button
                     type="button"
                     className="ad-secondary-pill-btn"
                     onClick={handleCloseStopModal}
                   >
-                    Renunță
+                    {t('Renunță', 'Cancel')}
                   </button>
                   <button
                     type="button"
                     className="ad-outline-danger-btn"
                     onClick={handleConfirmStop}
                   >
-                    Da, oprește susținerea
+                    {t('Da, oprește susținerea', 'Yes, stop support')}
                   </button>
                 </div>
               </>
             )}
           </div>
         </div>
+      )}
+
+      {modalAnimal && (
+        <AnimalModal animal={modalAnimal} onClose={() => setModalAnimal(null)} />
       )}
 
       <Footer />

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-/*import HeaderLogin from '../components/headerLogin';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { AnimalCard } from '../components/AnimalCard';
@@ -304,10 +303,10 @@ function resolveAnimalPhoto(
   return dogIcon;
 }
 
-function getNextMonthFormatted(): string {
+function getNextMonthFormatted(locale: string): string {
   const next = new Date();
   next.setMonth(next.getMonth() + 1);
-  return next.toLocaleDateString('ro-RO', {
+  return next.toLocaleDateString(locale, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -318,6 +317,8 @@ export default function PanoulMeu() {
   const navigate = useNavigate();
   const location = useLocation();
   const { lang } = useLanguage();
+  const en = lang === 'en';
+  const t = (ro: string, english: string) => (en ? english : ro);
   const p = panoulMeuTranslations[lang as keyof typeof panoulMeuTranslations] || panoulMeuTranslations.ro;
   const { user } = useAuthSession();
 
@@ -358,7 +359,6 @@ export default function PanoulMeu() {
 
   const [pendingIntents, setPendingIntents] = useState<PendingIntent[]>(() => getPendingIntents());
 
-  // Modale identice cu Cererile mele de adopție
   const [cancelTarget, setCancelTarget] = useState<{
     id: string;
     animalName: string;
@@ -368,6 +368,7 @@ export default function PanoulMeu() {
     donationItem?: DistanceDonationItem;
   } | null>(null);
   const [cancelSuccessName, setCancelSuccessName] = useState<string | null>(null);
+  const [cancelBannerMessage, setCancelBannerMessage] = useState<string>('');
   const [isCancelling, setIsCancelling] = useState(false);
 
   const [contactTarget, setContactTarget] = useState<{
@@ -469,8 +470,8 @@ export default function PanoulMeu() {
       currency: 'RON',
       frequency: freq,
       status: 'active',
-      statusBadge: freq === 'monthly' ? 'Activă' : 'Finalizată',
-      nextPaymentDate: freq === 'monthly' ? getNextMonthFormatted() : undefined,
+      statusBadge: freq === 'monthly' ? t('Activă', 'Active') : t('Finalizată', 'Completed'),
+      nextPaymentDate: freq === 'monthly' ? getNextMonthFormatted(en ? 'en-GB' : 'ro-RO') : undefined,
       totalDonated: amount,
       cardLabel: resolvedCardLabel,
     };
@@ -510,7 +511,7 @@ export default function PanoulMeu() {
 
     setActiveTab('distance');
     navigate(location.pathname, { replace: true, state: {} });
-  }, [location.state, location.pathname, navigate, activeCardLabel]);
+  }, [location.state, location.pathname, navigate, activeCardLabel, en]);
 
   const firstName =
     (user as any)?.firstName?.trim() ||
@@ -541,7 +542,6 @@ export default function PanoulMeu() {
   const physicalCount = existingRequests.length + visitIntents.length;
   const distanceCount = hasExistingDonations ? activeDonations.length : donationIntents.length;
 
-  // Calcule pentru rezumatul donațiilor (recurente și unice)
   const activeRecurringDonations = activeDonations.filter(
     (d) => d.frequency === 'monthly' && d.status === 'active'
   );
@@ -581,6 +581,12 @@ export default function PanoulMeu() {
       setIsCancelling(false);
       if (ok) {
         setCancelSuccessName(cancelTarget.animalName);
+        setCancelBannerMessage(
+          t(
+            `Cererea pentru ${cancelTarget.animalName} a fost anulată.`,
+            `The request for ${cancelTarget.animalName} has been cancelled.`
+          )
+        );
       }
       return;
     }
@@ -603,12 +609,18 @@ export default function PanoulMeu() {
       });
       setIsCancelling(false);
       setCancelSuccessName(cancelTarget.animalName);
+      setCancelBannerMessage(
+        t(
+          `Programarea nefinalizată pentru ${cancelTarget.animalName} a fost anulată.`,
+          `The unfinished visit for ${cancelTarget.animalName} has been cancelled.`
+        )
+      );
       return;
     }
 
     if (cancelTarget.kind === 'donation' && cancelTarget.donationItem) {
       const targetDonation = cancelTarget.donationItem;
-      const todayFormatted = new Date().toLocaleDateString('ro-RO', {
+      const todayFormatted = new Date().toLocaleDateString(en ? 'en-GB' : 'ro-RO', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -619,7 +631,7 @@ export default function PanoulMeu() {
             ? {
                 ...item,
                 status: 'cancelled' as const,
-                statusBadge: 'Oprită',
+                statusBadge: t('Anulată', 'Cancelled'),
                 stoppedDate: todayFormatted,
                 nextPaymentDate: undefined,
               }
@@ -635,6 +647,12 @@ export default function PanoulMeu() {
       setPendingIntents(getPendingIntents());
       setIsCancelling(false);
       setCancelSuccessName(targetDonation.animalName);
+      setCancelBannerMessage(
+        t(
+          `Susținerea pentru ${cancelTarget.animalName} a fost anulată. Plățile anterioare rămân în istoric.`,
+          `Support for ${cancelTarget.animalName} has been cancelled. Past payments remain in history.`
+        )
+      );
       return;
     }
 
@@ -660,6 +678,12 @@ export default function PanoulMeu() {
       });
       setIsCancelling(false);
       setCancelSuccessName(targetIntent.animalName);
+      setCancelBannerMessage(
+        t(
+          `Donația nefinalizată pentru ${cancelTarget.animalName} a fost anulată.`,
+          `The unfinished donation for ${cancelTarget.animalName} has been cancelled.`
+        )
+      );
     }
   };
 
@@ -687,7 +711,7 @@ export default function PanoulMeu() {
 
   const handleGoToDistanceAdoptionsPage = () => {
     navigate('/adoptii-distanta', {
-      state: { from: 'panoul-meu' },
+      state: { initialTab: 'animals', from: 'panoul-meu' },
     });
   };
 
@@ -729,8 +753,9 @@ export default function PanoulMeu() {
   };
 
   const handleOpenAllDonationsDetails = () => {
-    navigate('/detalii-donatie', {
+    navigate('/adoptii-distanta', {
       state: {
+        initialTab: 'animals',
         donations: existingDonations,
         from: 'panoul-meu',
       },
@@ -738,24 +763,25 @@ export default function PanoulMeu() {
   };
 
   const formatUnfinishedCount = (count: number) =>
-    count === 1 ? '1 nefinalizată' : `${count} nefinalizate`;
+    count === 1
+      ? t('1 nefinalizată', '1 unfinished')
+      : t(`${count} nefinalizate`, `${count} unfinished`);
 
   const physicalEmptyText =
-    lang === 'en' ? 'No active request' : 'Nicio cerere activă';
+    en ? 'No active request' : 'Nicio cerere activă';
   const distanceEmptyText =
-    lang === 'en' ? 'No active donation' : 'Nicio donație activă';
+    en ? 'No active donation' : 'Nicio donație activă';
 
   const physicalSubtitleText =
-    lang === 'en' ? 'View requests →' : 'Vezi cererile →';
+    en ? 'View requests →' : 'Vezi cererile →';
 
   const distanceSubtitleText =
-    lang === 'en' ? 'View donations →' : 'Vezi donațiile →';
+    en ? 'View donations →' : 'Vezi donațiile →';
 
   return (
     <>
       <div className="panoul-meu-page">
         <main className="panoul-meu-container">
-          {/* Bannerul maro de sus */}
           <section className="dashboard-hero-card">
             <span className="dashboard-eyebrow">{p.eyebrow}</span>
             <h1 className="dashboard-welcome">
@@ -763,7 +789,6 @@ export default function PanoulMeu() {
             </h1>
 
             <div className="dashboard-stats-grid">
-              {/* 1. Cereri adopție fizică -> /cereri-adoptie */}
               <div
                 role="button"
                 tabIndex={0}
@@ -777,7 +802,9 @@ export default function PanoulMeu() {
                 className="dashboard-stat-box"
                 style={{ cursor: 'pointer' }}
               >
-                <span className="stat-eyebrow">CERERI ADOPȚIE FIZICĂ</span>
+                <span className="stat-eyebrow">
+                  {t('CERERI ADOPȚIE FIZICĂ', 'PHYSICAL ADOPTION REQUESTS')}
+                </span>
                 <span className="stat-number">
                   {physicalCount === 0
                     ? '0'
@@ -788,7 +815,6 @@ export default function PanoulMeu() {
                 <span className="stat-subtext">{physicalSubtitleText}</span>
               </div>
 
-              {/* 2. Adopții la distanță -> /adoptii-distanta */}
               <div
                 role="button"
                 tabIndex={0}
@@ -802,7 +828,9 @@ export default function PanoulMeu() {
                 className="dashboard-stat-box"
                 style={{ cursor: 'pointer' }}
               >
-                <span className="stat-eyebrow">ADOPȚII LA DISTANȚĂ</span>
+                <span className="stat-eyebrow">
+                  {t('ADOPȚII LA DISTANȚĂ', 'REMOTE ADOPTIONS')}
+                </span>
                 <span className="stat-number">
                   {distanceCount === 0
                     ? '0'
@@ -813,7 +841,6 @@ export default function PanoulMeu() {
                 <span className="stat-subtext">{distanceSubtitleText}</span>
               </div>
 
-              {/* 3. Metode de plată -> AdoptiiDistanta.tsx */}
               <div
                 role="button"
                 tabIndex={0}
@@ -827,23 +854,28 @@ export default function PanoulMeu() {
                 className="dashboard-stat-box"
                 style={{ cursor: 'pointer' }}
               >
-                <span className="stat-eyebrow">METODE DE PLATĂ</span>
+                <span className="stat-eyebrow">
+                  {t('METODE DE PLATĂ', 'PAYMENT METHODS')}
+                </span>
                 <span className="stat-number">
                   {savedCardsCount === 0
-                    ? 'Niciun card'
+                    ? t('Niciun card', 'No card')
                     : savedCardsCount === 1
-                      ? '1 card salvat'
-                      : `${savedCardsCount} carduri salvate`}
+                      ? t('1 card salvat', '1 saved card')
+                      : t(`${savedCardsCount} carduri salvate`, `${savedCardsCount} saved cards`)}
                 </span>
                 <span className="stat-action-link">
-                  {savedCardsCount === 0 ? 'Adaugă un card bancar →' : 'Gestionează cardurile →'}
+                  {savedCardsCount === 0
+                    ? t('Adaugă un card bancar →', 'Add a bank card →')
+                    : t('Gestionează cardurile →', 'Manage cards →')}
                 </span>
               </div>
 
-              {/* 4. Nivel completare profil */}
               <Link to="/profilul-meu" className="dashboard-stat-box">
                 <div className="stat-top-row">
-                  <span className="stat-eyebrow">PROFIL COMPLETAT</span>
+                  <span className="stat-eyebrow">
+                    {t('PROFIL COMPLETAT', 'PROFILE COMPLETION')}
+                  </span>
                   <span className="stat-percent">{profileCompletion}%</span>
                 </div>
                 <div className="profile-progress-track">
@@ -856,7 +888,6 @@ export default function PanoulMeu() {
             </div>
           </section>
 
-          {/* Secțiunea status cerere: Adopție fizică / Adopție la distanță & Donații */}
           <section ref={requestsSectionRef} className="my-requests-section">
             <div className="summary-tabs-row">
               <button
@@ -864,7 +895,7 @@ export default function PanoulMeu() {
                 onClick={() => setActiveTab('physical')}
                 className={`summary-tab-btn ${activeTab === 'physical' ? 'is-active' : ''}`}
               >
-                <span>Adopție fizică</span>
+                <span>{t('Adopție fizică', 'Physical adoption')}</span>
                 <span className="summary-tab-count">{physicalCount}</span>
               </button>
 
@@ -873,10 +904,47 @@ export default function PanoulMeu() {
                 onClick={() => setActiveTab('distance')}
                 className={`summary-tab-btn ${activeTab === 'distance' ? 'is-active' : ''}`}
               >
-                <span>Adopție la distanță &amp; Donații</span>
+                <span>
+                  {t('Adopție la distanță & Donații', 'Remote adoption & Donations')}
+                </span>
                 <span className="summary-tab-count">{distanceCount}</span>
               </button>
             </div>
+
+            {cancelBannerMessage && (
+              <div
+                role="status"
+                style={{
+                  marginBottom: '14px',
+                  padding: '12px 16px',
+                  borderRadius: '14px',
+                  background: '#faeedc',
+                  border: '1px solid #e6cda8',
+                  color: '#7a4b16',
+                  fontSize: '0.88rem',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <span>{cancelBannerMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setCancelBannerMessage('')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'inherit',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t('Închide', 'Close')}
+                </button>
+              </div>
+            )}
 
             {activeTab === 'physical' ? (
               hasExistingRequests || visitIntents.length > 0 ? (
@@ -910,7 +978,7 @@ export default function PanoulMeu() {
 
                     const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
                     const itemAnimalName =
-                      intentItem.animalName || matchedAnimal?.name || 'Animăluț';
+                      intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
                     const itemShelterName =
                       intentItem.shelterName ||
                       matchedAnimal?.shelter ||
@@ -921,7 +989,7 @@ export default function PanoulMeu() {
                       matchedAnimal?.species,
                       matchedAnimal?.age,
                       matchedAnimal?.size
-                        ? `Talie ${String(matchedAnimal.size).toLowerCase()}`
+                        ? `${t('Talie', 'Size')} ${String(matchedAnimal.size).toLowerCase()}`
                         : null,
                     ]
                       .filter(Boolean)
@@ -945,7 +1013,10 @@ export default function PanoulMeu() {
                             />
                             <div>
                               <h3 className="request-animal-name">
-                                Continuă programarea vizitei pentru {itemAnimalName}
+                                {t(
+                                  `Continuă programarea vizitei pentru ${itemAnimalName}`,
+                                  `Continue visit scheduling for ${itemAnimalName}`
+                                )}
                               </h3>
                               <p className="request-shelter-name">
                                 {itemShelterName}
@@ -969,7 +1040,7 @@ export default function PanoulMeu() {
                               }}
                               className="cancel-action-btn"
                             >
-                              {lang === 'en' ? 'Cancel request' : 'Anulează cererea'}
+                              {t('Anulează', 'Cancel')}
                             </button>
 
                             <button
@@ -988,7 +1059,10 @@ export default function PanoulMeu() {
                               }
                               className="request-cta-btn"
                             >
-                              Completează formularul de pre-adopție &rarr;
+                              {t(
+                                'Completează formularul de pre-adopție →',
+                                'Complete pre-adoption form →'
+                              )}
                             </button>
                           </div>
                         </div>
@@ -996,17 +1070,23 @@ export default function PanoulMeu() {
                         <div className="request-stepper">
                           <div className="step-item">
                             <span className="step-dot is-green">✓</span>
-                            <span className="step-label is-active">Trimite cerere</span>
+                            <span className="step-label is-active">
+                              {t('Trimite cerere', 'Submit request')}
+                            </span>
                           </div>
                           <div className="step-connector" />
                           <div className="step-item">
                             <span className="step-dot">2</span>
-                            <span className="step-label">În analiză</span>
+                            <span className="step-label">
+                              {t('În analiză', 'In review')}
+                            </span>
                           </div>
                           <div className="step-connector" />
                           <div className="step-item">
                             <span className="step-dot">3</span>
-                            <span className="step-label">Vizitează</span>
+                            <span className="step-label">
+                              {t('Vizitează', 'Visit')}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1019,7 +1099,10 @@ export default function PanoulMeu() {
                     {physicalEmptyText}.
                   </h3>
                   <p className="request-shelter-name">
-                    Când ești pregătit să iei un prieten acasă, poți programa rapid o vizită direct din catalogul de animale.
+                    {t(
+                      'Când ești pregătit să iei un prieten acasă, poți programa rapid o vizită direct din catalogul de animale.',
+                      'When you are ready to bring a pet home, you can schedule a visit directly from the animal catalog.'
+                    )}
                   </p>
                   <div className="request-empty-actions">
                     <button
@@ -1027,7 +1110,7 @@ export default function PanoulMeu() {
                       onClick={() => handleGoToCatalog('fizica')}
                       className="request-cta-btn"
                     >
-                      Explorează animalele din catalog
+                      {t('Explorează animalele din catalog', 'Explore animals in catalog')}
                     </button>
                   </div>
                 </div>
@@ -1037,39 +1120,50 @@ export default function PanoulMeu() {
                 <div className="donations-summary-top">
                   <div>
                     <h3 className="donations-summary-title">
-                      Rezumat donații &amp; adopții la distanță
+                      {t(
+                        'Rezumat donații & adopții la distanță',
+                        'Donations & remote adoption summary'
+                      )}
                     </h3>
                   </div>
 
                   {hasActiveRecurring && (
                     <span className="recurring-active-pill">
-                      &bull; Susținere recurentă activă
+                      {t('Susținere recurentă activă', 'Active recurring support')}
                     </span>
                   )}
                 </div>
 
                 <div className="donations-kpis-grid">
                   <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">DONAȚIE LUNARĂ ACTIVĂ</span>
+                    <span className="kpi-eyebrow">
+                      {t('DONAȚIE LUNARĂ ACTIVĂ', 'ACTIVE MONTHLY DONATION')}
+                    </span>
                     <span className="kpi-value">
-                      {monthlyActiveAmount} <span>RON/lună</span>
+                      {monthlyActiveAmount} <span>{t('RON/lună', 'RON/mo')}</span>
                     </span>
                   </div>
 
                   <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">URMĂTOAREA DEBITARE</span>
+                    <span className="kpi-eyebrow">
+                      {t('URMĂTOAREA DEBITARE', 'NEXT CHARGE')}
+                    </span>
                     <span className="kpi-value">{nextDebitDate}</span>
                   </div>
 
                   <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">TOTAL DONAT</span>
+                    <span className="kpi-eyebrow">
+                      {t('TOTAL DONAT', 'TOTAL DONATED')}
+                    </span>
                     <span className="kpi-value is-green">
                       {totalDonatedAmount} <span>RON</span>
                     </span>
                   </div>
 
                   <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">CARD ACTIV</span>
+                    <span className="kpi-eyebrow">
+                      {t('CARD ACTIV', 'ACTIVE CARD')}
+                    </span>
                     <span className="kpi-value">{activeCardLabel}</span>
                   </div>
                 </div>
@@ -1098,15 +1192,15 @@ export default function PanoulMeu() {
                                 {donation.animalName}
                               </strong>
                               <span className="donation-row-shelter">
-                                &middot; {donation.shelterName}
+                                · {donation.shelterName}
                               </span>
                             </div>
                             <p className="donation-row-meta">
                               {isMonthly
-                                ? `Recurent ${donation.amount} ${currency}/lună`
-                                : `Donație unică ${donation.amount} ${currency}`}
+                                ? `${t('Recurent', 'Recurring')} ${donation.amount} ${currency}/${t('lună', 'mo')}`
+                                : `${t('Donație unică', 'One-time donation')} ${donation.amount} ${currency}`}
                               {isMonthly && isActive && donation.nextPaymentDate
-                                ? ` · Următoarea plată: ${donation.nextPaymentDate}`
+                                ? ` · ${t('Următoarea plată', 'Next payment')}: ${donation.nextPaymentDate}`
                                 : ''}
                             </p>
                           </div>
@@ -1118,7 +1212,8 @@ export default function PanoulMeu() {
                               isActive ? 'is-active' : 'is-completed'
                             }`}
                           >
-                            {donation.statusBadge || (isActive ? 'Activă' : 'Finalizată')}
+                            {donation.statusBadge ||
+                              (isActive ? t('Activă', 'Active') : t('Finalizată', 'Completed'))}
                           </span>
                           <button
                             type="button"
@@ -1133,7 +1228,7 @@ export default function PanoulMeu() {
                             }}
                             className="cancel-action-btn cancel-action-btn--compact"
                           >
-                            ✕ Anuleaza
+                            {t('Anulează', 'Cancel')}
                           </button>
                         </div>
                       </div>
@@ -1147,7 +1242,10 @@ export default function PanoulMeu() {
                     onClick={handleOpenAllDonationsDetails}
                     className="donations-primary-btn"
                   >
-                    Vezi detalii donații &amp; animale susținute &rarr;
+                    {t(
+                      'Vezi detalii donații & animale susținute →',
+                      'View donation details & supported animals →'
+                    )}
                   </button>
 
                   <button
@@ -1155,7 +1253,7 @@ export default function PanoulMeu() {
                     onClick={() => handleGoToCardPage()}
                     className="donations-secondary-btn"
                   >
-                    &#128179; Administrează cardurile bancare
+                    {t('Administrează cardurile bancare', 'Manage bank cards')}
                   </button>
                 </div>
               </div>
@@ -1168,7 +1266,7 @@ export default function PanoulMeu() {
 
                   const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
                   const itemAnimalName =
-                    intentItem.animalName || matchedAnimal?.name || 'Animăluț';
+                    intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
                   const itemShelterName =
                     intentItem.shelterName ||
                     matchedAnimal?.shelter ||
@@ -1180,7 +1278,7 @@ export default function PanoulMeu() {
                     matchedAnimal?.gender || matchedAnimal?.sex,
                     matchedAnimal?.age,
                     matchedAnimal?.size
-                      ? `Talie ${String(matchedAnimal.size).toLowerCase()}`
+                      ? `${t('Talie', 'Size')} ${String(matchedAnimal.size).toLowerCase()}`
                       : null,
                   ]
                     .filter(Boolean)
@@ -1204,7 +1302,10 @@ export default function PanoulMeu() {
                           />
                           <div>
                             <h3 className="request-animal-name">
-                              Finalizează donația pentru {itemAnimalName}
+                              {t(
+                                `Finalizează donația pentru ${itemAnimalName}`,
+                                `Complete donation for ${itemAnimalName}`
+                              )}
                             </h3>
                             <p className="request-shelter-name">
                               {itemShelterName}
@@ -1228,7 +1329,7 @@ export default function PanoulMeu() {
                             }}
                             className="cancel-action-btn"
                           >
-                            ✕ Anuleaza
+                            {t('Anulează', 'Cancel')}
                           </button>
 
                           <button
@@ -1248,7 +1349,10 @@ export default function PanoulMeu() {
                             }
                             className="request-cta-btn request-cta-btn--accent"
                           >
-                            Continuă spre plată &amp; adaugă cardul &rarr;
+                            {t(
+                              'Continuă spre plată & adaugă cardul →',
+                              'Continue to payment & add card →'
+                            )}
                           </button>
                         </div>
                       </div>
@@ -1256,17 +1360,23 @@ export default function PanoulMeu() {
                       <div className="request-stepper">
                         <div className="step-item">
                           <span className="step-dot is-green">✓</span>
-                          <span className="step-label is-active">1. Cont creat</span>
+                          <span className="step-label is-active">
+                            {t('1. Cont creat', '1. Account created')}
+                          </span>
                         </div>
                         <div className="step-connector is-green" />
                         <div className="step-item">
                           <span className="step-dot is-green">2</span>
-                          <span className="step-label is-active">2. Sumă &amp; frecvență</span>
+                          <span className="step-label is-active">
+                            {t('2. Sumă & frecvență', '2. Amount & frequency')}
+                          </span>
                         </div>
                         <div className="step-connector" />
                         <div className="step-item">
                           <span className="step-dot">3</span>
-                          <span className="step-label">3. Date card &amp; plată</span>
+                          <span className="step-label">
+                            {t('3. Date card & plată', '3. Card details & payment')}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1279,7 +1389,10 @@ export default function PanoulMeu() {
                   {distanceEmptyText}.
                 </h3>
                 <p className="request-shelter-name">
-                  Poți susține oricând un animal senior sau cu nevoi medicale speciale prin o donație unică sau lunară, cu oprire în orice moment.
+                  {t(
+                    'Poți susține oricând un animal senior sau cu nevoi medicale speciale prin o donație unică sau lunară, cu oprire în orice moment.',
+                    'You can support a senior animal or one with special medical needs through a one-time or monthly donation, with cancellation anytime.'
+                  )}
                 </p>
                 <div className="request-empty-actions">
                   <button
@@ -1287,7 +1400,10 @@ export default function PanoulMeu() {
                     onClick={() => handleGoToCatalog('distanta')}
                     className="request-cta-btn request-cta-btn--accent"
                   >
-                    Vezi animalele pentru adopție la distanță
+                    {t(
+                      'Vezi animalele pentru adopție la distanță',
+                      'View remote adoption animals'
+                    )}
                   </button>
 
                   <button
@@ -1295,7 +1411,7 @@ export default function PanoulMeu() {
                     onClick={() => handleGoToCardPage()}
                     className="request-secondary-btn"
                   >
-                    + Adaugă un card bancar
+                    {t('+ Adaugă un card bancar', '+ Add a bank card')}
                   </button>
                 </div>
               </div>
@@ -1304,7 +1420,9 @@ export default function PanoulMeu() {
 
           {notifications.length > 0 && (
             <section className="my-requests-section">
-              <h2 className="section-heading">Notificări favorite</h2>
+              <h2 className="section-heading">
+                {t('Notificări favorite', 'Favorites notifications')}
+              </h2>
               <div className="requests-list-stack">
                 {notifications.map((n: any) => (
                   <div key={n.id} className="request-tracker-card">
@@ -1332,7 +1450,7 @@ export default function PanoulMeu() {
                               .catch(() => {});
                           }}
                         >
-                          Marchează citită
+                          {t('Marchează citită', 'Mark as read')}
                         </button>
                       )}
                     </div>
@@ -1342,7 +1460,6 @@ export default function PanoulMeu() {
             </section>
           )}
 
-          {/* Secțiunea Recomandări pentru tine */}
           <section className="recommendations-section">
             <div className="recommendations-header">
               <div>
@@ -1362,7 +1479,7 @@ export default function PanoulMeu() {
 
               <div className="recommendations-track" ref={carouselRef}>
                 {loading ? (
-                  <p>Se încarcă...</p>
+                  <p>{t('Se încarcă...', 'Loading...')}</p>
                 ) : (
                   animals.map((animal) => {
                     const animalDataForModal = {
