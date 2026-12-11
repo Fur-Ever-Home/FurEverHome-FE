@@ -27,7 +27,7 @@
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: #6e6760; /* ??? */
+  color: #6e6760;
   margin-bottom: 10px;
   text-transform: uppercase;
 }
@@ -94,10 +94,10 @@
 /* Select-uri dropdown */
 .filter-select {
   width: 100%;
-  background-color: #ffffff; /* Sau #ffffff dacă le vrei albe pe interior */
+  background-color: #ffffff;
   border: 1px solid #3f2c20;
   border-radius: 999px;
-  padding: 12px 38px 12px 18px; /* 38px în dreapta lasă spațiu pentru săgețică */
+  padding: 12px 38px 12px 18px;
   font-size: 0.9rem;
   font-weight: 400;
   color: #3f2c20;
@@ -172,7 +172,7 @@
 }
 
 /* ==========================================================================
-   📱 MOBIL DRAWER (Modalul din stânga pe mobil)
+   MOBIL DRAWER
    ========================================================================== */
 .filter-mobile-overlay {
   position: fixed;
@@ -260,7 +260,6 @@
   cursor: pointer;
 }
 
-/* Ascundere/Afișare în funcție de ecran */
 @media screen and (max-width: 900px) {
   .filter-sidebar-desktop {
     display: none;

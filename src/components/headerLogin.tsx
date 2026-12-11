@@ -10,20 +10,14 @@ import { headerTranslations } from '../headerTranslations';
 import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
 import { useFavorites } from '../features/favorites';
 import { API_BASE_URL } from '../config';
+import {
+  fetchAllUserNotifications,
+  readDismissedNotifIds,
+  writeDismissedNotifIds,
+  type UnifiedNotificationItem,
+} from '../utils/userNotifications';
 
 const SESSION_CACHE_KEY = 'fureverhome_auth_user_cache';
-const READ_NOTIFS_KEY = 'fureverhome_read_notifications';
-
-interface NotificationItem {
-  id: number | string;
-  title: string;
-  description: string;
-  timeAgo: string;
-  unread: boolean;
-  animalId?: number | string;
-  animalData?: any;
-  isRemote?: boolean;
-}
 
 function readCachedUser() {
   try {
@@ -41,26 +35,6 @@ function writeCachedUser(userObj: any) {
     } else {
       window.localStorage.removeItem(SESSION_CACHE_KEY);
     }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function readDismissedNotifIds(email?: string): Set<string> {
-  try {
-    const key = email ? `${READ_NOTIFS_KEY}_${email}` : READ_NOTIFS_KEY;
-    const raw = window.localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeDismissedNotifIds(ids: Set<string>, email?: string) {
-  try {
-    const key = email ? `${READ_NOTIFS_KEY}_${email}` : READ_NOTIFS_KEY;
-    window.localStorage.setItem(key, JSON.stringify(Array.from(ids)));
   } catch {
     // ignore storage errors
   }
@@ -135,7 +109,18 @@ export default function HeaderLogin() {
     ? favoritesHook.favoriteIds.map(String)
     : favoriteItems.map((f) => String(f?.id ?? f?.id_animal ?? f));
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notifications, setNotifications] = useState<UnifiedNotificationItem[]>([]);
+  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setNotifRefreshTick((n) => n + 1);
+    window.addEventListener('fureverhome:notifications-updated', bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener('fureverhome:notifications-updated', bump);
+      window.removeEventListener('storage', bump);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated || !activeUser?.email) {
@@ -144,109 +129,26 @@ export default function HeaderLogin() {
     }
 
     const controller = new AbortController();
-    const readIds = readDismissedNotifIds(activeUser.email);
-
-    Promise.all([
-      fetch(`${API_BASE_URL}/api/notifications`, {
-        credentials: 'include',
-        signal: controller.signal,
-      })
-        .then((res) => (res.ok ? res.json() : []))
-        .catch(() => []),
-      fetch(`${API_BASE_URL}/api/animals`, {
-        signal: controller.signal,
-      })
-        .then((res) => (res.ok ? res.json() : []))
-        .catch(() => []),
-    ]).then(([remoteNotifs, allAnimals]) => {
-      if (controller.signal.aborted) return;
-
-      const animalsList = Array.isArray(allAnimals) ? allAnimals : [];
-      const merged: NotificationItem[] = [];
-
-      // 1. Notificări venite din backend (/api/notifications)
-      if (Array.isArray(remoteNotifs)) {
-        for (const n of remoteNotifs) {
-          const notifId = `api-${n.id}`;
-          const rawAnimalId = n.animalId ?? n.animal_id;
-          const matchedAnimal =
-            rawAnimalId !== undefined && rawAnimalId !== null
-              ? animalsList.find(
-                  (a) => String(a?.id ?? a?.id_animal ?? '') === String(rawAnimalId)
-                )
-              : null;
-
-          merged.push({
-            id: notifId,
-            title:
-              n.titlu ||
-              (lang === 'en' ? 'Favorite update' : 'Actualizare animal favorit'),
-            description: n.mesaj || '',
-            timeAgo: lang === 'en' ? 'Recent' : 'Recent',
-            unread: !n.citita && !readIds.has(notifId),
-            animalId: rawAnimalId,
-            animalData: matchedAnimal ? formatAnimalForModal(matchedAnimal) : undefined,
-            isRemote: true,
-          });
-        }
+    fetchAllUserNotifications({
+      email: activeUser.email,
+      lang: lang === 'en' ? 'en' : 'ro',
+      favoriteIds: favoriteIdsList,
+      signal: controller.signal,
+    }).then((list) => {
+      if (!controller.signal.aborted) {
+        setNotifications(list);
       }
-
-      // 2. Verificare live: animale din Favorite care au status Rezervat / Adoptat
-      const favIdSet = new Set(favoriteIdsList.filter(Boolean));
-      if (favIdSet.size > 0 && animalsList.length > 0) {
-        for (const animal of animalsList) {
-          const aId = String(animal?.id ?? animal?.id_animal ?? '');
-          if (!aId || !favIdSet.has(aId)) continue;
-
-          const statusLower = String(animal?.status ?? '').toLowerCase().trim();
-          const isReserved =
-            statusLower.includes('rezervat') || statusLower.includes('reserved');
-          const isAdopted =
-            statusLower.includes('adoptat') || statusLower.includes('adopted');
-
-          if (!isReserved && !isAdopted) continue;
-
-          const animalName = animal?.name || 'Animalul';
-          const shelterName = animal?.shelter ? ` (${animal.shelter})` : '';
-          const synthId = `fav-${aId}-${isReserved ? 'reserved' : 'adopted'}`;
-
-          const alreadyFromApi = merged.some(
-            (m) =>
-              String(m.animalId ?? '') === aId ||
-              m.description.toLowerCase().includes(animalName.toLowerCase())
-          );
-          if (alreadyFromApi) continue;
-
-          merged.push({
-            id: synthId,
-            title: isReserved
-              ? lang === 'en'
-                ? `${animalName} has been reserved`
-                : `${animalName} a fost rezervat`
-              : lang === 'en'
-                ? `${animalName} has been adopted`
-                : `${animalName} a fost adoptat`,
-            description: isReserved
-              ? lang === 'en'
-                ? `One of your favorite animals${shelterName} is currently reserved for adoption.`
-                : `Unul dintre animalele tale favorite${shelterName} este momentan rezervat pentru adopție.`
-              : lang === 'en'
-                ? `Good news! One of your favorite animals${shelterName} found a home.`
-                : `Vești bune! Unul dintre animalele tale favorite${shelterName} și-a găsit o casă.`,
-            timeAgo: lang === 'en' ? 'Status updated' : 'Status actualizat',
-            unread: !readIds.has(synthId),
-            animalId: aId,
-            animalData: formatAnimalForModal(animal),
-            isRemote: false,
-          });
-        }
-      }
-
-      setNotifications(merged);
     });
 
     return () => controller.abort();
-  }, [isAuthenticated, activeUser?.email, favoritesCount, favoriteIdsList.join(','), lang]);
+  }, [
+    isAuthenticated,
+    activeUser?.email,
+    favoritesCount,
+    favoriteIdsList.join(','),
+    lang,
+    notifRefreshTick,
+  ]);
 
   const toggleMenu = () => setIsMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMenuOpen(false);
@@ -265,7 +167,7 @@ export default function HeaderLogin() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleMarkSingleAsRead = (item: NotificationItem) => {
+  const handleMarkSingleAsRead = (item: UnifiedNotificationItem) => {
     const readIds = readDismissedNotifIds(activeUser?.email);
     readIds.add(String(item.id));
     writeDismissedNotifIds(readIds, activeUser?.email);
@@ -274,18 +176,25 @@ export default function HeaderLogin() {
       prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
     );
 
-    if (item.isRemote && String(item.id).startsWith('api-')) {
-      const rawId = String(item.id).replace(/^api-/, '');
-      fetch(`${API_BASE_URL}/api/notifications/${rawId}/read`, {
+    if (item.isRemote && item.remoteId) {
+      fetch(`${API_BASE_URL}/api/notifications/${item.remoteId}/read`, {
         method: 'PATCH',
         credentials: 'include',
         headers: csrfToken ? { [CSRF_HEADER]: csrfToken } : {},
       }).catch(() => {});
     }
 
+    if (item.actionPath) {
+      setNotificationsOpen(false);
+      navigate(item.actionPath, {
+        state: { ...(item.actionState || {}), from: 'header-notifications' },
+      });
+      return;
+    }
+
     if (item.animalData) {
       setNotificationsOpen(false);
-      setSelectedAnimalModal(item.animalData);
+      setSelectedAnimalModal(formatAnimalForModal(item.animalData));
     } else if (item.animalId) {
       setNotificationsOpen(false);
       fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(String(item.animalId))}`)
@@ -301,9 +210,8 @@ export default function HeaderLogin() {
     const readIds = readDismissedNotifIds(activeUser?.email);
     for (const item of notifications) {
       readIds.add(String(item.id));
-      if (item.isRemote && String(item.id).startsWith('api-')) {
-        const rawId = String(item.id).replace(/^api-/, '');
-        fetch(`${API_BASE_URL}/api/notifications/${rawId}/read`, {
+      if (item.isRemote && item.remoteId) {
+        fetch(`${API_BASE_URL}/api/notifications/${item.remoteId}/read`, {
           method: 'PATCH',
           credentials: 'include',
           headers: csrfToken ? { [CSRF_HEADER]: csrfToken } : {},
@@ -651,14 +559,17 @@ export default function HeaderLogin() {
                             className="notification-entry"
                             onClick={() => handleMarkSingleAsRead(item)}
                             style={{
-                              cursor: item.animalData || item.animalId ? 'pointer' : 'default',
+                              cursor:
+                                item.actionPath || item.animalData || item.animalId
+                                  ? 'pointer'
+                                  : 'default',
                             }}
                           >
                             <span className={`notification-dot ${item.unread ? 'is-active' : 'is-read'}`} />
                             <div className="notification-content">
                               <p className="notification-title">{item.title}</p>
                               <p className="notification-desc">{item.description}</p>
-                              <span className="notification-time">{item.timeAgo}</span>
+                              <span className="notification-time">{item.timeLabel}</span>
                             </div>
                           </div>
                         ))

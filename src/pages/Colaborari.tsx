@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 /*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
@@ -19,6 +19,8 @@ import './Colaborari.mobile.css';
 export default function Colaborari() {
   const { lang } = useLanguage();
   const t = colaborariTranslations[lang] || colaborariTranslations.ro;
+  const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (window.location.hash) {
@@ -89,9 +91,27 @@ export default function Colaborari() {
   const [donData, setDonData] = useState({
     nume: '',
     email: '',
-    adapost: 'oricare',
+    adapost: '',
   });
-  const [donSubmitted, setDonSubmitted] = useState(false);
+
+  useEffect(() => {
+    const prefill = (location.state as any)?.prefillDonation;
+    if (!prefill) return;
+    const amt = Number(prefill.amount);
+    if (amt === 20 || amt === 50 || amt === 100) {
+      setSelectedAmount(amt);
+      setCustomAmount('');
+    } else if (amt > 0) {
+      setSelectedAmount('custom');
+      setCustomAmount(String(amt));
+    }
+    setIsRecurring(Boolean(prefill.isRecurring));
+    setDonData({
+      nume: prefill.nume || '',
+      email: prefill.email || '',
+      adapost: prefill.adapost && prefill.adapost !== 'oricare' ? prefill.adapost : '',
+    });
+  }, [location.state]);
 
   interface CentruOption {
     id: number;
@@ -196,41 +216,37 @@ export default function Colaborari() {
     }
   };
 
-  const handleDonSubmit = async (e: React.FormEvent) => {
+  const handleDonSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const finalAmount = selectedAmount === 'custom' ? parseFloat(customAmount) : selectedAmount;
+    const finalAmount =
+      selectedAmount === 'custom' ? parseFloat(customAmount) : selectedAmount;
     if (!finalAmount || isNaN(finalAmount) || finalAmount <= 0) {
       alert(t.donAmountAlert);
       return;
     }
 
-    const idCentruSelectat =
-      donData.adapost === 'oricare' ? null : Number(donData.adapost);
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/donatii`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          numeDonator: donData.nume.trim(),
-          emailDonator: donData.email.trim(),
-          suma: finalAmount,
-          idCentru: idCentruSelectat,
-          esteRecurenta: isRecurring,
-        }),
-      });
-
-      if (response.ok) {
-        setDonSubmitted(true);
-      } else {
-        alert('A apărut o eroare la salvarea donației.');
-      }
-    } catch (error) {
-      console.error('Eroare conexiune backend:', error);
-      alert('Nu s-a putut conecta la server. Verifică dacă backend-ul este pornit.');
+    const idCentruSelectat = Number(donData.adapost);
+    const shelterMatch = centre.find((c) => c.id === idCentruSelectat);
+    if (!donData.adapost || !shelterMatch) {
+      alert(
+        lang === 'en'
+          ? 'Please choose a shelter before continuing.'
+          : 'Trebuie să alegi un adăpost înainte de a continua.'
+      );
+      return;
     }
+
+    navigate('/plata-donatie', {
+      state: {
+        amount: finalAmount,
+        isRecurring,
+        donorName: donData.nume.trim(),
+        donorEmail: donData.email.trim(),
+        shelterId: idCentruSelectat,
+        shelterName: shelterMatch.nume,
+        rawAdapostValue: donData.adapost,
+      },
+    });
   };
 
   const partners = [
@@ -289,8 +305,6 @@ export default function Colaborari() {
       {/*<Header />*/}
 
       <main className="colaborari-container">
-        
-
         {/* ================= HERO SECTION ================= */}
         <section className="colab-hero">
           <div className="colab-hero-left">
@@ -572,193 +586,190 @@ export default function Colaborari() {
               <h3 className="colab-form-title">{t.donFormTitle}</h3>
               <p className="colab-form-subtitle">{t.donFormDesc}</p>
 
-              {donSubmitted ? (
-                <div className="colab-success-alert">
-                  {t.donSuccessMessage}
-                </div>
-              ) : (
-                <form onSubmit={handleDonSubmit}>
-                  <label className="colab-form-label">{t.donLabelAmount}</label>
-                  <div className="colab-chips-group">
-                    <button
-                      type="button"
-                      className={`colab-chip ${selectedAmount === 20 ? 'active' : ''}`}
-                      onClick={() => setSelectedAmount(20)}
-                    >
-                      {t.donChip20}
-                    </button>
-                    <button
-                      type="button"
-                      className={`colab-chip ${selectedAmount === 50 ? 'active' : ''}`}
-                      onClick={() => setSelectedAmount(50)}
-                    >
-                      {t.donChip50}
-                    </button>
-                    <button
-                      type="button"
-                      className={`colab-chip ${selectedAmount === 100 ? 'active' : ''}`}
-                      onClick={() => setSelectedAmount(100)}
-                    >
-                      {t.donChip100}
-                    </button>
-                    <button
-                      type="button"
-                      className={`colab-chip ${selectedAmount === 'custom' ? 'active' : ''}`}
-                      onClick={() => setSelectedAmount('custom')}
-                    >
-                      {t.donChipCustom}
-                    </button>
-                  </div>
-
-                  {selectedAmount === 'custom' && (
-                    <div className="colab-form-group colab-custom-amount-input">
-                      <input
-                        type="number"
-                        min="1"
-                        step="0.01"
-                        className="colab-input"
-                        placeholder={t.donCustomAmountPlaceholder}
-                        value={customAmount}
-                        onChange={(e) =>
-                          setCustomAmount(sanitizeDecimalNumber(e.target.value))
-                        }
-                        autoFocus
-                        required
-                      />
-                    </div>
-                  )}
-
-                  <label className="colab-checkbox-group" style={{ margin: '12px 0 12px 0' }}>
-                    <input
-                      type="checkbox"
-                      className="colab-checkbox"
-                      checked={isRecurring}
-                      onChange={(e) => setIsRecurring(e.target.checked)}
-                    />
-                    <span className="colab-checkbox-text">{t.donRecurringCheckbox}</span>
-                  </label>
-
-                  <div className="colab-transparency-box">
-                    <div className="colab-transparency-header">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="colab-transparency-icon">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="16" x2="12" y2="12"></line>
-                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                      </svg>
-                      <span>
-                        {t.donTransparencyTitle}{' '}
-                        {currentTotalAmount > 0 && <strong className="colab-transparency-total">({currentTotalAmount} RON)</strong>}
-                      </span>
-                    </div>
-                    <div className="colab-transparency-pills">
-                      <div className="colab-transparency-pill shelter">
-                        <span className="colab-pill-pct">{currentTotalAmount > 0 ? `${shelterPct}%` : '~95%'}</span>
-                        <span className="colab-pill-label">{t.donTransparencyShelters}:</span>
-                        <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${shelterVal} RON` : ''}</span>
-                      </div>
-                      <div className="colab-transparency-pill platform">
-                        <span className="colab-pill-pct">3%</span>
-                        <span className="colab-pill-label">{t.donTransparencyPlatform}:</span>
-                        <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${platformVal} RON` : ''}</span>
-                      </div>
-                      <div className="colab-transparency-pill fee">
-                        <span className="colab-pill-pct">{t.donTransparencyNetopiaFormula}</span>
-                        <span className="colab-pill-label">Netopia:</span>
-                        <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${feeVal} RON` : ''}</span>
-                      </div>
-                    </div>
-                    <p className="colab-transparency-desc">
-                      {currentTotalAmount > 0 ? (
-                        lang === 'ro' ? (
-                          <>
-                            Din suma de <strong>{currentTotalAmount} RON</strong>: <strong>{shelterVal} RON</strong> ({shelterPct}%) ajung direct la adăposturi pentru hrana și îngrijirea animalelor, <strong>{platformVal} RON</strong> (3%) susțin mentenanța platformei, iar <strong>{feeVal} RON</strong> acoperă tariful Netopia Payments (1.19% + 0.3 lei/tranzacție).
-                          </>
-                        ) : (
-                          <>
-                            From your donation of <strong>{currentTotalAmount} RON</strong>: <strong>{shelterVal} RON</strong> ({shelterPct}%) goes directly to shelters for animal care and food, <strong>{platformVal} RON</strong> (3%) supports platform operations, and <strong>{feeVal} RON</strong> covers the Netopia Payments fee (1.19% + 0.3 RON/transaction).
-                          </>
-                        )
-                      ) : (
-                        t.donTransparencyDesc
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="colab-form-row-2col">
-                    <div className="colab-form-group">
-                      <label className="colab-form-label" htmlFor="don-nume">
-                        {t.labelFullName}
-                      </label>
-                      <input
-                        id="don-nume"
-                        type="text"
-                        maxLength={100}
-                        className="colab-input"
-                        placeholder={t.placeholderFullName}
-                        value={donData.nume}
-                        onChange={(e) =>
-                          setDonData({
-                            ...donData,
-                            nume: sanitizePersonName(e.target.value),
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                    <div className="colab-form-group">
-                      <label className="colab-form-label" htmlFor="don-email">
-                        {t.labelEmail}
-                      </label>
-                      <input
-                        id="don-email"
-                        type="email"
-                        maxLength={120}
-                        className="colab-input"
-                        placeholder={t.placeholderEmail}
-                        value={donData.email}
-                        onChange={(e) =>
-                          setDonData({
-                            ...donData,
-                            email: sanitizeEmail(e.target.value),
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="colab-form-group">
-                    <label className="colab-form-label" htmlFor="don-adapost">
-                      {t.donLabelShelter}
-                    </label>
-                    <select
-                      id="don-adapost"
-                      className="colab-select"
-                      value={donData.adapost}
-                      onChange={(e) => setDonData({ ...donData, adapost: e.target.value })}
-                    >
-                      <option value="oricare">{t.donShelterAny}</option>
-                      {centre.map((centru) => (
-                        <option key={centru.id} value={String(centru.id)}>
-                          {centru.nume}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="colab-security-note">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                    </svg>
-                    <span>{t.donSecurityNote}</span>
-                  </div>
-
-                  <button type="submit" className="colab-btn-submit-don">
-                    {t.btnSubmitDon}
+              <form onSubmit={handleDonSubmit}>
+                <label className="colab-form-label">{t.donLabelAmount}</label>
+                <div className="colab-chips-group">
+                  <button
+                    type="button"
+                    className={`colab-chip ${selectedAmount === 20 ? 'active' : ''}`}
+                    onClick={() => setSelectedAmount(20)}
+                  >
+                    {t.donChip20}
                   </button>
-                </form>
-              )}
+                  <button
+                    type="button"
+                    className={`colab-chip ${selectedAmount === 50 ? 'active' : ''}`}
+                    onClick={() => setSelectedAmount(50)}
+                  >
+                    {t.donChip50}
+                  </button>
+                  <button
+                    type="button"
+                    className={`colab-chip ${selectedAmount === 100 ? 'active' : ''}`}
+                    onClick={() => setSelectedAmount(100)}
+                  >
+                    {t.donChip100}
+                  </button>
+                  <button
+                    type="button"
+                    className={`colab-chip ${selectedAmount === 'custom' ? 'active' : ''}`}
+                    onClick={() => setSelectedAmount('custom')}
+                  >
+                    {t.donChipCustom}
+                  </button>
+                </div>
+
+                {selectedAmount === 'custom' && (
+                  <div className="colab-form-group colab-custom-amount-input">
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      className="colab-input"
+                      placeholder={t.donCustomAmountPlaceholder}
+                      value={customAmount}
+                      onChange={(e) =>
+                        setCustomAmount(sanitizeDecimalNumber(e.target.value))
+                      }
+                      autoFocus
+                      required
+                    />
+                  </div>
+                )}
+
+                <label className="colab-checkbox-group" style={{ margin: '12px 0 12px 0' }}>
+                  <input
+                    type="checkbox"
+                    className="colab-checkbox"
+                    checked={isRecurring}
+                    onChange={(e) => setIsRecurring(e.target.checked)}
+                  />
+                  <span className="colab-checkbox-text">{t.donRecurringCheckbox}</span>
+                </label>
+
+                <div className="colab-transparency-box">
+                  <div className="colab-transparency-header">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="colab-transparency-icon">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <line x1="12" y1="16" x2="12" y2="12"></line>
+                      <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <span>
+                      {t.donTransparencyTitle}{' '}
+                      {currentTotalAmount > 0 && <strong className="colab-transparency-total">({currentTotalAmount} RON)</strong>}
+                    </span>
+                  </div>
+                  <div className="colab-transparency-pills">
+                    <div className="colab-transparency-pill shelter">
+                      <span className="colab-pill-pct">{currentTotalAmount > 0 ? `${shelterPct}%` : '~95%'}</span>
+                      <span className="colab-pill-label">{t.donTransparencyShelters}:</span>
+                      <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${shelterVal} RON` : ''}</span>
+                    </div>
+                    <div className="colab-transparency-pill platform">
+                      <span className="colab-pill-pct">3%</span>
+                      <span className="colab-pill-label">{t.donTransparencyPlatform}:</span>
+                      <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${platformVal} RON` : ''}</span>
+                    </div>
+                    <div className="colab-transparency-pill fee">
+                      <span className="colab-pill-pct">{t.donTransparencyNetopiaFormula}</span>
+                      <span className="colab-pill-label">Netopia:</span>
+                      <span className="colab-pill-amount">{currentTotalAmount > 0 ? `${feeVal} RON` : ''}</span>
+                    </div>
+                  </div>
+                  <p className="colab-transparency-desc">
+                    {currentTotalAmount > 0 ? (
+                      lang === 'ro' ? (
+                        <>
+                          Din suma de <strong>{currentTotalAmount} RON</strong>: <strong>{shelterVal} RON</strong> ({shelterPct}%) ajung direct la adăposturi pentru hrana și îngrijirea animalelor, <strong>{platformVal} RON</strong> (3%) susțin mentenanța platformei, iar <strong>{feeVal} RON</strong> acoperă tariful Netopia Payments (1.19% + 0.3 lei/tranzacție).
+                        </>
+                      ) : (
+                        <>
+                          From your donation of <strong>{currentTotalAmount} RON</strong>: <strong>{shelterVal} RON</strong> ({shelterPct}%) goes directly to shelters for animal care and food, <strong>{platformVal} RON</strong> (3%) supports platform operations, and <strong>{feeVal} RON</strong> covers the Netopia Payments fee (1.19% + 0.3 RON/transaction).
+                        </>
+                      )
+                    ) : (
+                      t.donTransparencyDesc
+                    )}
+                  </p>
+                </div>
+
+                <div className="colab-form-row-2col">
+                  <div className="colab-form-group">
+                    <label className="colab-form-label" htmlFor="don-nume">
+                      {t.labelFullName}
+                    </label>
+                    <input
+                      id="don-nume"
+                      type="text"
+                      maxLength={100}
+                      className="colab-input"
+                      placeholder={t.placeholderFullName}
+                      value={donData.nume}
+                      onChange={(e) =>
+                        setDonData({
+                          ...donData,
+                          nume: sanitizePersonName(e.target.value),
+                        })
+                      }
+                      required
+                    />
+                  </div>
+                  <div className="colab-form-group">
+                    <label className="colab-form-label" htmlFor="don-email">
+                      {t.labelEmail}
+                    </label>
+                    <input
+                      id="don-email"
+                      type="email"
+                      maxLength={120}
+                      className="colab-input"
+                      placeholder={t.placeholderEmail}
+                      value={donData.email}
+                      onChange={(e) =>
+                        setDonData({
+                          ...donData,
+                          email: sanitizeEmail(e.target.value),
+                        })
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="colab-form-group">
+                  <label className="colab-form-label" htmlFor="don-adapost">
+                    {t.donLabelShelter}
+                  </label>
+                  <select
+                    id="don-adapost"
+                    className="colab-select"
+                    value={donData.adapost}
+                    onChange={(e) => setDonData({ ...donData, adapost: e.target.value })}
+                    required
+                  >
+                    <option value="" disabled>
+                      {lang === 'en' ? 'Choose a shelter' : 'Alege'}
+                    </option>
+                    {centre.map((centru) => (
+                      <option key={centru.id} value={String(centru.id)}>
+                        {centru.nume}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="colab-security-note">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                  <span>{t.donSecurityNote}</span>
+                </div>
+
+                <button type="submit" className="colab-btn-submit-don">
+                  {t.btnSubmitDon}
+                </button>
+              </form>
             </div>
           </div>
         </section>

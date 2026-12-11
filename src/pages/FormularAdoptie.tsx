@@ -15,6 +15,8 @@ import {
   emptyAdopterProfile,
   fetchAdopterProfile,
   readLocalProfile,
+  saveAdopterProfile,
+  writeLocalProfile,
   type AdopterProfile,
 } from '../data/adopterProfile';
 import { getPendingIntents } from '../pendingIntent';
@@ -27,6 +29,7 @@ import './FormularAdoptie.css';
 
 import {
   createAdoptionRequestOnApi,
+  removeVisitIntentFromStorage,
   type CreateAdoptionRequestPayload,
 } from '../features/requests/services/requestsApi';
 
@@ -120,7 +123,7 @@ const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
   { value: '9', label: ['Peste 8 ore', 'Over 8 hours'] },
 ];
 
-const DAYS_PER_WEEK_OPTIONS = ['0', '1', '2', '3', '4', '5', '6', '7'] as const;
+const DAYS_PER_WEEK_OPTIONS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 
 interface LivingConditionsData {
   hasOtherPets: 'yes' | 'no';
@@ -267,15 +270,20 @@ function buildFallbackMonthSchedule(
 function LivingConditionsStep({
   value,
   onChange,
+  disabled = false,
+  headerAction,
   en,
 }: {
   value: LivingConditionsData;
   onChange: (next: LivingConditionsData) => void;
+  disabled?: boolean;
+  headerAction?: React.ReactNode;
   en: boolean;
 }) {
   const t = ([ro, english]: Localized) => (en ? english : ro);
 
   function updatePetLine(index: number, textValue: string) {
+    if (disabled) return;
     const updated = value.petDescriptions.map((item, i) =>
       i === index ? textValue : item
     );
@@ -283,7 +291,7 @@ function LivingConditionsStep({
   }
 
   function addPetLine() {
-    if (value.petDescriptions.length >= 15) return;
+    if (disabled || value.petDescriptions.length >= 15) return;
     onChange({
       ...value,
       petDescriptions: [...value.petDescriptions, ''],
@@ -291,6 +299,7 @@ function LivingConditionsStep({
   }
 
   function removePetLine(index: number) {
+    if (disabled) return;
     const next = value.petDescriptions.filter((_, i) => i !== index);
     onChange({
       ...value,
@@ -301,340 +310,347 @@ function LivingConditionsStep({
   return (
     <div className="living-step">
       {/* Header cu bulina 4 */}
-      <div className="living-step-header">
-        <span className="living-step-badge">4</span>
-        <div>
-          <h2>
-            {t([
-              'Condițiile de trai ale animalului',
-              'Animal living conditions',
-            ])}
-          </h2>
-          <p>
-            {t([
-              'Întrebări universale, aplicabile oricărei specii',
-              'Universal questions applicable to any species',
-            ])}
-          </p>
-        </div>
-      </div>
-
-      {/* Rândul 1: 2 comutatoare Da / Nu */}
-      <div className="living-top-toggles">
-        <div className="living-toggle-group">
-          <span className="living-field-label">
-            {t([
-              'Mai ai și alte animale de companie?',
-              'Do you have any other pets?',
-            ])}
-          </span>
-          <div className="living-segmented" role="group">
-            <button
-              type="button"
-              aria-pressed={value.hasOtherPets === 'yes'}
-              className={value.hasOtherPets === 'yes' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, hasOtherPets: 'yes' })}
-            >
-              {t(['Da', 'Yes'])}
-            </button>
-            <button
-              type="button"
-              aria-pressed={value.hasOtherPets === 'no'}
-              className={value.hasOtherPets === 'no' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, hasOtherPets: 'no' })}
-            >
-              {t(['Nu', 'No'])}
-            </button>
-          </div>
-        </div>
-
-        <div className="living-toggle-group">
-          <span className="living-field-label">
-            {t([
-              'Este primul tău animal din această specie?',
-              'Is this your first pet of this species?',
-            ])}
-          </span>
-          <div className="living-segmented" role="group">
-            <button
-              type="button"
-              aria-pressed={value.isFirstOfSpecies === 'yes'}
-              className={value.isFirstOfSpecies === 'yes' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, isFirstOfSpecies: 'yes' })}
-            >
-              {t(['Da', 'Yes'])}
-            </button>
-            <button
-              type="button"
-              aria-pressed={value.isFirstOfSpecies === 'no'}
-              className={value.isFirstOfSpecies === 'no' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, isFirstOfSpecies: 'no' })}
-            >
-              {t(['Nu', 'No'])}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Caseta condițională când userul alege „Da” la alte animale */}
-      {value.hasOtherPets === 'yes' && (
-        <div className="living-subcard living-pets-box">
-          <div className="living-pets-box-top">
-            <label htmlFor="living-pet-0" className="living-field-label">
+      <div className="adopter-profile-card-header">
+        <div className="adopter-profile-card-heading-group">
+          <span className="adopter-profile-step-circle is-complete">4</span>
+          <div>
+            <h2>
               {t([
-                'Specifică detaliile fiecărui animal (specie, rasă, vârstă, sex, temperament):',
-                'Specify details for each pet (species, breed, age, sex, temperament):',
+                'Condițiile de trai ale animalului',
+                'Animal living conditions',
               ])}
-            </label>
-            <button
-              type="button"
-              className="living-add-pet-link"
-              onClick={addPetLine}
-            >
-              + {t(['Adaugă încă un animal', 'Add another pet'])}
-            </button>
+            </h2>
+            <p className="adopter-profile-card-desc">
+              {t([
+                'Întrebări universale, aplicabile oricărei specii',
+                'Universal questions applicable to any species',
+              ])}
+            </p>
           </div>
+        </div>
+        {headerAction}
+      </div>
 
-          <div className="living-pet-inputs-stack">
-            {value.petDescriptions.map((desc, index) => (
-              <div key={index} className="living-pet-input-row">
-                <input
-                  id={`living-pet-${index}`}
-                  type="text"
-                  maxLength={240}
-                  value={desc}
-                  placeholder={t([
-                    'ex: Pisică, Europeană, 3 ani, Femelă, liniștită',
-                    'e.g. Cat, European Shorthair, 3 years, Female, calm',
-                  ])}
-                  onChange={(e) => updatePetLine(index, e.target.value)}
-                />
-                {value.petDescriptions.length > 1 && (
-                  <button
-                    type="button"
-                    className="living-remove-pet-btn"
-                    onClick={() => removePetLine(index)}
-                    aria-label={t(['Elimină rândul', 'Remove row'])}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="living-sterilized-row">
+      <fieldset
+        disabled={disabled}
+        style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}
+      >
+        {/* Rândul 1: 2 comutatoare Da / Nu */}
+        <div className="living-top-toggles">
+          <div className="living-toggle-group">
             <span className="living-field-label">
               {t([
-                'Sunt sterilizate / castrate?',
-                'Are they neutered / spayed?',
+                'Mai ai și alte animale de companie?',
+                'Do you have any other pets?',
               ])}
             </span>
             <div className="living-segmented" role="group">
               <button
                 type="button"
-                aria-pressed={value.petsSterilized === 'yes'}
-                className={value.petsSterilized === 'yes' ? 'is-active' : ''}
-                onClick={() => onChange({ ...value, petsSterilized: 'yes' })}
+                disabled={disabled}
+                aria-pressed={value.hasOtherPets === 'yes'}
+                className={value.hasOtherPets === 'yes' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, hasOtherPets: 'yes' })}
               >
                 {t(['Da', 'Yes'])}
               </button>
               <button
                 type="button"
-                aria-pressed={value.petsSterilized === 'no'}
-                className={value.petsSterilized === 'no' ? 'is-active' : ''}
-                onClick={() => onChange({ ...value, petsSterilized: 'no' })}
+                disabled={disabled}
+                aria-pressed={value.hasOtherPets === 'no'}
+                className={value.hasOtherPets === 'no' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, hasOtherPets: 'no' })}
               >
                 {t(['Nu', 'No'])}
               </button>
+            </div>
+          </div>
+
+          <div className="living-toggle-group">
+            <span className="living-field-label">
+              {t([
+                'Este primul tău animal din această specie?',
+                'Is this your first pet of this species?',
+              ])}
+            </span>
+            <div className="living-segmented" role="group">
               <button
                 type="button"
-                aria-pressed={value.petsSterilized === 'not_applicable'}
-                className={
-                  value.petsSterilized === 'not_applicable' ? 'is-active' : ''
-                }
-                onClick={() =>
-                  onChange({ ...value, petsSterilized: 'not_applicable' })
-                }
+                disabled={disabled}
+                aria-pressed={value.isFirstOfSpecies === 'yes'}
+                className={value.isFirstOfSpecies === 'yes' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, isFirstOfSpecies: 'yes' })}
               >
-                {t([
-                  'Nu este cazul pentru specie',
-                  'Not applicable for species',
-                ])}
+                {t(['Da', 'Yes'])}
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={value.isFirstOfSpecies === 'no'}
+                className={value.isFirstOfSpecies === 'no' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, isFirstOfSpecies: 'no' })}
+              >
+                {t(['Nu', 'No'])}
               </button>
             </div>
           </div>
         </div>
-      )}
 
-      {/* Cardul „Timpul petrecut singur acasă” */}
-      <div className="living-subcard living-alone-card">
-        <div className="living-alone-title-row">
-          <span className="living-clock-icon" aria-hidden="true">
-            ⏱
-          </span>
-          <h3>
-            {t([
-              'Timpul petrecut singur acasă',
-              'Time spent alone at home',
-            ])}
-          </h3>
-        </div>
-
-        <div className="living-alone-block">
-          <span className="living-field-label">
-            {t([
-              'A. Câte ore pe zi va rămâne animalul singur acasă?',
-              'A. How many hours per day will the pet stay alone at home?',
-            ])}
-          </span>
-          <div className="living-pills-row">
-            {HOURS_ALONE_OPTIONS.map((opt) => {
-              const selected = value.hoursAloneOption === opt.value;
-              return (
+        {/* Caseta condițională când userul alege „Da” la alte animale */}
+        {value.hasOtherPets === 'yes' && (
+          <div className="living-subcard living-pets-box">
+            <div className="living-pets-box-top">
+              <label htmlFor="living-pet-0" className="living-field-label">
+                {t([
+                  'Specifică detaliile fiecărui animal (specie, rasă, vârstă, sex, temperament):',
+                  'Specify details for each pet (species, breed, age, sex, temperament):',
+                ])}
+              </label>
+              {!disabled && (
                 <button
-                  key={opt.value}
                   type="button"
-                  aria-pressed={selected}
-                  className={`living-choice-pill ${selected ? 'is-selected' : ''}`}
+                  className="living-add-pet-link"
+                  onClick={addPetLine}
+                >
+                  + {t(['Adaugă încă un animal', 'Add another pet'])}
+                </button>
+              )}
+            </div>
+
+            <div className="living-pet-inputs-stack">
+              {value.petDescriptions.map((desc, index) => (
+                <div key={index} className="living-pet-input-row">
+                  <input
+                    id={`living-pet-${index}`}
+                    type="text"
+                    disabled={disabled}
+                    maxLength={240}
+                    value={desc}
+                    placeholder={t([
+                      'ex: Pisică, Europeană, 3 ani, Femelă, liniștită',
+                      'e.g. Cat, European Shorthair, 3 years, Female, calm',
+                    ])}
+                    onChange={(e) => updatePetLine(index, e.target.value)}
+                  />
+                  {!disabled && value.petDescriptions.length > 1 && (
+                    <button
+                      type="button"
+                      className="living-remove-pet-btn"
+                      onClick={() => removePetLine(index)}
+                      aria-label={t(['Elimină rândul', 'Remove row'])}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="living-sterilized-row">
+              <span className="living-field-label">
+                {t([
+                  'Sunt sterilizate / castrate?',
+                  'Are they neutered / spayed?',
+                ])}
+              </span>
+              <div className="living-segmented" role="group">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={value.petsSterilized === 'yes'}
+                  className={value.petsSterilized === 'yes' ? 'is-active' : ''}
+                  onClick={() => onChange({ ...value, petsSterilized: 'yes' })}
+                >
+                  {t(['Da', 'Yes'])}
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={value.petsSterilized === 'no'}
+                  className={value.petsSterilized === 'no' ? 'is-active' : ''}
+                  onClick={() => onChange({ ...value, petsSterilized: 'no' })}
+                >
+                  {t(['Nu', 'No'])}
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={value.petsSterilized === 'not_applicable'}
+                  className={
+                    value.petsSterilized === 'not_applicable' ? 'is-active' : ''
+                  }
                   onClick={() =>
-                    onChange({ ...value, hoursAloneOption: opt.value })
+                    onChange({ ...value, petsSterilized: 'not_applicable' })
                   }
                 >
-                  {t(opt.label)}
+                  {t([
+                    'Nu este cazul pentru specie',
+                    'Not applicable for species',
+                  ])}
                 </button>
-              );
-            })}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="living-alone-block">
-          <span className="living-field-label">
-            {t([
-              'B. În câte zile pe săptămână va rămâne singur pentru acest interval?',
-              'B. How many days per week will it stay alone for this interval?',
-            ])}
-          </span>
-          <div className="living-days-row">
-            {DAYS_PER_WEEK_OPTIONS.map((dayCount) => {
-              const selected = value.daysAlonePerWeek === dayCount;
-              return (
-                <button
-                  key={dayCount}
-                  type="button"
-                  aria-pressed={selected}
-                  className={`living-day-pill ${selected ? 'is-selected' : ''}`}
-                  onClick={() =>
-                    onChange({ ...value, daysAlonePerWeek: dayCount })
-                  }
-                >
-                  {dayCount}
-                </button>
-              );
-            })}
-            <span className="living-days-suffix">
-              {t(['zile / săptămână', 'days / week'])}
+        {/* Cardul „Timpul petrecut singur acasă” */}
+        <div className="living-subcard living-alone-card">
+          <div className="living-alone-title-row">
+            <span className="living-clock-icon" aria-hidden="true">
+              ⏱
             </span>
+            <h3>
+              {t([
+                'Timpul petrecut singur acasă',
+                'Time spent alone at home',
+              ])}
+            </h3>
           </div>
-          <p className="living-helper-text">
-            {t([
-              'ex: 5 zile/săptămână dacă lucrezi la birou de luni până vineri.',
-              'e.g. 5 days/week if you work at the office Monday through Friday.',
-            ])}
-          </p>
-        </div>
-      </div>
 
-      {/* Întrebările de sub card */}
-      <div className="living-bottom-fields">
-        <div className="living-text-field">
-          <label htmlFor="living-where-alone" className="living-field-label">
-            {t([
-              'Unde va sta animalul în lipsa ta?',
-              'Where will the pet stay while you are away?',
-            ])}
-          </label>
-          <input
-            id="living-where-alone"
-            type="text"
-            maxLength={300}
-            value={value.whereAlone}
-            placeholder={t([
-              'ex: Acces liber în locuință / într-o cameră dedicată / în țarc sau spațiu securizat adaptat speciei',
-              'e.g. Free indoor access / dedicated room / secure species-appropriate enclosure',
-            ])}
-            onChange={(e) =>
-              onChange({ ...value, whereAlone: e.target.value })
-            }
-          />
-        </div>
+          <div className="living-alone-block">
+            <span className="living-field-label">
+              {t([
+                'A. Câte ore pe zi va rămâne animalul singur acasă?',
+                'A. How many hours per day will the pet stay alone at home?',
+              ])}
+            </span>
+            <div className="living-pills-row">
+              {HOURS_ALONE_OPTIONS.map((opt) => {
+                const selected = value.hoursAloneOption === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={selected}
+                    className={`living-choice-pill ${selected ? 'is-selected' : ''}`}
+                    onClick={() =>
+                      onChange({ ...value, hoursAloneOption: opt.value })
+                    }
+                  >
+                    {t(opt.label)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-        <div className="living-toggle-group">
-          <span className="living-field-label">
-            {t([
-              'Va avea acces în exterior (curte / balcon securizat / volieră) în lipsa ta?',
-              'Will it have outdoor access (yard / secured balcony / aviary) while you are away?',
-            ])}
-          </span>
-          <div className="living-segmented" role="group">
-            <button
-              type="button"
-              aria-pressed={value.outdoorAccess === 'yes'}
-              className={value.outdoorAccess === 'yes' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, outdoorAccess: 'yes' })}
-            >
-              {t(['Da', 'Yes'])}
-            </button>
-            <button
-              type="button"
-              aria-pressed={value.outdoorAccess === 'no'}
-              className={value.outdoorAccess === 'no' ? 'is-active' : ''}
-              onClick={() => onChange({ ...value, outdoorAccess: 'no' })}
-            >
-              {t(['Nu', 'No'])}
-            </button>
+          <div className="living-alone-block">
+            <span className="living-field-label">
+              {t([
+                'B. În câte zile pe săptămână va rămâne singur pentru acest interval?',
+                'B. How many days per week will it stay alone for this interval?',
+              ])}
+            </span>
+            <div className="living-days-row">
+              {DAYS_PER_WEEK_OPTIONS.map((dayCount) => {
+                const selected = value.daysAlonePerWeek === dayCount;
+                return (
+                  <button
+                    key={dayCount}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={selected}
+                    className={`living-day-pill ${selected ? 'is-selected' : ''}`}
+                    onClick={() =>
+                      onChange({ ...value, daysAlonePerWeek: dayCount })
+                    }
+                  >
+                    {dayCount}
+                  </button>
+                );
+              })}
+              <span className="living-days-suffix">
+                {t(['zile / săptămână', 'days / week'])}
+              </span>
+            </div>
+            <p className="living-helper-text">
+              {t([
+                'ex: 5 zile/săptămână dacă lucrezi la birou de luni până vineri.',
+                'e.g. 5 days/week if you work at the office Monday through Friday.',
+              ])}
+            </p>
           </div>
         </div>
 
-        <div className="living-text-field">
-          <label htmlFor="living-where-sleep" className="living-field-label">
-            {t([
-              'Unde va dormi animalul pe timpul nopții?',
-              'Where will the pet sleep at night?',
-            ])}
-          </label>
-          <input
-            id="living-where-sleep"
-            type="text"
-            maxLength={300}
-            value={value.whereSleep}
-            placeholder={t([
-              'ex: În culcușul propriu, în camera de zi sau în spațiul amenajat speciei',
-              'e.g. In its own bed, in the living room, or in a species-adapted area',
-            ])}
-            onChange={(e) =>
-              onChange({ ...value, whereSleep: e.target.value })
-            }
-          />
-        </div>
-      </div>
+        {/* Întrebările de sub card */}
+        <div className="living-bottom-fields">
+          <div className="living-text-field">
+            <label htmlFor="living-where-alone" className="living-field-label">
+              {t([
+                'Unde va sta animalul în lipsa ta?',
+                'Where will the pet stay while you are away?',
+              ])}
+            </label>
+            <input
+              id="living-where-alone"
+              type="text"
+              disabled={disabled}
+              maxLength={300}
+              value={value.whereAlone}
+              placeholder={t([
+                'ex: Acces liber în locuință / într-o cameră dedicată / în țarc sau spațiu securizat adaptat speciei',
+                'e.g. Free indoor access / dedicated room / secure species-appropriate enclosure',
+              ])}
+              onChange={(e) =>
+                onChange({ ...value, whereAlone: e.target.value })
+              }
+            />
+          </div>
 
-      {/* Bifa de salvare în cont */}
-      <label className="living-save-account-check">
-        <input
-          type="checkbox"
-          checked={value.saveToAccount}
-          onChange={(e) =>
-            onChange({ ...value, saveToAccount: e.target.checked })
-          }
-        />
-        <span>
-          {t([
-            'Salvează eventualele modificări și în profilul contului meu',
-            'Save any changes to my account profile as well',
-          ])}
-        </span>
-      </label>
+          <div className="living-toggle-group">
+            <span className="living-field-label">
+              {t([
+                'Va avea acces în exterior (curte / balcon securizat / volieră) în lipsa ta?',
+                'Will it have outdoor access (yard / secured balcony / aviary) while you are away?',
+              ])}
+            </span>
+            <div className="living-segmented" role="group">
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={value.outdoorAccess === 'yes'}
+                className={value.outdoorAccess === 'yes' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, outdoorAccess: 'yes' })}
+              >
+                {t(['Da', 'Yes'])}
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={value.outdoorAccess === 'no'}
+                className={value.outdoorAccess === 'no' ? 'is-active' : ''}
+                onClick={() => onChange({ ...value, outdoorAccess: 'no' })}
+              >
+                {t(['Nu', 'No'])}
+              </button>
+            </div>
+          </div>
+
+          <div className="living-text-field">
+            <label htmlFor="living-where-sleep" className="living-field-label">
+              {t([
+                'Unde va dormi animalul pe timpul nopții?',
+                'Where will the pet sleep at night?',
+              ])}
+            </label>
+            <input
+              id="living-where-sleep"
+              type="text"
+              disabled={disabled}
+              maxLength={300}
+              value={value.whereSleep}
+              placeholder={t([
+                'ex: În culcușul propriu, în camera de zi sau în spațiul amenajat speciei',
+                'e.g. In its own bed, in the living room, or in a species-adapted area',
+              ])}
+              onChange={(e) =>
+                onChange({ ...value, whereSleep: e.target.value })
+              }
+            />
+          </div>
+        </div>
+      </fieldset>
     </div>
   );
 }
@@ -1239,9 +1255,34 @@ function VisitForm({
   const [mode, setMode] = useState<'blank' | 'account' | 'draft'>(
     stored ? 'draft' : fromAccount.autofill === 'yes' ? 'account' : 'blank'
   );
+  const [editingStep, setEditingStep] = useState<Record<number, boolean>>({});
+  const [saveStepToProfile, setSaveStepToProfile] = useState<
+    Record<number, boolean>
+  >(() => {
+    const defaultChecked =
+      (stored ? 'draft' : fromAccount.autofill === 'yes' ? 'account' : 'blank') === 'account';
+    return {
+      0: defaultChecked,
+      1: defaultChecked,
+      2: defaultChecked,
+      3: defaultChecked,
+      4: defaultChecked,
+    };
+  });
+  const [savingSection, setSavingSection] = useState(false);
+  const [stepSavedNotice, setStepSavedNotice] = useState<number | null>(null);
   const [animalInfo, setAnimalInfo] = useState<Record<string, unknown> | null>(
     null
   );
+  const [sheltersList, setSheltersList] = useState<
+    Array<{
+      id?: number;
+      name?: string;
+      address?: string | null;
+      city?: string | null;
+      county?: string | null;
+    }>
+  >([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const stepNavigation = useRef<HTMLElement>(null);
 
@@ -1278,6 +1319,13 @@ function VisitForm({
           setLiving(buildInitialLiving(nextProf));
           setEmail(prefill ? user.email : '');
           setMode(prefill ? 'account' : 'blank');
+          setSaveStepToProfile({
+            0: prefill,
+            1: prefill,
+            2: prefill,
+            3: prefill,
+            4: prefill,
+          });
         }
       });
     return () => controller.abort();
@@ -1297,13 +1345,36 @@ function VisitForm({
     return () => controller.abort();
   }, [animalId]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/shelters`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data)) {
+          setSheltersList(data);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   function switchMode(next: 'blank' | 'account') {
     changedSource.current = true;
     const nextProf = next === 'account' ? fromAccount : emptyAdopterProfile();
+    const isAcc = next === 'account';
     setProfile(nextProf);
-    setLiving(buildInitialLiving(nextProf));
-    setEmail(next === 'account' ? user.email : '');
+    setLiving({ ...buildInitialLiving(nextProf), saveToAccount: isAcc });
+    setEmail(isAcc ? user.email : '');
     setMode(next);
+    setEditingStep({});
+    setSaveStepToProfile({
+      0: isAcc,
+      1: isAcc,
+      2: isAcc,
+      3: isAcc,
+      4: isAcc,
+    });
+    setStepSavedNotice(null);
     setNotice(undefined);
   }
   function update<K extends keyof AdopterProfile>(
@@ -1312,6 +1383,7 @@ function VisitForm({
   ) {
     changedSource.current = true;
     setProfile((current) => ({ ...current, [key]: value }));
+    setStepSavedNotice(null);
     setNotice(undefined);
   }
   function updateLiving(next: LivingConditionsData) {
@@ -1338,59 +1410,212 @@ function VisitForm({
               }))
           : [],
     }));
+    setStepSavedNotice(null);
     setNotice(undefined);
   }
+
+  const isCurrentStepDirty = useMemo(() => {
+    if (mode !== 'account' || step > 4) return false;
+    if (step === 3) {
+      return (
+        JSON.stringify(living) !==
+        JSON.stringify(buildInitialLiving(fromAccount))
+      );
+    }
+    const currentSection = questionnaire[step];
+    if (!currentSection) return false;
+    for (const field of currentSection.fields) {
+      if (field.key === 'email') continue;
+      if (
+        JSON.stringify(profile[field.key]) !==
+        JSON.stringify(fromAccount[field.key])
+      ) {
+        return true;
+      }
+    }
+    if (
+      currentSection.id === 'contact' &&
+      profile.phonePrefix !== fromAccount.phonePrefix
+    ) {
+      return true;
+    }
+    return false;
+  }, [mode, step, living, profile, fromAccount]);
+
+  async function persistCurrentStepToProfile(
+    stepIndex: number,
+    closeAfter = false
+  ) {
+    if (stepIndex > 4) return;
+    if (mode === 'account' && !editingStep[stepIndex]) return;
+
+    if (!saveStepToProfile[stepIndex]) {
+      if (closeAfter && mode === 'account') {
+        setEditingStep((prev) => ({ ...prev, [stepIndex]: false }));
+      }
+      return;
+    }
+
+    const currentSection = questionnaire[stepIndex];
+    const mergedProfile: AdopterProfile = { ...fromAccount };
+
+    if (stepIndex === 3) {
+      mergedProfile.otherPets = living.hasOtherPets;
+      mergedProfile.hoursAlone = living.hoursAloneOption;
+      mergedProfile.currentPets =
+        living.hasOtherPets === 'yes'
+          ? living.petDescriptions
+              .filter((line) => line.trim() !== '')
+              .map((line) => ({
+                species: line.trim(),
+                breed: '',
+                age: '',
+                sex: '',
+                sterilized:
+                  living.petsSterilized === 'not_applicable'
+                    ? ''
+                    : living.petsSterilized,
+                temperament: '',
+              }))
+          : [];
+      try {
+        localStorage.setItem(
+          `fureverhome_living_conditions_${user.email}`,
+          JSON.stringify({
+            hasOtherPets: living.hasOtherPets,
+            isFirstOfSpecies: living.isFirstOfSpecies,
+            petDescriptions: living.petDescriptions,
+            petsSterilized: living.petsSterilized,
+            hoursAloneOption: living.hoursAloneOption,
+            daysAlonePerWeek: living.daysAlonePerWeek,
+            whereAlone: living.whereAlone,
+            outdoorAccess: living.outdoorAccess,
+            whereSleep: living.whereSleep,
+          })
+        );
+      } catch {
+        // ignoră erorile de storage
+      }
+    } else if (currentSection) {
+      for (const field of currentSection.fields) {
+        if (field.key === 'email') continue;
+        (mergedProfile as Record<string, unknown>)[field.key] =
+          profile[field.key];
+      }
+      if (currentSection.id === 'contact') {
+        mergedProfile.phonePrefix = profile.phonePrefix;
+      }
+    }
+
+    setSavingSection(true);
+    try {
+      writeLocalProfile(user.email, mergedProfile);
+      setFromAccount(mergedProfile);
+      if (csrfToken) {
+        try {
+          const controller = new AbortController();
+          await saveAdopterProfile(mergedProfile, csrfToken, controller.signal);
+        } catch {
+          // salvarea locală rămâne activă dacă sincronizarea eșuează
+        }
+      }
+      if (closeAfter) {
+        setEditingStep((prev) => ({ ...prev, [stepIndex]: false }));
+        setStepSavedNotice(stepIndex);
+      }
+    } finally {
+      setSavingSection(false);
+    }
+  }
+
   function goTo(next: number) {
     changedSource.current = true;
     setStep(next);
     setNotice(undefined);
+    setStepSavedNotice(null);
     setSlotError('');
     requestAnimationFrame(() => heading.current?.focus());
   }
 
-  function saveDraftLocal() {
-    changedSource.current = true;
-    try {
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          ...visit,
-          step,
-          profile,
-          living,
-          email,
-        } satisfies VisitDraft)
-      );
-      if (living.saveToAccount) {
-        try {
-          const existingLocal = readLocalProfile(user.email);
-          localStorage.setItem(
-            `fureverhome_adopter_profile_${user.email}`,
-            JSON.stringify({ ...existingLocal, ...profile })
-          );
-        } catch {
-          // ignoră erorile de storage
-        }
-      }
-      setNotice('saved');
-    } catch {
-      setNotice('error');
+  const context = { ...state?.animal, ...animalInfo };
+  const pending = getPendingIntents().find(
+    (intent) => intent.type === 'visit' && String(intent.animalId) === animalId
+  );
+  const animal =
+    text(context.name, context.nume, pending?.animalName) ||
+    t(['Animalul ales', 'Selected animal']);
+  const shelter = text(
+    context.shelter,
+    context.shelterName,
+    context.numeCentru,
+    pending?.shelterName
+  );
+
+  const matchedShelter = useMemo(() => {
+    if (!sheltersList.length) return null;
+    const rawShelterId = Number(
+      context.shelterId ?? context.idCentru ?? context.id_centru
+    );
+    if (Number.isFinite(rawShelterId) && rawShelterId > 0) {
+      const byId = sheltersList.find((s) => Number(s.id) === rawShelterId);
+      if (byId) return byId;
     }
-  }
+    const normalizedTarget = shelter
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '');
+    if (!normalizedTarget) return null;
+    return (
+      sheltersList.find(
+        (s) =>
+          (s.name ?? '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/\p{M}/gu, '') === normalizedTarget
+      ) ?? null
+    );
+  }, [sheltersList, context.shelterId, context.idCentru, context.id_centru, shelter]);
+
+  const shelterDbLocation = useMemo(() => {
+    if (!matchedShelter) return '';
+    const addr = (matchedShelter.address ?? '').trim();
+    const locality = [matchedShelter.city, matchedShelter.county]
+      .map((v) => (v ?? '').trim())
+      .filter(Boolean)
+      .join(', ');
+    if (
+      addr &&
+      locality &&
+      !addr
+        .toLowerCase()
+        .includes(matchedShelter.city?.trim().toLowerCase() || '___')
+    ) {
+      return `${addr}, ${locality}`;
+    }
+    return addr || locality;
+  }, [matchedShelter]);
+
+  const location = text(
+    context.shelterAddress,
+    context.shelterLocation,
+    context.address,
+    shelterDbLocation,
+    context.location
+  );
 
   async function save() {
     changedSource.current = true;
     try {
-      if (living.saveToAccount) {
-        try {
-          const existingLocal = readLocalProfile(user.email);
-          localStorage.setItem(
-            `fureverhome_adopter_profile_${user.email}`,
-            JSON.stringify({ ...existingLocal, ...profile })
-          );
-        } catch {
-          // ignoră erorile de storage
-        }
+      const anyStepSavedToProfile = [0, 1, 2, 3, 4].some(
+        (idx) =>
+          saveStepToProfile[idx] &&
+          (mode !== 'account' || Boolean(editingStep[idx]))
+      );
+
+      if (anyStepSavedToProfile) {
+        writeLocalProfile(user.email, fromAccount);
       }
 
       const rawAnimalId =
@@ -1424,6 +1649,7 @@ function VisitForm({
         return;
       }
 
+      removeVisitIntentFromStorage(rawAnimalId, animal);
       sessionStorage.removeItem(storageKey);
       navigate('/cereri-adoptie');
     } catch {
@@ -1431,7 +1657,7 @@ function VisitForm({
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === 5 && (!visit.date || !visit.time)) {
       setSlotError(
@@ -1442,30 +1668,17 @@ function VisitForm({
       );
       return;
     }
+    if (step <= 4) {
+      await persistCurrentStepToProfile(step);
+    }
     if (step < steps.length - 1) goTo(step + 1);
     else save();
   }
 
-  const context = { ...state?.animal, ...animalInfo };
-  const pending = getPendingIntents().find(
-    (intent) => intent.type === 'visit' && String(intent.animalId) === animalId
-  );
-  const animal =
-    text(context.name, context.nume, pending?.animalName) ||
-    t(['Animalul ales', 'Selected animal']);
-  const shelter = text(
-    context.shelter,
-    context.shelterName,
-    context.numeCentru,
-    pending?.shelterName
-  );
-  const location = text(
-    context.shelterAddress,
-    context.shelterLocation,
-    context.address,
-    context.location
-  );
   const section = questionnaire[step];
+  const isAccountMode = mode === 'account';
+  const isCurrentStepLocked =
+    isAccountMode && step <= 4 && !editingStep[step];
   const requiredContact = new Set([
     'firstName',
     'lastName',
@@ -1499,6 +1712,74 @@ function VisitForm({
             ] as const),
     };
   }
+
+  const renderEditSectionButton = () => {
+    if (!isAccountMode || step > 4) return null;
+    if (!editingStep[step]) {
+      return (
+        <div className="adopter-profile-card-controls">
+          <button
+            type="button"
+            className="adopter-profile-modify-btn"
+            disabled={savingSection}
+            onClick={() => {
+              setStepSavedNotice(null);
+              setEditingStep((prev) => ({ ...prev, [step]: true }));
+            }}
+          >
+            <span>✎</span>
+            <span>{en ? 'Edit details' : 'Modifică datele'}</span>
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="adopter-profile-card-controls">
+        <div className="adopter-profile-edit-controls">
+          <button
+            type="button"
+            className="adopter-profile-cancel-btn"
+            disabled={savingSection}
+            onClick={() => {
+              setStepSavedNotice(null);
+              setEditingStep((prev) => ({ ...prev, [step]: false }));
+              if (step === 3) {
+                setLiving(buildInitialLiving(fromAccount));
+              } else if (section) {
+                setProfile((current) => {
+                  const reverted = { ...current };
+                  for (const field of section.fields) {
+                    if (field.key === 'email') continue;
+                    (reverted as Record<string, unknown>)[field.key] =
+                      fromAccount[field.key];
+                  }
+                  reverted.phonePrefix = fromAccount.phonePrefix;
+                  return reverted;
+                });
+                if (section.id === 'contact') setEmail(user.email);
+              }
+            }}
+          >
+            {en ? 'Cancel' : 'Anulează'}
+          </button>
+          <button
+            type="button"
+            className="adopter-profile-save-btn"
+            disabled={!isCurrentStepDirty || savingSection}
+            onClick={() => persistCurrentStepToProfile(step, true)}
+          >
+            {savingSection
+              ? en
+                ? 'Saving…'
+                : 'Se salvează…'
+              : en
+                ? '✓ Save changes'
+                : '✓ Salvează modificările'}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="adopter-profile-page preadoption-page">
@@ -1566,16 +1847,55 @@ function VisitForm({
                 <LivingConditionsStep
                   value={living}
                   onChange={updateLiving}
+                  disabled={isCurrentStepLocked || savingSection}
+                  headerAction={renderEditSectionButton()}
                   en={en}
                 />
+                {stepSavedNotice === 3 && (
+                  <div
+                    role="status"
+                    className="adopter-profile-section-notice is-success"
+                  >
+                    {en
+                      ? '✓ Changes saved to your profile.'
+                      : '✓ Modificările au fost salvate.'}
+                  </div>
+                )}
               </div>
             ) : section ? (
               <>
-                <h2 id="preadoption-step-title" ref={heading} tabIndex={-1}>
-                  {t(section.title)}
-                </h2>
-                <p>{t(section.description)}</p>
-                <fieldset className="preadoption-fields">
+                <div className="adopter-profile-card-header">
+                  <div className="adopter-profile-card-heading-group">
+                    <span className="adopter-profile-step-circle is-complete">
+                      {step + 1}
+                    </span>
+                    <div>
+                      <h2 id="preadoption-step-title" ref={heading} tabIndex={-1}>
+                        {t(section.title)}
+                      </h2>
+                      <p className="adopter-profile-card-desc">
+                        {t(section.description)}
+                      </p>
+                    </div>
+                  </div>
+                  {renderEditSectionButton()}
+                </div>
+
+                {stepSavedNotice === step && (
+                  <div
+                    role="status"
+                    className="adopter-profile-section-notice is-success"
+                  >
+                    {en
+                      ? '✓ Changes saved to your profile.'
+                      : '✓ Modificările au fost salvate.'}
+                  </div>
+                )}
+
+                <fieldset
+                  className="preadoption-fields"
+                  disabled={isCurrentStepLocked || savingSection}
+                >
                   <div className="adopter-profile-fields">
                     {section.fields
                       .filter((field) => isApplicable(field, profile))
@@ -1742,6 +2062,40 @@ function VisitForm({
                 </aside>
               </div>
             )}
+
+            {step <= 4 && (
+              <label className="living-save-account-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(saveStepToProfile[step])}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setSaveStepToProfile((prev) => ({
+                      ...prev,
+                      [step]: checked,
+                    }));
+                    if (step === 3) {
+                      setLiving((prev) => ({
+                        ...prev,
+                        saveToAccount: checked,
+                      }));
+                    }
+                  }}
+                />
+                <span>
+                  {isAccountMode
+                    ? t([
+                        'Salvează datele și în profilul meu',
+                        'Save details to my profile as well',
+                      ])
+                    : t([
+                        'Actualizează datele din profilul meu cu aceste informații',
+                        'Replace my profile details with this information',
+                      ])}
+                </span>
+              </label>
+            )}
+
             <div className="preadoption-actions">
               {step > 0 && (
                 <button
@@ -1750,15 +2104,6 @@ function VisitForm({
                   onClick={() => goTo(step - 1)}
                 >
                   {t(['Înapoi', 'Back'])}
-                </button>
-              )}
-              {step < 6 && (
-                <button
-                  className="preadoption-secondary"
-                  type="button"
-                  onClick={saveDraftLocal}
-                >
-                  {t(['Salvează ciorna', 'Save draft'])}
                 </button>
               )}
               <button type="submit" className="preadoption-primary">
@@ -1772,15 +2117,10 @@ function VisitForm({
                 className="preadoption-note"
                 role={notice === 'error' ? 'alert' : 'status'}
               >
-                {notice === 'saved'
-                  ? t([
-                      'Ciorna a fost salvată în această filă.',
-                      'Draft saved in this tab.',
-                    ])
-                  : t([
-                      'Cererea nu a putut fi trimisă.',
-                      'Could not submit the request.',
-                    ])}
+                {t([
+                  'Cererea nu a putut fi trimisă.',
+                  'Could not submit the request.',
+                ])}
               </p>
             )}
           </section>

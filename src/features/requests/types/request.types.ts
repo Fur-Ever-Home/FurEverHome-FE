@@ -18,6 +18,8 @@ export interface AdoptionRequestItem {
   reviewNote?: string;
   approvedNote?: string;
   applicantNotes?: string;
+  applicantDetails?: string;
+  signatureName?: string;
 }
 
 export interface ShelterContactInfo {

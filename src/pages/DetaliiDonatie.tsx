@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer";
 import FloatingBtn from "../components/floating-btn";
 import dogIcon from "../assets/dog-icon.svg";
+import { API_BASE_URL } from "../config";
 import { useAuthSession } from "../useAuthSession";
 import "./DetaliiDonatie.css";
 
@@ -48,6 +49,28 @@ const CARDS_LIST_STORAGE_KEY = "fureverhome_saved_cards_list";
 
 const AMOUNT_PRESETS = [30, 50, 75, 100, 150];
 
+function calculateDonationBreakdown(totalAmount: number) {
+  const safeTotal = Number.isFinite(totalAmount) && totalAmount > 0 ? totalAmount : 0;
+  const netopiaFee =
+    safeTotal > 0 ? Math.round((safeTotal * 0.0119 + 0.3) * 100) / 100 : 0;
+  const platformFee =
+    safeTotal > 0 ? Math.round(safeTotal * 0.03 * 100) / 100 : 0;
+  const shelterAmount =
+    safeTotal > 0
+      ? Math.max(0, Math.round((safeTotal - netopiaFee - platformFee) * 100) / 100)
+      : 0;
+  const shelterPct =
+    safeTotal > 0 ? ((shelterAmount / safeTotal) * 100).toFixed(1) : "95.2";
+
+  return {
+    total: safeTotal,
+    netopiaFee,
+    platformFee,
+    shelterAmount,
+    shelterPct,
+  };
+}
+
 function getDatePlusMonthsFormatted(monthsToAdd: number): string {
   const date = new Date();
   date.setMonth(date.getMonth() + monthsToAdd);
@@ -68,7 +91,9 @@ function formatTodayFormatted(): string {
 
 function readStoredDonations(): DonationRecord[] {
   try {
-    const raw = sessionStorage.getItem(DONATIONS_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(DONATIONS_STORAGE_KEY) ||
+      sessionStorage.getItem(DONATIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -79,7 +104,10 @@ function readStoredDonations(): DonationRecord[] {
 
 function writeStoredDonations(items: DonationRecord[]): void {
   try {
-    sessionStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(items));
+    const serialized = JSON.stringify(items);
+    localStorage.setItem(DONATIONS_STORAGE_KEY, serialized);
+    sessionStorage.setItem(DONATIONS_STORAGE_KEY, serialized);
+    window.dispatchEvent(new Event("storage"));
   } catch {
     // ignoră erorile de storage
   }
@@ -116,7 +144,9 @@ export default function DetaliiDonatie() {
 
   const initialCardLabel = useMemo(() => {
     try {
-      const fromStorage = sessionStorage.getItem(ACTIVE_CARD_LABEL_KEY);
+      const fromStorage =
+        localStorage.getItem(ACTIVE_CARD_LABEL_KEY) ||
+        sessionStorage.getItem(ACTIVE_CARD_LABEL_KEY);
       if (fromStorage && fromStorage.trim()) return fromStorage.trim();
     } catch {
       // ignoră
@@ -128,6 +158,8 @@ export default function DetaliiDonatie() {
       "Visa •••• 4242"
     );
   }, [location.state]);
+
+  const [dbAnimalsById, setDbAnimalsById] = useState<Record<string, any>>({});
 
   const [donations, setDonations] = useState<DonationRecord[]>(() => {
     const stateObj = (location.state as any) || {};
@@ -145,8 +177,8 @@ export default function DetaliiDonatie() {
       const amount = Number(item.amount) > 0 ? Math.round(Number(item.amount)) : 50;
       const frequency: "monthly" | "once" =
         item.frequency === "once" ? "once" : "monthly";
-      const animalName = item.animalName || "Barika";
-      const shelterName = item.shelterName || "Fundația Sky";
+      const animalName = item.animalName || "Animal susținut";
+      const shelterName = item.shelterName || "Adăpost partener";
       const id = String(item.id || item.receiptNumber || `don-${animalName.toLowerCase()}`);
 
       const exists = merged.some(
@@ -164,24 +196,26 @@ export default function DetaliiDonatie() {
           animalName,
           animalImage: item.animalImage || dogIcon,
           shelterName,
-          detailsLine:
-            item.detailsLine || `Femelă · 13 ani · Talie medie · ${shelterName}`,
-          description:
-            item.description ||
-            "Senior blând cu afecțiune cardiacă cronică — tratament zilnic și cazare încălzită.",
-          badgeLabel: item.badgeLabel || "Cazare permanentă",
+          detailsLine: item.detailsLine || `${shelterName}`,
+          description: item.description || "",
+          badgeLabel: item.badgeLabel || "Adopție la distanță",
           amount,
           currency: item.currency || "RON",
           frequency,
-          status: item.status === "paused" || item.status === "stopped" ? item.status : "active",
+          status:
+            item.status === "paused" || item.status === "stopped"
+              ? item.status
+              : item.status === "cancelled"
+                ? "stopped"
+                : "active",
           statusBadge:
             item.statusBadge || (frequency === "monthly" ? "Activă" : "Finalizată"),
           nextPaymentDate:
             item.nextPaymentDate ||
             (frequency === "monthly" ? getDatePlusMonthsFormatted(1) : undefined),
           totalDonated: Number(item.totalDonated ?? item.amount) || amount,
-          monthlyGoal: Number(item.monthlyGoal) > 0 ? Number(item.monthlyGoal) : 500,
-          monthlyRaised: Number(item.monthlyRaised) >= 0 ? Number(item.monthlyRaised) : 100,
+          monthlyGoal: Number(item.monthlyGoal) > 0 ? Number(item.monthlyGoal) : 0,
+          monthlyRaised: Number(item.monthlyRaised) >= 0 ? Number(item.monthlyRaised) : amount,
           cardLabel: item.cardLabel || initialCardLabel,
           receiptNumber: item.receiptNumber || item.id || "FH-2026-9860",
           dateLabel: item.dateLabel || formatTodayFormatted(),
@@ -199,9 +233,28 @@ export default function DetaliiDonatie() {
     return merged;
   });
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/animals`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (controller.signal.aborted || !Array.isArray(list)) return;
+        const map: Record<string, any> = {};
+        for (const a of list) {
+          if (a?.id != null) map[String(a.id)] = a;
+          if (a?.name) map[`name:${String(a.name).trim().toLowerCase()}`] = a;
+        }
+        setDbAnimalsById(map);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const [cards, setCards] = useState<SavedCardItem[]>(() => {
     try {
-      const raw = sessionStorage.getItem(CARDS_LIST_STORAGE_KEY);
+      const raw =
+        localStorage.getItem(CARDS_LIST_STORAGE_KEY) ||
+        sessionStorage.getItem(CARDS_LIST_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -551,24 +604,66 @@ export default function DetaliiDonatie() {
                   const isStopped = donation.status === "stopped";
                   const isEditing = editingDonationId === donation.id;
 
-                  const goal = Number(donation.monthlyGoal) > 0 ? Number(donation.monthlyGoal) : 500;
-                  const raised =
-                    Number(donation.monthlyRaised) >= 0 ? Number(donation.monthlyRaised) : 100;
-                  const percent = Math.min(100, Math.max(0, Math.round((raised / goal) * 100)));
+                  const dbAnimal =
+                    dbAnimalsById[String(donation.animalId)] ||
+                    dbAnimalsById[`name:${donation.animalName.trim().toLowerCase()}`];
+
+                  const activeAmount = isEditing
+                    ? Math.max(0, Number(draftAmountInput.replace(",", ".")) || 0)
+                    : Number(donation.amount) || 0;
+
+                  const breakdown = calculateDonationBreakdown(activeAmount);
+
+                  const goal = Number(
+                    dbAnimal?.monthlyGoal ??
+                      dbAnimal?.necesarLunar ??
+                      dbAnimal?.targetAmount ??
+                      donation.monthlyGoal ??
+                      0
+                  );
+                  const baseRaised = Number(
+                    dbAnimal?.monthlyRaised ??
+                      dbAnimal?.sumaStransa ??
+                      dbAnimal?.currentAmount ??
+                      donation.monthlyRaised ??
+                      0
+                  );
+                  const raised = Math.max(0, baseRaised + (activeAmount - donation.amount));
+                  const percent =
+                    goal > 0
+                      ? Math.min(100, Math.max(0, Math.round((raised / goal) * 100)))
+                      : 0;
+
+                  const detailsText =
+                    donation.detailsLine ||
+                    [
+                      dbAnimal?.gender || dbAnimal?.sex,
+                      dbAnimal?.age,
+                      dbAnimal?.size ? `Talie ${String(dbAnimal.size).toLowerCase()}` : null,
+                      dbAnimal?.shelter || donation.shelterName,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+
+                  const descriptionText =
+                    donation.description ||
+                    dbAnimal?.description ||
+                    dbAnimal?.descriere ||
+                    "";
 
                   const topPillText = isMonthly
                     ? isPaused
-                      ? `În pauză · ${donation.amount} RON/lună`
+                      ? `În pauză · ${activeAmount} RON/lună`
                       : isStopped
-                        ? `Oprit · ${donation.amount} RON/lună`
-                        : `Recurent · ${donation.amount} RON/lună`
-                    : `Donație unică · ${donation.amount} RON`;
+                        ? `Oprit · ${activeAmount} RON/lună`
+                        : `Recurent · ${activeAmount} RON/lună`
+                    : `Donație unică · ${activeAmount} RON`;
 
                   return (
                     <article key={donation.id} className="supported-animal-card">
                       <div className="supported-animal-media">
                         <img
-                          src={donation.animalImage || dogIcon}
+                          src={donation.animalImage || dbAnimal?.imageUrl || dogIcon}
                           alt={donation.animalName}
                           className="supported-animal-photo"
                           onError={(e) => {
@@ -586,35 +681,61 @@ export default function DetaliiDonatie() {
                         </span>
 
                         <span className="supported-category-badge">
-                          {donation.badgeLabel || "Cazare permanentă"}
+                          {donation.badgeLabel || dbAnimal?.specialNeed || "Adopție la distanță"}
                         </span>
                       </div>
 
                       <div className="supported-animal-body">
                         <h2 className="supported-animal-name">{donation.animalName}</h2>
-                        <p className="supported-animal-meta">
-                          {donation.detailsLine ||
-                            `Femelă · 13 ani · Talie medie · ${donation.shelterName}`}
-                        </p>
+                        <p className="supported-animal-meta">{detailsText}</p>
 
-                        <div className="supported-animal-note-box">
-                          <p>
-                            {donation.description ||
-                              "Senior blând cu afecțiune cardiacă cronică — tratament zilnic și cazare încălzită."}
+                        {descriptionText && (
+                          <div className="supported-animal-note-box">
+                            <p>{descriptionText}</p>
+                          </div>
+                        )}
+
+                        {goal > 0 && (
+                          <>
+                            <div className="supported-goal-row">
+                              <span>{percent}% din necesarul lunar acoperit</span>
+                              <strong>
+                                {raised} / {goal} RON
+                              </strong>
+                            </div>
+                            <div className="supported-goal-track">
+                              <div
+                                className="supported-goal-fill"
+                                style={{ width: `${percent}%` }}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {/* Secțiune informare comisioane din pagina Colaborări */}
+                        <div
+                          className="supported-animal-note-box"
+                          style={{ marginTop: "12px", background: "#FAF6EE" }}
+                        >
+                          <p style={{ margin: "0 0 6px", fontWeight: 700, fontSize: "12.5px" }}>
+                            Transparența donației ({activeAmount} RON):
                           </p>
-                        </div>
-
-                        <div className="supported-goal-row">
-                          <span>{percent}% din necesarul lunar acoperit</span>
-                          <strong>
-                            {raised} / {goal} RON
-                          </strong>
-                        </div>
-                        <div className="supported-goal-track">
-                          <div
-                            className="supported-goal-fill"
-                            style={{ width: `${percent}%` }}
-                          />
+                          <div style={{ display: "flex", flexDirection: "column", gap: "3px", fontSize: "12.5px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                              <span>Ajung efectiv la adăpost ({breakdown.shelterPct}%):</span>
+                              <strong style={{ color: "#2D7A47" }}>
+                                {breakdown.shelterAmount.toFixed(2)} RON
+                              </strong>
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                              <span>Comision platformă (3%):</span>
+                              <strong>{breakdown.platformFee.toFixed(2)} RON</strong>
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                              <span>Procesator plăți Netopia (1.19% + 0.30 lei):</span>
+                              <strong>{breakdown.netopiaFee.toFixed(2)} RON</strong>
+                            </div>
+                          </div>
                         </div>
 
                         <hr className="supported-divider" />
@@ -624,13 +745,13 @@ export default function DetaliiDonatie() {
                             <div className="supported-meta-line">
                               <span>Următoarea debitare:</span>
                               <strong>
-                                {isStopped ? "Oprit" : donation.nextPaymentDate || "6 Ian 2027"}
+                                {isStopped ? "Oprit" : donation.nextPaymentDate || "—"}
                               </strong>
                             </div>
                           ) : (
                             <div className="supported-meta-line">
                               <span>Tip contribuție:</span>
-                              <strong>O singură dată ({donation.amount} RON)</strong>
+                              <strong>O singură dată ({activeAmount} RON)</strong>
                             </div>
                           )}
 
@@ -894,37 +1015,44 @@ export default function DetaliiDonatie() {
               </div>
             ) : (
               <div className="history-list-stack">
-                {donations.map((item) => (
-                  <div key={item.id} className="history-row-card">
-                    <div>
-                      <div className="history-row-title">
-                        <strong>{item.animalName}</strong>
-                        <span>· {item.shelterName}</span>
-                        <span className="history-receipt-code">
-                          Chitanță: {item.receiptNumber || item.id}
+                {donations.map((item) => {
+                  const breakdown = calculateDonationBreakdown(item.amount);
+                  return (
+                    <div key={item.id} className="history-row-card">
+                      <div>
+                        <div className="history-row-title">
+                          <strong>{item.animalName}</strong>
+                          <span>· {item.shelterName}</span>
+                          <span className="history-receipt-code">
+                            Chitanță: {item.receiptNumber || item.id}
+                          </span>
+                        </div>
+                        <p className="history-row-sub">
+                          {item.dateLabel || formatTodayFormatted()} ·{" "}
+                          {item.frequency === "monthly" ? "Donație lunară" : "Donație unică"} ·{" "}
+                          {item.cardLabel || activeCardDisplay}
+                        </p>
+                        <p className="history-row-sub">
+                          Adăpost: {breakdown.shelterAmount.toFixed(2)} RON ({breakdown.shelterPct}%) · Platformă (3%):{" "}
+                          {breakdown.platformFee.toFixed(2)} RON · Netopia: {breakdown.netopiaFee.toFixed(2)} RON
+                        </p>
+                      </div>
+
+                      <div className="history-row-right">
+                        <strong className="history-amount">
+                          {item.totalDonated ?? item.amount} RON
+                        </strong>
+                        <span className="history-status-pill">
+                          {item.status === "paused"
+                            ? "În pauză"
+                            : item.status === "stopped"
+                              ? "Oprită"
+                              : "Confirmată"}
                         </span>
                       </div>
-                      <p className="history-row-sub">
-                        {item.dateLabel || formatTodayFormatted()} ·{" "}
-                        {item.frequency === "monthly" ? "Donație lunară" : "Donație unică"} ·{" "}
-                        {item.cardLabel || activeCardDisplay}
-                      </p>
                     </div>
-
-                    <div className="history-row-right">
-                      <strong className="history-amount">
-                        {item.totalDonated ?? item.amount} RON
-                      </strong>
-                      <span className="history-status-pill">
-                        {item.status === "paused"
-                          ? "În pauză"
-                          : item.status === "stopped"
-                            ? "Oprită"
-                            : "Confirmată"}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

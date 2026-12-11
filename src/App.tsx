@@ -29,6 +29,8 @@ const DetaliiDonatie = lazy(() => import('./pages/DetaliiDonatie'));
 const PlataCard = lazy(() => import('./pages/PlataCard'));
 const ConfirmareDonatie = lazy(() => import('./pages/ConfirmareDonatie'));
 const AdoptiiDistanta = lazy(() => import('./pages/AdoptiiDistanta'));
+const Notificari = lazy(() => import('./pages/Notificari'));
+const PlataDonatieColaborari = lazy(() => import('./pages/PlataDonatieColaborari'));
 
 // Pagini legale
 const InformatiiLegale = lazy(() => import('./components/informatii_legale'));
@@ -67,7 +69,6 @@ function ActiveHeader() {
 }
 
 export default function App() {
-  // Trezește instanța Render în fundal fără a bloca randarea UI-ului
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/animals/count`).catch(() => {});
   }, []);
@@ -92,6 +93,7 @@ export default function App() {
           <Route path="/cereri-adoptie" element={<CereriAdoptie />} />
           <Route path="/cererile-mele" element={<Navigate to="/cereri-adoptie" replace />} />
           <Route path="/adoptii-distanta" element={<AdoptiiDistanta />} />
+          <Route path="/notificari" element={<Notificari />} />
           <Route path="/profilul-meu" element={<ProfilulMeu />} />
           <Route path="/profil" element={<Navigate to="/profilul-meu" replace />} />
           <Route path="/detalii-cerere/:id" element={<DetaliiCerere />} />
@@ -100,6 +102,7 @@ export default function App() {
           <Route path="/formular-adoptie/:id" element={<FormularAdoptie />} />
           <Route path="/plata-card" element={<PlataCard />} />
           <Route path="/plata-card/:id" element={<PlataCard />} />
+          <Route path="/plata-donatie" element={<PlataDonatieColaborari />} />
           <Route path="/confirmare-donatie" element={<ConfirmareDonatie />} />
 
           {/* Rutele pentru paginile legale */}
