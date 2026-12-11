@@ -154,7 +154,10 @@ function extractGoalMetrics(source: Record<string, any> | null | undefined): {
   }
 
   const rawGoal = Number(
-    source.monthlyGoal ??
+    source.monthlyDonationTarget ??
+      source.necesar_donatii_lunar ??
+      source.necesarDonatiiLunar ??
+      source.monthlyGoal ??
       source.necesarLunar ??
       source.necesar_lunar ??
       source.monthlyNeed ??
@@ -170,16 +173,20 @@ function extractGoalMetrics(source: Record<string, any> | null | undefined): {
       source.raisedAmount ??
       0
   );
+  const rawPctSource =
+    source.procent_sustinere_lunara ??
+    source.procentSustinereLunara ??
+    source.fundingPercent ??
+    source.procentFinantare;
+
   const rawPct =
-    source.fundingPercent !== undefined && source.fundingPercent !== null
-      ? Number(source.fundingPercent)
-      : source.procentFinantare !== undefined && source.procentFinantare !== null
-        ? Number(source.procentFinantare)
-        : undefined;
+    rawPctSource !== undefined && rawPctSource !== null
+      ? Number(rawPctSource)
+      : undefined;
 
   const monthlyGoal = Number.isFinite(rawGoal) && rawGoal > 0 ? rawGoal : 0;
   const monthlyRaised =
-    Number.isFinite(rawRaised) && rawRaised >= 0
+    Number.isFinite(rawRaised) && rawRaised > 0
       ? rawRaised
       : monthlyGoal > 0 && rawPct !== undefined && Number.isFinite(rawPct)
         ? Math.round((monthlyGoal * rawPct) / 100)
@@ -695,7 +702,7 @@ export default function PlataCard() {
 
             {/* 3. Introduceți datele cardului bancar */}
             <section className="checkout-card-box">
-             <div className="card-section-header">
+              <div className="card-section-header">
                 <div>
                   <h2 className="checkout-step-heading">
                     Introduceți datele cardului bancar
