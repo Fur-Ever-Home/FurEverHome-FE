@@ -36,6 +36,7 @@ export function normalizeRequestItem(
       statusBadge: 'Anulată',
     };
   }
+  if (item.status === 'rejected') return { ...item, statusBadge: 'Respinsă' };
   if (item.status === 'approved') {
     return {
       ...item,

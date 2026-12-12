@@ -28,6 +28,7 @@ export const CereriAdoptiePage: React.FC = () => {
     null
   );
   const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
 
   const [contactTarget, setContactTarget] =
     useState<AdoptionRequestItem | null>(null);
@@ -44,11 +45,14 @@ export const CereriAdoptiePage: React.FC = () => {
 
   const handleConfirmCancel = async () => {
     if (!cancelTarget || isCancelling) return;
+    setCancelFailed(false);
     setIsCancelling(true);
     const ok = await cancelRequest(cancelTarget.id);
     setIsCancelling(false);
     if (ok) {
       setCancelSuccessName(cancelTarget.animalName);
+    } else {
+      setCancelFailed(true);
     }
   };
 
@@ -56,6 +60,7 @@ export const CereriAdoptiePage: React.FC = () => {
     if (isCancelling) return;
     setCancelTarget(null);
     setCancelSuccessName(null);
+    setCancelFailed(false);
   };
 
   const showActiveSection = selectedTab === 'active';
@@ -181,6 +186,7 @@ export const CereriAdoptiePage: React.FC = () => {
         animalName={cancelSuccessName || cancelTarget?.animalName || ''}
         isSuccess={Boolean(cancelSuccessName)}
         isSubmitting={isCancelling}
+        hasError={cancelFailed}
         onConfirm={handleConfirmCancel}
         onClose={handleCloseCancelModal}
       />

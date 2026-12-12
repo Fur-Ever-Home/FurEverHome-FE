@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { centerPath, dateKey, formatDate, getVisitHours, requestStatuses, type CenterAnimal, type CenterData, type CenterRequest, type Translate } from './centerData';
 import { CenterScheduleForm } from './CenterForms';
+import type { CalendarChange } from './centerVisitApi';
 
 type DataProps = { t: Translate; data: CenterData; locale: string };
-type UpdateData = (next: CenterData) => boolean;
-export type ConfirmAction = (title: string, detail: string, action: () => boolean) => void;
+type FinishVisit = (visit: CenterRequest, complete: boolean) => Promise<boolean>;
+export type ConfirmAction = (title: string, detail: string, action: () => boolean | Promise<boolean>) => void;
 const money = (amount: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'RON' }).format(amount);
 
 type CenterAnimalWithMeta = CenterAnimal & {
@@ -62,8 +63,8 @@ function RequestRows({ t, data, requests, locale, onReview }: {
   </ul>;
 }
 
-export function CenterDashboard({ t, data, locale, update, confirm, onReview }: DataProps & {
-  update: UpdateData; confirm: ConfirmAction; onReview: (id: string) => void;
+export function CenterDashboard({ t, data, locale, finishVisit, confirm, onReview }: DataProps & {
+  finishVisit: FinishVisit; confirm: ConfirmAction; onReview: (id: string) => void;
 }) {
   const today = dateKey(new Date());
   const pending = data.requests.filter((request) => request.status === 'pending');
@@ -78,23 +79,6 @@ export function CenterDashboard({ t, data, locale, update, confirm, onReview }: 
   ] as const;
   const complete = steps.filter(([done]) => done).length;
   const active = complete > 0 || data.requests.length > 0 || data.donations.length > 0;
-
-  function finishVisit(visit: CenterRequest, completeVisit: boolean) {
-    const changed = completeVisit ? 'completed' : 'cancelled';
-    const animals = data.animals.map((animal) => {
-      if (animal.id !== visit.animalId || animal.status === 'adopted') return animal;
-      const hasOtherVisit = data.requests.some((request) => request.id !== visit.id &&
-        request.animalId === animal.id && request.visitStatus === 'confirmed');
-      if (!completeVisit) return { ...animal, status: hasOtherVisit ? 'reserved' as const : 'available' as const };
-      return { ...animal, status: 'adopted' as const, adoptedOn: dateKey(new Date()) };
-    });
-    const requests = data.requests.map((request) => {
-      if (request.id === visit.id) return { ...request, visitStatus: changed } as CenterRequest;
-      return completeVisit && request.animalId === visit.animalId && request.visitStatus === 'confirmed'
-        ? { ...request, visitStatus: 'cancelled' as const } : request;
-    });
-    return update({ ...data, animals, requests });
-  }
 
   return <>
     <section className="center-hero">
@@ -197,7 +181,9 @@ export function CenterRequests({ t, data, locale, onReview }: DataProps & { onRe
     '': data.requests.length,
     pending: data.requests.filter((r) => r.status === 'pending').length,
     approved: data.requests.filter((r) => r.status === 'approved').length,
+    completed: data.requests.filter((r) => r.status === 'completed').length,
     rejected: data.requests.filter((r) => r.status === 'rejected').length,
+    cancelled: data.requests.filter((r) => r.status === 'cancelled').length,
   };
 
   const requests = data.requests.filter((request) => (
@@ -285,12 +271,13 @@ export function CenterRequests({ t, data, locale, onReview }: DataProps & { onRe
   );
 }
 
-export function CenterCalendar({ t, data, locale, update, confirm, startEditing }: DataProps & {
-  update: UpdateData; confirm: ConfirmAction; startEditing: boolean;
+export function CenterCalendar({ t, data, locale, finishVisit, saveCalendar, confirm, startEditing }: DataProps & {
+  finishVisit: FinishVisit; saveCalendar: (change: CalendarChange) => Promise<boolean>; confirm: ConfirmAction; startEditing: boolean;
 }) {
   const [selected, setSelected] = useState(() => dateKey(new Date()));
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [editing, setEditing] = useState<'regular' | 'day' | null>(() => startEditing ? 'regular' : null);
+  const [saving, setSaving] = useState(false);
   const year = month.getFullYear();
   const index = month.getMonth();
   const offset = (month.getDay() + 6) % 7;
@@ -300,6 +287,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
   const selectedHours = getVisitHours(data, selected);
   const blocked = data.blockedDays.includes(selected);
   const dayOverride = data.dayHours[selected];
+  const weekdayNames = t('Dum,Lun,Mar,Mie,Joi,Vin,Sâm', 'Sun,Mon,Tue,Wed,Thu,Fri,Sat').split(',');
   const visitLabels = {
     confirmed: t('Confirmată', 'Confirmed'),
     completed: t('Finalizată', 'Completed'),
@@ -309,21 +297,13 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
   const rawMonthTitle = month.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const monthTitle = rawMonthTitle.charAt(0).toLocaleUpperCase(locale) + rawMonthTitle.slice(1);
 
-  function finishVisit(visit: CenterRequest, complete: boolean) {
-    const changed = complete ? 'completed' : 'cancelled';
-    const animals = data.animals.map((animal) => {
-      if (animal.id !== visit.animalId || animal.status === 'adopted') return animal;
-      const hasOtherVisit = data.requests.some((request) => request.id !== visit.id &&
-        request.animalId === animal.id && request.visitStatus === 'confirmed');
-      if (!complete) return { ...animal, status: hasOtherVisit ? 'reserved' as const : 'available' as const };
-      return { ...animal, status: 'adopted' as const, adoptedOn: dateKey(new Date()) };
-    });
-    const requests = data.requests.map((request) => {
-      if (request.id === visit.id) return { ...request, visitStatus: changed } as CenterRequest;
-      return complete && request.animalId === visit.animalId && request.visitStatus === 'confirmed'
-        ? { ...request, visitStatus: 'cancelled' as const } : request;
-    });
-    return update({ ...data, animals, requests });
+  async function save(change: CalendarChange) {
+    setSaving(true);
+    try {
+      return await saveCalendar(change);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return <>
@@ -342,6 +322,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
             type="button"
             className="center-cal-nav-btn"
             aria-label={t('Luna anterioară', 'Previous month')}
+            disabled={saving}
             onClick={() => setMonth(new Date(year, index - 1, 1))}
           >
             ‹
@@ -351,6 +332,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
             type="button"
             className="center-cal-nav-btn"
             aria-label={t('Luna următoare', 'Next month')}
+            disabled={saving}
             onClick={() => setMonth(new Date(year, index + 1, 1))}
           >
             ›
@@ -364,7 +346,8 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
           {Array.from({ length: days }, (_, i) => {
             const key = dateKey(new Date(year, index, i + 1));
             const hours = getVisitHours(data, key);
-            const count = data.requests.filter((request) => request.date === key && request.visitStatus === 'confirmed').length;
+            const count = data.requests.filter((request) => request.date === key && request.time
+              && (request.visitStatus === 'confirmed' || request.status === 'pending')).length;
             const full = data.blockedDays.includes(key) || Boolean(hours && count >= hours.limit);
             const closed = data.schedule.limit > 0 && !hours;
             const hasVisit = count > 0;
@@ -374,6 +357,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
                 type="button"
                 key={key}
                 aria-pressed={key === selected}
+                disabled={saving}
                 data-full={full || undefined}
                 aria-label={[formatDate(key, locale), detail, hasVisit ? `${count} ${t('vizite', 'visits')}` : ''].filter(Boolean).join(', ')}
                 onClick={() => { setSelected(key); if (editing === 'day') setEditing(null); }}
@@ -397,10 +381,8 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
             type="button"
             className={blocked ? 'center-cal-reopen-btn' : 'center-cal-full-btn'}
             aria-pressed={blocked}
-            onClick={() => update({
-              ...data,
-              blockedDays: blocked ? data.blockedDays.filter((day) => day !== selected) : [...data.blockedDays, selected],
-            })}
+            disabled={saving}
+            onClick={() => void save({ date: selected, action: blocked ? 'REOPEN' : 'BLOCK' })}
           >
             {blocked ? t('Redeschide ziua', 'Reopen day') : t('Marchează plin', 'Mark as full')}
           </button>
@@ -467,6 +449,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
           <button
             type="button"
             className="center-schedule-edit-btn"
+            disabled={saving}
             onClick={() => setEditing('regular')}
           >
             {t('Modifică', 'Edit')}
@@ -479,13 +462,14 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
           t={t}
           schedule={editing === 'day' ? { ...data.schedule, ...selectedHours } : data.schedule}
           singleDay={editing === 'day'}
+          saving={saving}
           onCancel={() => setEditing(null)}
-          onSave={(schedule) => {
+          onSave={async (schedule) => {
             const { start, end, duration, limit } = schedule;
-            const next = editing === 'day'
-              ? { ...data, dayHours: { ...data.dayHours, [selected]: { start, end, duration, limit } } }
-              : { ...data, schedule };
-            if (update(next)) setEditing(null);
+            const change: CalendarChange = editing === 'day'
+              ? { date: selected, action: 'SPECIAL', hours: { start, end, duration, limit } }
+              : { schedule };
+            if (await save(change)) setEditing(null);
           }}
         />
       ) : (
@@ -497,22 +481,27 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
                 ? `${data.schedule.start} – ${data.schedule.end} · ${data.schedule.duration} min. · ${data.schedule.limit} ${t('vizite/zi', 'visits/day')}`
                 : t('Stabilește intervalul orar, durata unei vizite și zilele disponibile.', 'Set hours, visit duration and the available days.')}
             </p>
+            {data.schedule.limit > 0 && (
+              <p className="center-cal-schedule-sub">{[1, 2, 3, 4, 5, 6, 0].filter((day) => data.schedule.weekdays.includes(day))
+                .map((day) => weekdayNames[day]).join(', ')}</p>
+            )}
+            {dayOverride && (
+              <p className="center-cal-schedule-sub">{t('Program special', 'Special hours')} · {formatDate(selected, locale)} · {dayOverride.start} – {dayOverride.end}
+                {' · '}{dayOverride.duration} min. · {dayOverride.limit} {t('vizite/zi', 'visits/day')}</p>
+            )}
           </div>
           <div className="center-inline">
-            <button type="button" className="center-cal-special-btn" onClick={() => setEditing('day')}>
+            <button type="button" className="center-cal-special-btn" disabled={saving} onClick={() => setEditing('day')}>
               {t('Program special pentru ziua aleasă', 'Set special hours for this date')}
             </button>
             {dayOverride && (
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => confirm(
                   t('Revii la programul obișnuit?', 'Revert to regular hours?'),
                   formatDate(selected, locale),
-                  () => {
-                    const dayHours = { ...data.dayHours };
-                    delete dayHours[selected];
-                    return update({ ...data, dayHours });
-                  }
+                  () => save({ date: selected, action: 'REGULAR' })
                 )}
               >
                 {t('Revino la programul obișnuit', 'Revert to regular hours')}
@@ -725,7 +714,7 @@ export function CenterReports({ t, data, locale }: DataProps) {
 
   const adoptedAnimals = data.animals.filter((animal) => animal.adoptedOn && withinRange(animal.adoptedOn));
   const reviewed = data.requests.filter((request) => request.status !== 'pending' && withinRange(request.reviewedOn ?? request.submittedOn));
-  const approved = reviewed.filter((request) => request.status === 'approved').length;
+  const approved = reviewed.filter((request) => request.status === 'approved' || request.status === 'completed').length;
   const donationTotal = data.donations.filter((donation) => withinRange(donation.date)).reduce((sum, donation) => sum + donation.amount, 0);
 
   const days = adoptedAnimals

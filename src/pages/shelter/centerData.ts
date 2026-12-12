@@ -24,7 +24,9 @@ export const animalStatuses = [
 export const requestStatuses = [
   ['pending', 'În așteptare', 'Pending'],
   ['approved', 'Aprobată', 'Approved'],
+  ['completed', 'Finalizată', 'Completed'],
   ['rejected', 'Respinsă', 'Rejected'],
+  ['cancelled', 'Anulată', 'Cancelled'],
 ] as const;
 
 export type CenterAnimal = Omit<AnimalCardProps['animal'], 'id' | 'status'> & {
@@ -33,6 +35,7 @@ export type CenterAnimal = Omit<AnimalCardProps['animal'], 'id' | 'status'> & {
   description: string;
   descriptionEn?: string;
   photos?: string[];
+  statusLocked?: boolean;
   breed?: string;
   ageGroup?: string;
   color?: string;
@@ -59,7 +62,6 @@ export type CenterRequest = {
   applicant: string;
   submittedOn: string;
   reviewedOn?: string;
-  visitDuration?: number;
   date: string;
   time: string;
   answers: { question: string; answer: string }[];
@@ -104,31 +106,19 @@ export type CenterData = {
 
 export const centerStorageKey = (email: string) => `fureverhome_center_v1:${email.toLowerCase()}`;
 
-export function readCenter(user: SessionUser, registered?: Partial<CenterProfile>): CenterData {
-  const profile = { ...defaultProfile(user), ...registered };
-  const empty: CenterData = {
-    profile, schedule: defaultSchedule, animals: [], requests: [], donations: [],
-    blockedDays: [], dayHours: {}, donorUpdates: {},
+export type CenterVisitCalendar = Pick<CenterData, 'schedule' | 'blockedDays' | 'dayHours'>;
+export const emptyVisitCalendar: CenterVisitCalendar = { schedule: defaultSchedule, blockedDays: [], dayHours: {} };
+
+type CenterActivityData = Omit<CenterData, 'profile' | 'requests' | 'animals' | keyof CenterVisitCalendar>;
+
+export function readCenterActivity(email: string): CenterActivityData {
+  const empty: CenterActivityData = {
+    donations: [], donorUpdates: {},
   };
   try {
-    const saved = JSON.parse(localStorage.getItem(centerStorageKey(user.email)) ?? 'null') as Partial<CenterData> | null;
+    const saved = JSON.parse(localStorage.getItem(centerStorageKey(email)) ?? 'null') as Partial<CenterActivityData> | null;
     return {
-      ...empty, ...saved,
-      profile: {
-        ...profile,
-        ...saved?.profile,
-        name: registered?.name || saved?.profile?.name || profile.name,
-        county: registered?.county || saved?.profile?.county || '',
-        city: registered?.city || saved?.profile?.city || '',
-        address: registered?.address || saved?.profile?.address || '',
-        logo: registered?.logo || saved?.profile?.logo || '',
-      },
-      schedule: { ...defaultSchedule, ...saved?.schedule },
-      animals: Array.isArray(saved?.animals) ? saved.animals : [],
-      requests: Array.isArray(saved?.requests) ? saved.requests : [],
       donations: Array.isArray(saved?.donations) ? saved.donations : [],
-      blockedDays: Array.isArray(saved?.blockedDays) ? saved.blockedDays : [],
-      dayHours: saved?.dayHours ?? {},
       donorUpdates: saved?.donorUpdates ?? {},
     };
   } catch {

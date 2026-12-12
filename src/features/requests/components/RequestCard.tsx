@@ -68,13 +68,14 @@ export const RequestCard: React.FC<RequestCardProps> = ({
   }, [request.animalId]);
 
   const isHistory =
-    request.status === 'completed' || request.status === 'cancelled';
+    request.status === 'completed' || request.status === 'cancelled' || request.status === 'rejected';
 
   const initialLetter =
     (request.animalName || 'A').trim().charAt(0).toUpperCase() || 'A';
 
   const statusLabel = (() => {
     if (request.status === 'cancelled') return isEn ? 'Cancelled' : 'Anulată';
+    if (request.status === 'rejected') return isEn ? 'Rejected' : 'Respinsă';
     if (request.status === 'completed')
       return isEn ? 'Completed' : 'Finalizată';
     if (request.status === 'approved') return isEn ? 'Approved' : 'Aprobat';
@@ -82,7 +83,7 @@ export const RequestCard: React.FC<RequestCardProps> = ({
   })();
 
   const statusClass =
-    request.status === 'cancelled'
+    request.status === 'cancelled' || request.status === 'rejected'
       ? 'is-cancelled'
       : request.status === 'completed'
         ? 'is-completed'
@@ -91,15 +92,7 @@ export const RequestCard: React.FC<RequestCardProps> = ({
           : 'is-in-review';
 
   const subtitleText = isHistory
-    ? `${request.shelterName} · ${
-        request.status === 'cancelled'
-          ? isEn
-            ? `cancelled on ${request.completedDate || request.submittedDate}`
-            : `anulată pe ${request.completedDate || request.submittedDate}`
-          : isEn
-            ? `completed on ${request.completedDate || request.submittedDate}`
-            : `finalizată pe ${request.completedDate || request.submittedDate}`
-      }`
+    ? `${request.shelterName} · ${statusLabel} ${isEn ? 'on' : 'pe'} ${request.completedDate || request.submittedDate}`
     : `${request.shelterName} · ${
         isEn
           ? `request submitted on ${request.submittedDate}`

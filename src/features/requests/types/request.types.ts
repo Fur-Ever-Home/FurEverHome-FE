@@ -1,6 +1,6 @@
 export type RequestStageKey = 'submitted' | 'review' | 'approved';
 
-export type RequestStatus = 'in_review' | 'approved' | 'completed' | 'cancelled';
+export type RequestStatus = 'in_review' | 'approved' | 'completed' | 'cancelled' | 'rejected';
 
 export interface AdoptionRequestItem {
   id: string;
