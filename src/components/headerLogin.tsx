@@ -416,6 +416,13 @@ export default function HeaderLogin() {
                 {h.myAdoptionRequests}
               </Link>
               <Link
+                to="/adoptii-distanta"
+                className={`nav-item ${location.pathname === '/adoptii-distanta' ? 'active' : ''}`}
+                onClick={closeMenu}
+              >
+                {lang === 'en' ? 'Distance adoptions & Donations' : 'Adopții la distanță & Donații'}
+              </Link>
+              <Link
                 to="/notificari"
                 className={`nav-item ${location.pathname === '/notificari' ? 'active' : ''}`}
                 onClick={closeMenu}
@@ -430,7 +437,7 @@ export default function HeaderLogin() {
                 {h.myProfile}
               </Link>
 
-              <button type="button" className="btn-auth-mobile" onClick={handleLogout}>
+              <button type="button" className="btn-auth-mobile logout-danger" onClick={handleLogout}>
                 {h.logout}
               </button>
             </>
@@ -642,7 +649,7 @@ export default function HeaderLogin() {
                       {h.favoriteAnimals}
                     </Link>
                     <hr className="dropdown-divider" />
-                    <button type="button" onClick={handleLogout}>
+                    <button type="button" className="dropdown-logout-btn" onClick={handleLogout}>
                       {h.logout}
                     </button>
                   </div>

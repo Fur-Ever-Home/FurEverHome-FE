@@ -69,7 +69,8 @@ export async function fetchCenterCatalog(user: SessionUser, signal: AbortSignal)
       age: animal.age ?? '',
       size: animal.size ?? '',
       species: animal.species ?? '',
-      description: animal.description ?? '',
+      description: animal.description ?? animal.descriereRo ?? '',
+      descriptionEn: animal.descriptionEn ?? animal.descriereEn ?? '',
       status: status === 'adoptat' || status === 'adopted' ? 'adopted'
         : status === 'rezervat' || status === 'reserved' ? 'reserved' : 'available',
       distance: Boolean(animal.isDistanceAdoption || /distanc|distan.t/i.test(animal.adoptionType ?? '')),

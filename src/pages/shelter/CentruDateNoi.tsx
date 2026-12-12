@@ -48,15 +48,30 @@ export default function CentruDateNoi({ t, data, locale }: Props) {
   return (
     <>
       <section className="center-hero">
-        <p>{t('CONT CENTRU NOU', 'NEW CENTER ACCOUNT')}</p>
         <h1>{t('Bine ai venit pe FurEverHome!', 'Welcome to FurEverHome!')}</h1>
         <p>{t('Configurează datele centrului tău pentru a publica animale în catalog și a primi programări de vizită.', 'Configure your center details to publish animals in the catalog and receive visit bookings.')}</p>
-        <dl className="center-metrics">
-          <div className="center-panel"><dt>{t('Cereri în așteptare', 'Pending requests')}</dt><dd>0</dd></div>
-          <div className="center-panel"><dt>{t('Vizite programate', 'Scheduled visits')}</dt><dd>0</dd></div>
-          <div className="center-panel"><dt>{t('Animale publicate', 'Published animals')}</dt><dd>{data.animals.length}</dd></div>
-          <div className="center-panel"><dt>{t('Donații luna curentă', 'Donations this month')}</dt><dd>{money(0, locale)}</dd></div>
-        </dl>
+        <div className="center-metrics center-metrics-linked">
+          <Link to={`${centerPath}/cereri`} className="center-panel center-metric-card">
+            <span className="center-metric-label">{t('CERERI ÎN AȘTEPTARE', 'PENDING REQUESTS')}</span>
+            <strong className="center-metric-value">0</strong>
+            <span className="center-metric-cta">{t('Vezi cererile →', 'See requests →')}</span>
+          </Link>
+          <Link to={`${centerPath}/calendar`} className="center-panel center-metric-card">
+            <span className="center-metric-label">{t('VIZITE PROGRAMATE', 'SCHEDULED VISITS')}</span>
+            <strong className="center-metric-value">0</strong>
+            <span className="center-metric-cta">{t('Vezi calendarul →', 'View calendar →')}</span>
+          </Link>
+          <Link to={`${centerPath}/animale`} className="center-panel center-metric-card">
+            <span className="center-metric-label">{t('ANIMALE PUBLICATE', 'PUBLISHED ANIMALS')}</span>
+            <strong className="center-metric-value">{data.animals.length}</strong>
+            <span className="center-metric-cta">{t('Vezi animalele →', 'View animals →')}</span>
+          </Link>
+          <Link to={`${centerPath}/donatii`} className="center-panel center-metric-card">
+            <span className="center-metric-label">{t('DONAȚII LUNA CURENTĂ', 'DONATIONS THIS MONTH')}</span>
+            <strong className="center-metric-value">{money(0, locale)}</strong>
+            <span className="center-metric-cta">{t('Vezi donațiile →', 'View donations →')}</span>
+          </Link>
+        </div>
       </section>
 
       <section className="center-panel">
