@@ -218,6 +218,17 @@
   background-color: #efe7db;
 }
 
+.user-dropdown-menu button.dropdown-logout-btn {
+  color: #9f2d23;
+  transition: background-color 0.2s ease, color 0.2s ease, padding-left 0.2s ease;
+}
+
+.user-dropdown-menu button.dropdown-logout-btn:hover {
+  background-color: #fde8e6;
+  color: #8f1d14;
+  padding-left: 18px;
+}
+
 .dropdown-divider {
   border: none;
   border-top: 1px solid #e6dfd4;
@@ -535,5 +546,18 @@
     background-color: #3f2c20 !important;
     color: #ffffff !important;
     border-color: #3f2c20 !important;
+  }
+
+  .btn-auth-mobile.logout-danger {
+    transition: background-color 0.24s ease, color 0.24s ease, border-color 0.24s ease, transform 0.2s ease, box-shadow 0.24s ease;
+  }
+
+  .btn-auth-mobile.logout-danger:hover,
+  .btn-auth-mobile.logout-danger:active {
+    background-color: #9f2d23 !important;
+    color: #ffffff !important;
+    border-color: #9f2d23 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(159, 45, 35, 0.25);
   }
 }

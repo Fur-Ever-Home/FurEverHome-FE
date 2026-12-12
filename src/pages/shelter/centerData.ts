@@ -31,6 +31,7 @@ export type CenterAnimal = Omit<AnimalCardProps['animal'], 'id' | 'status'> & {
   id: string;
   status: (typeof animalStatuses)[number][0];
   description: string;
+  descriptionEn?: string;
   photos?: string[];
   breed?: string;
   ageGroup?: string;
@@ -120,6 +121,7 @@ export function readCenter(user: SessionUser, registered?: Partial<CenterProfile
         county: registered?.county || saved?.profile?.county || '',
         city: registered?.city || saved?.profile?.city || '',
         address: registered?.address || saved?.profile?.address || '',
+        logo: registered?.logo || saved?.profile?.logo || '',
       },
       schedule: { ...defaultSchedule, ...saved?.schedule },
       animals: Array.isArray(saved?.animals) ? saved.animals : [],

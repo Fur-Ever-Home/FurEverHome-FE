@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { API_BASE_URL } from '../../config';
 import { centerPath, dateKey, formatDate, getVisitHours, requestStatuses, type CenterAnimal, type CenterData, type CenterRequest, type Translate } from './centerData';
 import { CenterScheduleForm } from './CenterForms';
 
@@ -15,112 +14,6 @@ type CenterAnimalWithMeta = CenterAnimal & {
   shelterId?: number | string | null;
   needType?: string;
 };
-
-function normalizeToken(value?: string): string {
-  return (value || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
-type BackendAnimalRecord = {
-  id?: number | string;
-  idAnimal?: number | string;
-  id_animal?: number | string;
-  name?: string;
-  nume?: string;
-  species?: string;
-  specie?: string;
-  status?: string;
-  gender?: string;
-  sex?: string;
-  age?: string | number;
-  varsta?: string | number;
-  size?: string;
-  talie?: string;
-  shelter?: string;
-  numeCentru?: string;
-  shelterId?: number | string | null;
-  location?: string;
-  locationType?: string;
-  tipLocatie?: string;
-  vaccinated?: boolean;
-  dewormed?: boolean;
-  sterilized?: boolean;
-  imageUrl?: string;
-  image?: string;
-  images?: string[];
-  isDistanceAdoption?: boolean;
-  adoptionType?: string;
-  monthlyDonationTarget?: number;
-  monthlyGoal?: number;
-  fundedAmount?: number;
-  fundingMonth?: string;
-  addedOn?: string;
-  createdAt?: string;
-  date?: string;
-};
-
-function mapBackendAnimalToCenterAnimal(
-  entry: any,
-  index: number,
-  fallbackShelterName: string
-): CenterAnimalWithMeta {
-  const raw: BackendAnimalRecord = entry?.animal ?? entry ?? {};
-  const rawId = raw.id ?? raw.idAnimal ?? raw.id_animal ?? index;
-  const normalizedId = String(rawId).startsWith('catalog-')
-    ? String(rawId)
-    : `catalog-${rawId}`;
-
-  const statusLower = normalizeToken(raw.status);
-  const mappedStatus: CenterAnimal['status'] =
-    statusLower.includes('adopt') ? 'adopted'
-    : statusLower.includes('rezerv') ? 'reserved'
-    : 'available';
-
-  const imageUrl = raw.imageUrl ?? raw.image ?? entry?.imageUrl ?? '';
-  const imagesList: string[] = Array.isArray(raw.images) && raw.images.length
-    ? raw.images
-    : Array.isArray(entry?.images) && entry.images.length
-      ? entry.images
-      : imageUrl
-        ? [imageUrl]
-        : [];
-
-  const isDistance = Boolean(
-    raw.isDistanceAdoption ||
-      normalizeToken(raw.adoptionType).includes('distanta')
-  );
-
-  const rawAge = raw.age ?? raw.varsta ?? '';
-  const rawLocationType = normalizeToken(raw.locationType ?? raw.tipLocatie);
-
-  return {
-    ...(raw as unknown as CenterAnimal),
-    id: normalizedId,
-    name: raw.name ?? raw.nume ?? '',
-    species: raw.species ?? raw.specie ?? '',
-    status: mappedStatus,
-    gender: (raw.gender ?? raw.sex ?? '') as CenterAnimal['gender'],
-    age: String(rawAge),
-    size: (raw.size ?? raw.talie ?? '') as CenterAnimal['size'],
-    shelter: raw.shelter ?? raw.numeCentru ?? fallbackShelterName,
-    shelterId: raw.shelterId ?? null,
-    location: raw.location ?? '',
-    locationType: rawLocationType.includes('foster') ? 'foster' : 'center',
-    vaccinated: raw.vaccinated !== false,
-    dewormed: raw.dewormed !== false,
-    sterilized: raw.sterilized !== false,
-    imageUrl,
-    photos: [...new Set(imagesList.filter((src): src is string => Boolean(src && src.trim())))],
-    distance: isDistance,
-    monthlyGoal: Number(raw.monthlyGoal ?? raw.monthlyDonationTarget ?? 0),
-    fundedAmount: Number(raw.fundedAmount ?? 0),
-    fundingMonth: raw.fundingMonth ?? '',
-    addedOn: raw.addedOn ?? (raw.createdAt ?? raw.date ? String(raw.createdAt ?? raw.date).slice(0, 10) : ''),
-  };
-}
 
 export function CenterEmpty({ title, detail, action, to }: {
   title: string; detail: string; action?: string; to?: string;
@@ -299,41 +192,97 @@ export function CenterDashboard({ t, data, locale, update, confirm, onReview }: 
 export function CenterRequests({ t, data, locale, onReview }: DataProps & { onReview: (id: string) => void }) {
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
-  if (!data.requests.length) return <>
-    <h1>{t('Cereri și chestionare', 'Requests and questionnaires')}</h1>
-    <CenterEmpty title={t('Nu ai primit încă nicio cerere de adopție', 'No adoption requests yet')}
-      detail={data.animals.length
-        ? t('Cererile și chestionarele de pre-adopție apar aici când sunt disponibile.', 'Requests and pre-adoption questionnaires appear here when available.')
-        : t('Adaugă primul animal și configurează programul de vizite pentru a pregăti centrul.', 'Add your first animal and set visiting hours to get your center ready.')}
-      action={data.animals.length ? undefined : t('Adaugă primul animal', 'Add the first animal')}
-      to={centerPath + '/animale?edit=nou'} />
-  </>;
+
+  const counts: Record<string, number> = {
+    '': data.requests.length,
+    pending: data.requests.filter((r) => r.status === 'pending').length,
+    approved: data.requests.filter((r) => r.status === 'approved').length,
+    rejected: data.requests.filter((r) => r.status === 'rejected').length,
+  };
+
   const requests = data.requests.filter((request) => (
     (!filter || request.status === filter) &&
     `${request.applicant} ${request.animalName}`.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale))
   ));
-  return <>
-    <div className="center-requests-header">
-      <div>
-        <h1>{t('Cereri și chestionare', 'Requests and questionnaires')}</h1>
-        <p>{t('Verifică formularele de pre-adopție și confirmă vizitele.', 'Review pre-adoption forms and confirm visits.')}</p>
+
+  return (
+    <>
+      <div className="center-page-head">
+        <div>
+          <p className="center-page-kicker">{t('CERERI DE ADOPȚIE', 'ADOPTION REQUESTS')}</p>
+          <h1>{t('Cereri și chestionare', 'Requests and questionnaires')}</h1>
+          <p>{t('Verifică formularele de pre-adopție și confirmă vizitele.', 'Review pre-adoption forms and confirm visits.')}</p>
+        </div>
+
+        <label className="center-search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            aria-label={t('Caută adoptator sau animal', 'Search adopter or animal')}
+            placeholder={t('Caută adoptator sau animal...', 'Search adopter or animal...')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
       </div>
-      <input
-        type="search"
-        className="center-requests-search"
-        aria-label={t('Caută adoptator sau animal', 'Search adopters or animals')}
-        placeholder={t('Caută adoptator sau animal...', 'Search adopter or animal...')}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-    </div>
-    <div className="center-inline center-request-filters">
-      {([['', 'Toate', 'All'], ...requestStatuses] as const).map(([key, ro, en]) =>
-        <button type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} key={key}>{t(ro, en)}</button>
+
+      <div className="center-filter-pills" role="group" aria-label={t('Filtrează cererile', 'Filter requests')}>
+        {([['', 'Toate', 'All'], ...requestStatuses] as const).map(([key, ro, en]) => (
+          <button
+            type="button"
+            className={filter === key ? 'center-filter-pill active' : 'center-filter-pill'}
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            key={key}
+          >
+            <span>{t(ro, en)}</span>
+            {counts[key] > 0 && <span className="center-filter-count">{counts[key]}</span>}
+          </button>
+        ))}
+      </div>
+
+      {requests.length > 0 ? (
+        <section className="center-panel">
+          <RequestRows t={t} data={data} locale={locale} requests={requests} onReview={onReview} />
+        </section>
+      ) : (
+        <section className="center-warm-empty-card">
+          <span className="center-warm-empty-tag">
+            {data.requests.length === 0
+              ? t('ÎN AȘTEPTAREA PRIMULUI ADOPTATOR', 'WAITING FOR YOUR FIRST ADOPTER')
+              : t('NICIUN REZULTAT', 'NO MATCHES')}
+          </span>
+          <h2>
+            {data.requests.length === 0
+              ? t('Nu ai primit încă nicio cerere de adopție', 'You haven’t received any adoption requests yet')
+              : t('Nu există cereri pentru această selecție', 'No requests match this filter')}
+          </h2>
+          <p>
+            {data.requests.length === 0
+              ? t(
+                  'Când un adoptator trimite un formular pentru unul dintre animalele centrului, cererea și chestionarul lui de pre-adopție vor apărea automat aici.',
+                  'When an adopter submits a form for one of your center’s animals, their request and pre-adoption questionnaire will appear here automatically.'
+                )
+              : t(
+                  'Încearcă să schimbi filtrul selectat sau să ștergi termenul de căutare pentru a vedea toate cererile.',
+                  'Try switching the selected filter or clearing the search term to view all requests.'
+                )}
+          </p>
+          <div className="center-inline">
+            <Link className="center-pill-btn" to={centerPath + '/animale'}>
+              {t('Vezi animalele din catalog →', 'View catalog animals →')}
+            </Link>
+            <Link className="center-warm-link" to={centerPath + '/calendar'}>
+              {t('Verifică programul de vizite →', 'Check visiting hours →')}
+            </Link>
+          </div>
+        </section>
       )}
-    </div>
-    <RequestRows t={t} data={data} locale={locale} requests={requests} onReview={onReview} />
-  </>;
+    </>
+  );
 }
 
 export function CenterCalendar({ t, data, locale, update, confirm, startEditing }: DataProps & {
@@ -357,6 +306,9 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
     cancelled: t('Anulată', 'Cancelled'),
   };
 
+  const rawMonthTitle = month.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const monthTitle = rawMonthTitle.charAt(0).toLocaleUpperCase(locale) + rawMonthTitle.slice(1);
+
   function finishVisit(visit: CenterRequest, complete: boolean) {
     const changed = complete ? 'completed' : 'cancelled';
     const animals = data.animals.map((animal) => {
@@ -375,10 +327,14 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
   }
 
   return <>
-    <div className="center-calendar-heading">
-      <h1>{t('Calendar vizite', 'Visit calendar')}</h1>
-      <p>{t('Programări confirmate și zile disponibile pentru adoptatori.', 'Confirmed bookings and available days for adopters.')}</p>
+    <div className="center-page-head">
+      <div>
+        <p className="center-page-kicker">{t('PROGRAMĂRI ȘI DISPONIBILITATE', 'BOOKINGS & AVAILABILITY')}</p>
+        <h1>{t('Calendar vizite', 'Visit calendar')}</h1>
+        <p>{t('Programări confirmate și zile disponibile pentru adoptatori.', 'Confirmed bookings and available days for adopters.')}</p>
+      </div>
     </div>
+
     <div className="center-cal-workspace">
       <section className="center-panel center-cal-month-panel">
         <div className="center-cal-month-bar">
@@ -390,9 +346,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
           >
             ‹
           </button>
-          <h2 className="center-cal-month-title">
-            {month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}
-          </h2>
+          <h2 className="center-cal-month-title">{monthTitle}</h2>
           <button
             type="button"
             className="center-cal-nav-btn"
@@ -437,7 +391,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
         <div className="center-cal-day-header">
           <div>
             <span className="center-cal-eyebrow">{t('ZI SELECTATĂ', 'SELECTED DATE')}</span>
-            <p className="center-cal-selected-date">{selected}</p>
+            <p className="center-cal-selected-date">{formatDate(selected, locale)}</p>
           </div>
           <button
             type="button"
@@ -453,9 +407,9 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
         </div>
 
         {!visits.length && (
-          <p className="center-empty">
-            {t('Nu există vizite în ziua selectată.', 'There are no visits on the selected day.')}
-          </p>
+          <div className="center-soft-empty center-cal-empty-box">
+            <p>{t('Nu există vizite în ziua selectată.', 'There are no visits on the selected day.')}</p>
+          </div>
         )}
 
         <ul className="center-cal-visit-cards">
@@ -509,7 +463,7 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
     <section className="center-panel center-stack center-cal-schedule-box" id="program">
       <div className="center-inline center-between">
         <h2>{t('Program de vizite', 'Visiting hours')}</h2>
-        {editing !== 'regular' && (
+        {!editing && (
           <button
             type="button"
             className="center-schedule-edit-btn"
@@ -538,14 +492,14 @@ export function CenterCalendar({ t, data, locale, update, confirm, startEditing 
         <>
           <div>
             <strong>{t('Program obișnuit', 'Regular hours')}</strong>
-            <p>
+            <p className="center-cal-schedule-sub">
               {data.schedule.limit
                 ? `${data.schedule.start} – ${data.schedule.end} · ${data.schedule.duration} min. · ${data.schedule.limit} ${t('vizite/zi', 'visits/day')}`
                 : t('Stabilește intervalul orar, durata unei vizite și zilele disponibile.', 'Set hours, visit duration and the available days.')}
             </p>
           </div>
           <div className="center-inline">
-            <button type="button" onClick={() => setEditing('day')}>
+            <button type="button" className="center-cal-special-btn" onClick={() => setEditing('day')}>
               {t('Program special pentru ziua aleasă', 'Set special hours for this date')}
             </button>
             {dayOverride && (
@@ -582,82 +536,163 @@ function Metrics({ items, variant }: { items: [string, string | number, string?]
 export function CenterDonations({ t, data, locale, onUpdate }: DataProps & { onUpdate: (id: string) => void }) {
   const [filter, setFilter] = useState('all');
 
-  if (!data.donations.length) {
-    return <>
-      <h1 className="center-donations-heading">{t('Donații și adopții la distanță', 'Donations and distance adoptions')}</h1>
-      <CenterEmpty
-        title={t('Nu ai primit încă donații', 'You have not received any donations yet')}
-        detail={data.profile.iban
-          ? t('Donațiile generale și adopțiile la distanță apar aici de îndată ce sunt înregistrate.', 'General donations and distance adoptions appear here once recorded.')
-          : t('Completează datele bancare pentru a pregăti donațiile generale și adopțiile la distanță.', 'Enter bank details to prepare general donations and distance adoptions.')}
-        action={data.profile.iban ? undefined : t('Adaugă IBAN', 'Add IBAN')}
-        to={data.profile.iban ? undefined : centerPath + '/setari?editeaza=da#cont-bancar'}
-      />
-    </>;
-  }
+  const hasIban = Boolean(data.profile.iban?.trim());
+  const programs = (data.animals as CenterAnimalWithMeta[]).filter((animal) => animal.distance && animal.status !== 'adopted');
+  const hasPrograms = programs.length > 0;
+  const hasDonations = data.donations.length > 0;
 
   const currentMonth = dateKey(new Date()).slice(0, 7);
   const monthly = data.donations.filter((entry) => entry.date.startsWith(currentMonth));
   const sum = (items: typeof monthly) => items.reduce((total, entry) => total + entry.amount, 0);
   const donations = data.donations.filter((entry) => filter === 'all' || Boolean(entry.animalId) === (filter === 'distance'));
-  const programs = (data.animals as CenterAnimalWithMeta[]).filter((animal) => animal.distance && animal.status !== 'adopted');
 
-  return <section className="center-donations-page">
-    <h1 className="center-donations-heading">{t('Donații și adopții la distanță', 'Donations and distance adoptions')}</h1>
-
-    <Metrics
-      variant="donations"
-      items={[
-        [t('Total luna curentă', 'Total this month'), money(sum(monthly), locale)],
-        [t('Donații recurente active', 'Active recurring donations'), money(sum(monthly.filter((entry) => entry.recurring)), locale)],
-        [t('Donații generale centru', 'General center donations'), money(sum(monthly.filter((entry) => !entry.animalId)), locale)],
-      ]}
-    />
-
-    {!!programs.length && <div className="center-programs center-donations-programs">
-      {programs.map((animal) => {
-        const amount = sum(monthly.filter((entry) => entry.animalId === animal.id));
-        const publicAmount = animal.fundingMonth === currentMonth ? animal.fundedAmount ?? 0 : 0;
-        const percentage = animal.monthlyGoal > 0 ? Math.min(100, Math.round(Math.max(amount, publicAmount) / animal.monthlyGoal * 100)) : 0;
-        return <section className="center-panel center-program-card" key={animal.id}>
-          <div className="center-program-card-head">
-            <h2>{animal.name}</h2>
-            {animal.needType && <span className="center-program-need">{animal.needType}</span>}
-          </div>
-          <div className="center-program-card-meta">
-            <span className="center-program-percent">{percentage}% {t('acoperit', 'covered')}</span>
-            <strong className="center-program-goal">{money(animal.monthlyGoal, locale)}/{t('lună', 'month')}</strong>
-          </div>
-          <progress className="center-program-progress" value={percentage} max={100} aria-label={t('Obiectiv lunar acoperit', 'Monthly goal coverage')} />
-          <button type="button" className="center-program-update-btn" onClick={() => onUpdate(animal.id)}>
-            {t('Trimite noutate donatorilor', 'Send update to donors')}
-          </button>
-        </section>;
-      })}
-    </div>}
-
-    <section className="center-panel center-donations-table-panel">
-      <div className="center-inline center-donations-filters">
-        {([['all', 'Toate', 'All'], ['distance', 'Adopție la distanță', 'Distance adoption'], ['general', 'Generală', 'General']] as const).map(([key, ro, en]) =>
-          <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{t(ro, en)}</button>
-        )}
+  return (
+    <section className="center-donations-page center-stack">
+      <div className="center-page-head">
+        <div>
+          <p className="center-page-kicker">{t('DONAȚII ȘI SUSȚINERE', 'DONATIONS & SUPPORT')}</p>
+          <h1 className="center-donations-heading">{t('Donații și adopții la distanță', 'Donations and distance adoptions')}</h1>
+          <p>{t('Urmărește contribuțiile primite și progresul lunar al animalelor susținute la distanță.', 'Track received contributions and monthly progress for distance-adopted animals.')}</p>
+        </div>
       </div>
-      {donations.length ? <div className="center-table center-donations-table">
-        <table>
-          <thead><tr>{[t('Donator', 'Donor'), t('Destinație', 'Purpose'), t('Tip', 'Type'), t('Sumă', 'Amount')].map((heading) => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
-          <tbody>{donations.map((entry) => <tr key={entry.id}>
-            <td>
-              <strong className="center-donation-donor">{entry.donor}</strong>
-              <span className="center-donation-date">{formatDate(entry.date, locale)}</span>
-            </td>
-            <td className="center-donation-destination">{entry.destination}</td>
-            <td className="center-donation-type">{entry.recurring ? t('Recurentă', 'Recurring') : t('Unică', 'One-time')}</td>
-            <td className="center-donation-amount">{money(entry.amount, locale)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div> : <p className="center-empty">{t('Nu există donații pentru această selecție.', 'There are no donations for this selection.')}</p>}
+
+      {(!hasIban || !hasPrograms) && (
+        <div className={!hasIban && !hasPrograms ? 'center-donations-setup-grid' : 'center-donations-setup-single'}>
+          {!hasIban && (
+            <section className="center-panel center-donation-setup-card">
+              <span className="center-setup-pill">{t('CONT BANCAR', 'BANK ACCOUNT')}</span>
+              <h2>{t('1. Configurează contul IBAN', '1. Set up the IBAN account')}</h2>
+              <p>
+                {t(
+                  'Introdu datele bancare ale centrului pentru a putea primi donații generale și recurente.',
+                  'Enter your center’s bank details to receive general and recurring donations.'
+                )}
+              </p>
+              <Link className="center-pill-btn" to={centerPath + '/setari?editeaza=da#cont-bancar'}>
+                {t('Mergi la Profil', 'Go to Profile')}
+              </Link>
+            </section>
+          )}
+
+          {!hasPrograms && (
+            <section className="center-panel center-donation-setup-card">
+              <span className="center-setup-pill gold">{t('ADOPȚIE LA DISTANȚĂ', 'DISTANCE ADOPTION')}</span>
+              <h2>
+                {!hasIban
+                  ? t('2. Publică un animal la distanță', '2. Publish a distance adoption animal')
+                  : t('Publică primul animal la distanță', 'Publish your first distance animal')}
+              </h2>
+              <p>
+                {t(
+                  'Nu ai încă niciun animal disponibil pentru adopție la distanță. Adaugă un animal cu nevoi speciale și setează necesarul lunar de donații.',
+                  'You don’t have any animals listed for distance adoption yet. Add an animal with special needs and set a monthly donation goal.'
+                )}
+              </p>
+              <Link className="center-gold-pill-btn" to={centerPath + '/animale?edit=nou&distanta=da'}>
+                {t('Adaugă animal la distanță', 'Add distance animal')}
+              </Link>
+            </section>
+          )}
+        </div>
+      )}
+
+      {(hasIban || hasPrograms || hasDonations) && (
+        <>
+          <Metrics
+            variant="donations"
+            items={[
+              [t('Total luna curentă', 'Total this month'), money(sum(monthly), locale)],
+              [t('Donații recurente active', 'Active recurring donations'), money(sum(monthly.filter((entry) => entry.recurring)), locale)],
+              [t('Donații generale centru', 'General center donations'), money(sum(monthly.filter((entry) => !entry.animalId)), locale)],
+            ]}
+          />
+
+          {hasPrograms && (
+            <div className="center-programs center-donations-programs">
+              {programs.map((animal) => {
+                const amount = sum(monthly.filter((entry) => entry.animalId === animal.id));
+                const publicAmount = animal.fundingMonth === currentMonth ? animal.fundedAmount ?? 0 : 0;
+                const percentage = animal.monthlyGoal > 0 ? Math.min(100, Math.round(Math.max(amount, publicAmount) / animal.monthlyGoal * 100)) : 0;
+                return (
+                  <section className="center-panel center-program-card" key={animal.id}>
+                    <div className="center-program-card-head">
+                      <h2>{animal.name}</h2>
+                      {animal.needType && <span className="center-program-need">{animal.needType}</span>}
+                    </div>
+                    <div className="center-program-card-meta">
+                      <span className="center-program-percent">{percentage}% {t('acoperit', 'covered')}</span>
+                      <strong className="center-program-goal">{money(animal.monthlyGoal, locale)}/{t('lună', 'month')}</strong>
+                    </div>
+                    <progress className="center-program-progress" value={percentage} max={100} aria-label={t('Obiectiv lunar acoperit', 'Monthly goal coverage')} />
+                    <button type="button" className="center-program-update-btn" onClick={() => onUpdate(animal.id)}>
+                      {t('Trimite noutate donatorilor', 'Send update to donors')}
+                    </button>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          <section className="center-panel center-donations-table-panel">
+            <div className="center-filter-pills center-donations-filters">
+              {([['all', 'Toate', 'All'], ['distance', 'Adopție la distanță', 'Distance adoption'], ['general', 'Generală', 'General']] as const).map(([key, ro, en]) => (
+                <button
+                  type="button"
+                  key={key}
+                  className={filter === key ? 'center-filter-pill active' : 'center-filter-pill'}
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {t(ro, en)}
+                </button>
+              ))}
+            </div>
+
+            {donations.length > 0 ? (
+              <div className="center-table center-donations-table">
+                <table>
+                  <thead>
+                    <tr>
+                      {[t('Donator', 'Donor'), t('Destinație', 'Purpose'), t('Tip', 'Type'), t('Sumă', 'Amount')].map((heading) => (
+                        <th scope="col" key={heading}>{heading}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {donations.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>
+                          <strong className="center-donation-donor">{entry.donor}</strong>
+                          <span className="center-donation-date">{formatDate(entry.date, locale)}</span>
+                        </td>
+                        <td className="center-donation-destination">{entry.destination}</td>
+                        <td className="center-donation-type">{entry.recurring ? t('Recurentă', 'Recurring') : t('Unică', 'One-time')}</td>
+                        <td className="center-donation-amount">{money(entry.amount, locale)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="center-soft-empty center-donations-empty-box">
+                <p>
+                  {!hasDonations
+                    ? t(
+                        'Nu ai primit încă donații pentru animalele sau proiectele centrului. De îndată ce un susținător face o contribuție, tranzacția va apărea aici.',
+                        'You haven’t received any donations for your center’s animals or projects yet. As soon as a supporter contributes, the transaction will appear here.'
+                      )
+                    : t(
+                        'Nu există donații înregistrate pentru această categorie.',
+                        'There are no recorded donations for this category.'
+                      )}
+                </p>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </section>
-  </section>;
+  );
 }
 
 export function CenterReports({ t, data, locale }: DataProps) {
@@ -665,69 +700,215 @@ export function CenterReports({ t, data, locale }: DataProps) {
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
-  const length = period === 'month' ? 1 : period === 'half' ? 6 : month + 1;
-  const months = Array.from({ length }, (_, i) => new Date(year, month - length + i + 1, 1));
-  const first = dateKey(months[0]);
-  const last = dateKey(now);
+
+  const rawCurrentMonthName = now.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const currentMonthLabel = rawCurrentMonthName.charAt(0).toLocaleUpperCase(locale) + rawCurrentMonthName.slice(1);
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  // Intervalul de filtrare pentru metrici
+  const rangeStartDate =
+    period === 'month'
+      ? new Date(year, month, 1)
+      : period === 'half'
+        ? new Date(year, month - 5, 1)
+        : new Date(year, 0, 1);
+
+  const rangeEndDate =
+    period === 'year'
+      ? new Date(year, 11, 31)
+      : new Date(year, month, daysInMonth);
+
+  const first = dateKey(rangeStartDate);
+  const last = dateKey(rangeEndDate);
   const withinRange = (date: string) => date >= first && date <= last;
-  const animals = data.animals.filter((animal) => animal.adoptedOn && withinRange(animal.adoptedOn));
+
+  const adoptedAnimals = data.animals.filter((animal) => animal.adoptedOn && withinRange(animal.adoptedOn));
   const reviewed = data.requests.filter((request) => request.status !== 'pending' && withinRange(request.reviewedOn ?? request.submittedOn));
   const approved = reviewed.filter((request) => request.status === 'approved').length;
   const donationTotal = data.donations.filter((donation) => withinRange(donation.date)).reduce((sum, donation) => sum + donation.amount, 0);
-  const days = animals.map((animal) => (Date.parse(animal.adoptedOn!) - Date.parse(animal.addedOn)) / 86_400_000)
+
+  const days = adoptedAnimals
+    .map((animal) => (Date.parse(animal.adoptedOn!) - Date.parse(animal.addedOn)) / 86_400_000)
     .filter((elapsed) => Number.isFinite(elapsed) && elapsed >= 0);
   const average = days.length ? Math.round(days.reduce((sum, value) => sum + value, 0) / days.length) : null;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const buckets = period === 'month'
-    ? Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, index) => {
-        const firstDay = index * 7 + 1;
-        const lastDay = Math.min(daysInMonth, firstDay + 6);
-        return {
-          key: dateKey(new Date(year, month, firstDay)),
-          label: `${firstDay}–${lastDay}`,
-          total: animals.filter((animal) => {
-            const day = Number(animal.adoptedOn?.slice(-2));
-            return day >= firstDay && day <= lastDay;
-          }).length,
-        };
-      })
-    : months.map((date) => {
-        const key = dateKey(date);
-        return { key, label: date.toLocaleDateString(locale, { month: 'short' }),
-          total: animals.filter((animal) => animal.adoptedOn?.startsWith(key.slice(0, 7))).length };
-      });
+
+  // Coloanele graficului în funcție de perioada aleasă
+  const buckets =
+    period === 'month'
+      ? Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, index) => {
+          const firstDay = index * 7 + 1;
+          const lastDay = Math.min(daysInMonth, firstDay + 6);
+          return {
+            key: `w-${firstDay}`,
+            label: `${firstDay}–${lastDay}`,
+            total: adoptedAnimals.filter((animal) => {
+              const day = Number(animal.adoptedOn?.slice(-2));
+              return day >= firstDay && day <= lastDay;
+            }).length,
+          };
+        })
+      : period === 'half'
+        ? Array.from({ length: 6 }, (_, i) => {
+            const d = new Date(year, month - 5 + i, 1);
+            const key = dateKey(d);
+            const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
+            return {
+              key,
+              label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
+              total: adoptedAnimals.filter((animal) => animal.adoptedOn?.startsWith(key.slice(0, 7))).length,
+            };
+          })
+        : Array.from({ length: 12 }, (_, m) => {
+            const d = new Date(year, m, 1);
+            const key = dateKey(d);
+            const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
+            return {
+              key,
+              label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
+              total: adoptedAnimals.filter((animal) => animal.adoptedOn?.startsWith(key.slice(0, 7))).length,
+            };
+          });
+
   const highest = Math.max(1, ...buckets.map(({ total }) => total));
-  const species = [...new Set(animals.map((animal) => animal.species))].sort();
-  return <>
-    <div className="center-inline center-between"><h1>{t('Rapoarte și statistici', 'Reports and statistics')}</h1>
-      <div className="center-inline">
-        {([['month', t('Luna curentă', 'This month')], ['half', t('6 luni', '6 months')], ['year', year]] as const).map(([key, label]) =>
-          <button type="button" key={key} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>
-        )}
+
+  // Sub-eticheta intervalului afișată lângă „Adopții pe perioadă”
+  const rangeSubtitle =
+    period === 'month'
+      ? currentMonthLabel
+      : period === 'half'
+        ? `${buckets[0]?.label} – ${buckets[buckets.length - 1]?.label} ${year}`
+        : `${buckets[0]?.label} – ${buckets[buckets.length - 1]?.label} ${year}`;
+
+  // Distribuție pe specii calculată din animalele reale ale centrului
+  const catalogAnimals = data.animals;
+  const speciesDistribution = (() => {
+    if (!catalogAnimals.length) return [];
+    const total = catalogAnimals.length;
+    const isDog = (s: string) => /c[aâ]ine|dog/i.test(s);
+    const isCat = (s: string) => /pisic|cat/i.test(s);
+
+    const dogs = catalogAnimals.filter((a) => isDog(a.species)).length;
+    const cats = catalogAnimals.filter((a) => isCat(a.species)).length;
+    const others = total - dogs - cats;
+
+    const groups = [
+      { key: 'dogs', label: t('Câini', 'Dogs'), count: dogs, color: '#3a2618' },
+      { key: 'cats', label: t('Pisici', 'Cats'), count: cats, color: '#c89143' },
+      { key: 'others', label: t('Iepuri, păsări și altele', 'Rabbits, birds & others'), count: others, color: '#4a7c44' },
+    ].filter((g) => g.count > 0);
+
+    // Calculăm procentaje exacte care însumează 100%
+    const raw = groups.map((g) => (g.count / total) * 100);
+    const floored = raw.map(Math.floor);
+    let remainder = 100 - floored.reduce((s, v) => s + v, 0);
+    const order = raw.map((val, idx) => ({ idx, frac: val - floored[idx] })).sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < remainder; i++) {
+      floored[order[i % order.length].idx] += 1;
+    }
+
+    return groups.map((g, idx) => ({ ...g, percentage: floored[idx] }));
+  })();
+
+  return (
+    <section className="center-reports-page center-stack">
+      <div className="center-page-head">
+        <div>
+          <p className="center-page-kicker">{t('ANALIZĂ ȘI ACTIVITATE', 'ANALYTICS & ACTIVITY')}</p>
+          <h1>{t('Rapoarte și statistici', 'Reports and statistics')}</h1>
+          <p>{t('Evoluția adopțiilor, rata de aprobare și structura animalelor din centru.', 'Adoption trends, approval rate and center catalog breakdown.')}</p>
+        </div>
+
+        <div className="center-period-switch" role="group" aria-label={t('Selectează perioada', 'Select period')}>
+          {([
+            ['month', currentMonthLabel],
+            ['half', t('Ultimele 6 luni', 'Last 6 months')],
+            ['year', String(year)],
+          ] as const).map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              className={period === key ? 'center-period-btn active' : 'center-period-btn'}
+              aria-pressed={period === key}
+              onClick={() => setPeriod(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
-    <Metrics items={[
-      [t('Adopții finalizate', 'Completed adoptions'), animals.length],
-      [t('Rată aprobare', 'Approval rate'), reviewed.length ? `${Math.round(approved / reviewed.length * 100)}%` : '—'],
-      [t('Timp mediu adopție', 'Average time to adoption'), average === null ? '—' : `${average} ${t('zile', 'days')}`],
-      [t('Total donații', 'Total donations'), money(donationTotal, locale)],
-    ]} />
-    <div className="center-columns center-report-charts">
-      <section className="center-panel">
-        <h2>{period === 'month' ? t('Adopții pe săptămâni', 'Adoptions by week') : t('Adopții pe luni', 'Adoptions by month')}</h2>
-        {animals.length ? <ul className="center-chart">{buckets.map(({ key, label, total }) => <li key={key}>
-          <span>{total}</span>
-          <div aria-hidden="true" className="center-chart-fill" style={{ height: `${total / highest * 105}px` }} />
-          <span>{label}</span>
-        </li>)}</ul> : <p>{t('Nu există adopții finalizate în această perioadă.', 'There are no completed adoptions in this period.')}</p>}
-      </section>
-      <section className="center-panel"><h2>{t('Distribuție pe specii', 'Breakdown by species')}</h2>
-        {!species.length && <p>{t('Nu există adopții finalizate în această perioadă.', 'There are no completed adoptions in this period.')}</p>}
-        <ul className="center-list">{species.map((name) => {
-          const percentage = Math.round(animals.filter((animal) => animal.species === name).length / animals.length * 100);
-          return <li key={name}>{name} · {percentage}% <progress aria-label={name} value={percentage} max={100} /></li>;
-        })}</ul>
-      </section>
-    </div>
-  </>;
+
+      <Metrics
+        variant="donations"
+        items={[
+          [t('Adopții finalizate', 'Completed adoptions'), adoptedAnimals.length],
+          [t('Rată aprobare', 'Approval rate'), reviewed.length ? `${Math.round((approved / reviewed.length) * 100)}%` : '—'],
+          [t('Timp mediu adopție', 'Average time to adoption'), average === null ? '—' : `${average} ${t('zile', 'days')}`],
+          [t('Total donații', 'Total donations'), money(donationTotal, locale)],
+        ]}
+      />
+
+      <div className="center-columns center-report-charts">
+        <section className="center-panel center-report-card">
+          <div className="center-inline center-between center-report-card-head">
+            <h2>{t('Adopții pe perioadă', 'Adoptions over time')}</h2>
+            <span className="center-report-range-badge">{rangeSubtitle}</span>
+          </div>
+
+          <ul className={period === 'year' ? 'center-chart center-chart-year' : 'center-chart'}>
+            {buckets.map(({ key, label, total }) => (
+              <li key={key}>
+                <span className={total > 0 ? 'center-chart-val' : 'center-chart-val zero'}>{total}</span>
+                <div
+                  aria-hidden="true"
+                  className={total > 0 ? 'center-chart-fill' : 'center-chart-fill empty'}
+                  style={{ height: total > 0 ? `${Math.max(14, (total / highest) * 115)}px` : '6px' }}
+                />
+                <span className="center-chart-lbl">{label}</span>
+              </li>
+            ))}
+          </ul>
+
+          {!adoptedAnimals.length && (
+            <p className="center-report-hint">
+              {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
+            </p>
+          )}
+        </section>
+
+        <section className="center-panel center-report-card">
+          <div className="center-inline center-between center-report-card-head">
+            <h2>{t('Distribuție pe specii', 'Breakdown by species')}</h2>
+            {catalogAnimals.length > 0 && (
+              <span className="center-report-range-badge">
+                {catalogAnimals.length} {t('animale', 'animals')}
+              </span>
+            )}
+          </div>
+
+          {speciesDistribution.length > 0 ? (
+            <ul className="center-species-list">
+              {speciesDistribution.map(({ key, label, count, percentage, color }) => (
+                <li key={key} className="center-species-row">
+                  <div className="center-inline center-between">
+                    <span className="center-species-name">
+                      {label} <small>({count})</small>
+                    </span>
+                    <strong className="center-species-pct">{percentage}%</strong>
+                  </div>
+                  <div className="center-species-track" role="progressbar" aria-label={label} aria-valuenow={percentage} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="center-species-bar" style={{ width: `${percentage}%`, backgroundColor: color }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="center-report-hint">
+              {t('Adaugă animale în catalog pentru a vedea distribuția pe specii.', 'Add animals to the catalog to see the species breakdown.')}
+            </p>
+          )}
+        </section>
+      </div>
+    </section>
+  );
 }
