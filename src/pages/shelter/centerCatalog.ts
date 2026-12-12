@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '../../config';
-import type { SessionUser } from '../../useAuthSession';
-import type { CenterAnimal, CenterProfile } from './centerData';
+import { CSRF_HEADER, type SessionUser } from '../../useAuthSession';
+import { defaultProfile, type CenterAnimal, type CenterProfile } from './centerData';
 
 type BackendShelter = {
   idCentru: number;
@@ -17,13 +17,178 @@ type BackendShelter = {
   urlSiteOficial?: string;
   urlFacebook?: string;
   urlInstagram?: string;
+  tipOrganizatie?: string | null;
+  persoanaContact?: string | null;
+  titularCont?: string | null;
+  banca?: string | null;
+  iban?: string | null;
+  contributieStandard?: number | null;
+  acceptaDonatii?: boolean | null;
 };
 
 export type CenterCatalog = {
   isNewShelter: boolean;
-  profile?: Partial<CenterProfile>;
+  profile?: CenterProfile;
   animals: CenterAnimal[];
 };
+
+type SettingsResponse = { shelter: BackendShelter | null; cui?: string | null };
+
+type StoredAnimal = Partial<Omit<CenterAnimal, 'id' | 'status'>> & {
+  id?: number;
+  Id?: number;
+  status?: string | null;
+  adoptionType?: string | null;
+  locationType?: string | null;
+  monthlyDonationTarget?: number | null;
+  createdAt?: string | null;
+  adoptedAt?: string | null;
+};
+
+type StoredAnimalView = {
+  animal: StoredAnimal;
+  medical?: {
+    isVaccinated?: boolean | null;
+    isDewormed?: boolean | null;
+    isSterilized?: boolean | null;
+    microchipped?: boolean | null;
+    allergiesAndConditions?: string | null;
+  } | null;
+  imageUrl?: string | null;
+  images?: string[];
+  statusLocked?: boolean;
+};
+
+type SettingsFields = {
+  identity: Pick<CenterProfile, 'name' | 'organization' | 'county' | 'city' | 'address' | 'cui'>;
+  contact: Pick<CenterProfile, 'contact' | 'prefix' | 'phone' | 'email' | 'website' | 'description'>;
+  bank: Pick<CenterProfile, 'holder' | 'bank' | 'iban' | 'acceptsDonations'> & { contribution: string | null };
+  photo: Pick<CenterProfile, 'logo'>;
+};
+
+export type CenterSettingsUpdate = {
+  [Section in keyof SettingsFields]: { section: Section; values: SettingsFields[Section] };
+}[keyof SettingsFields];
+
+export class CenterSettingsError extends Error {
+  constructor(readonly status: number) {
+    super(`Could not save shelter settings (${status})`);
+  }
+}
+
+export class CenterAnimalError extends Error {
+  constructor(readonly status: number) {
+    super(`Animal catalog returned ${status}`);
+  }
+}
+
+function fromStoredAnimal({ animal, medical, imageUrl, images, statusLocked }: StoredAnimalView): CenterAnimal {
+  // The earlier catalog API serialized this field as "Id".
+  const animalId = animal.id ?? animal.Id;
+  if (!animalId || !Number.isSafeInteger(animalId)) throw new Error('Invalid catalog animal ID');
+  const status = animal.status?.toLowerCase().trim();
+  const photos = images ?? (imageUrl ? [imageUrl] : []);
+  return {
+    ...animal,
+    id: `catalog-${animalId}`,
+    name: animal.name ?? '', age: animal.age ?? '', size: animal.size ?? '', species: animal.species ?? '',
+    description: animal.description ?? '', descriptionEn: animal.descriptionEn ?? '',
+    status: status === 'adoptat' || status === 'adopted' ? 'adopted'
+      : status === 'rezervat' || status === 'reserved' ? 'reserved' : 'available',
+    distance: /distan[ctțţ]/i.test(animal.adoptionType ?? ''),
+    monthlyGoal: Number(animal.monthlyDonationTarget ?? 0),
+    imageUrl: photos[0] ?? '', photos, statusLocked,
+    vaccinated: medical?.isVaccinated ?? false,
+    dewormed: medical?.isDewormed ?? false,
+    sterilized: medical?.isSterilized ?? false,
+    microchipped: medical?.microchipped ?? false,
+    allergiesAndConditions: medical?.allergiesAndConditions ?? '',
+    addedOn: animal.createdAt?.slice(0, 10) ?? '',
+    adoptedOn: animal.adoptedAt?.slice(0, 10),
+    housing: animal.locationType?.toLowerCase().includes('foster') ? 'foster' : 'center',
+  };
+}
+
+const animalPath = '/api/shelter/me/animals';
+
+async function mutateAnimal(path: string, method: 'POST' | 'PATCH', body: object, csrfToken: string | null) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method, credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new CenterAnimalError(response.status);
+  return fromStoredAnimal(await response.json());
+}
+
+export function saveCatalogAnimal(draft: CenterAnimal, existing: boolean, csrfToken: string | null) {
+  const id = draft.id.replace(/^catalog-/, '');
+  const {
+    name, species, breed, age, ageGroup, gender, size, color, temperament, housing, status, distance, monthlyGoal,
+    needType, vaccinated, dewormed, sterilized, microchipped, petFriendly, childFriendly, apartmentFriendly,
+    houseFriendly, allergiesAndConditions, description, descriptionEn, photos,
+  } = draft;
+  return mutateAnimal(existing ? `${animalPath}/${id}` : animalPath, existing ? 'PATCH' : 'POST', {
+    name, species, breed, age, ageGroup, gender, size, color, temperament, housing, status, distance,
+    monthlyGoal: distance ? monthlyGoal : null, needType, vaccinated, dewormed, sterilized, microchipped,
+    petFriendly, childFriendly, apartmentFriendly, houseFriendly, allergiesAndConditions,
+    description, descriptionEn, photos: photos ?? [],
+  }, csrfToken);
+}
+
+export function changeCatalogAnimalStatus(id: string, status: CenterAnimal['status'], csrfToken: string | null) {
+  return mutateAnimal(`${animalPath}/${id.replace(/^catalog-/, '')}/status`, 'PATCH', { status }, csrfToken);
+}
+
+export function reorderCatalogAnimalPhotos(id: string, photos: string[], csrfToken: string | null) {
+  return mutateAnimal(`${animalPath}/${id.replace(/^catalog-/, '')}/photos`, 'PATCH', { photos }, csrfToken);
+}
+
+function profileFromServer({ shelter, cui }: SettingsResponse, user: SessionUser): CenterProfile {
+  const defaults = defaultProfile(user);
+  if (!shelter) return { ...defaults, cui: cui ?? '' };
+  return {
+    name: shelter.numeCentru || defaults.name,
+    organization: shelter.tipOrganizatie ?? '',
+    county: shelter.judet ?? '',
+    city: shelter.oras ?? '',
+    address: shelter.adresa ?? '',
+    cui: cui ?? '',
+    logo: shelter.urlPozaProfil ?? '',
+    contact: shelter.persoanaContact ?? '',
+    prefix: shelter.codTara || defaults.prefix,
+    phone: shelter.nrTelefon ?? '',
+    email: shelter.email ?? defaults.email,
+    website: shelter.urlSiteOficial ?? (shelter.urlFacebook || shelter.urlInstagram || ''),
+    description: shelter.descriereRo ?? '',
+    holder: shelter.titularCont ?? '',
+    bank: shelter.banca ?? '',
+    iban: shelter.iban ?? '',
+    contribution: shelter.contributieStandard == null ? '' : String(shelter.contributieStandard),
+    acceptsDonations: shelter.acceptaDonatii ?? false,
+  };
+}
+
+export async function saveCenterSettings(
+  { section, values }: CenterSettingsUpdate, user: SessionUser, csrfToken: string | null,
+): Promise<CenterProfile> {
+  const response = await fetch(`${API_BASE_URL}/api/shelter/me/${section}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+    },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) throw new CenterSettingsError(response.status);
+  const payload: SettingsResponse = await response.json();
+  if (!payload.shelter) throw new Error('Missing saved shelter profile');
+  return profileFromServer(payload, user);
+}
 
 export async function fetchCenterCatalog(user: SessionUser, signal: AbortSignal): Promise<CenterCatalog> {
   const response = await fetch(`${API_BASE_URL}/api/shelter/me`, {
@@ -32,55 +197,18 @@ export async function fetchCenterCatalog(user: SessionUser, signal: AbortSignal)
   });
   if (!response.ok) throw new Error('Shelter endpoint unavailable');
 
-  const payload: {
+  const payload: SettingsResponse & {
     isNewShelter: boolean;
-    shelter?: BackendShelter | null;
-    animals?: any[];
+    animals?: StoredAnimalView[];
   } = await response.json();
 
+  const profile = profileFromServer(payload, user);
+
   if (payload.isNewShelter || !payload.shelter) {
-    return { isNewShelter: true, animals: [] };
+    return { isNewShelter: true, profile, animals: [] };
   }
 
-  const s = payload.shelter;
-  const profile: Partial<CenterProfile> = {
-    name: s.numeCentru || user.shelterName || '',
-    county: s.judet ?? '',
-    city: s.oras ?? '',
-    address: s.adresa ?? '',
-    prefix: s.codTara || '+40',
-    phone: s.nrTelefon ?? '',
-    email: s.email || user.email,
-    website: s.urlSiteOficial || s.urlFacebook || s.urlInstagram || '',
-    description: s.descriereRo ?? '',
-    logo: s.urlPozaProfil ?? '',
-  };
-
-  const animals: CenterAnimal[] = (Array.isArray(payload.animals) ? payload.animals : []).map((entry: any, index: number) => {
-    const animal = entry.animal ?? entry;
-    const rawId = animal.id ?? animal.idAnimal ?? animal.animalId ?? index;
-    const imageUrl = entry.imageUrl ?? animal.imageUrl ?? '';
-    const images: string[] = Array.isArray(entry.images) ? entry.images : (Array.isArray(animal.images) ? animal.images : []);
-    const status = animal.status?.toLowerCase();
-    return {
-      ...animal,
-      id: `catalog-${rawId}`,
-      name: animal.name ?? '',
-      age: animal.age ?? '',
-      size: animal.size ?? '',
-      species: animal.species ?? '',
-      description: animal.description ?? animal.descriereRo ?? '',
-      descriptionEn: animal.descriptionEn ?? animal.descriereEn ?? '',
-      status: status === 'adoptat' || status === 'adopted' ? 'adopted'
-        : status === 'rezervat' || status === 'reserved' ? 'reserved' : 'available',
-      distance: Boolean(animal.isDistanceAdoption || /distanc|distan.t/i.test(animal.adoptionType ?? '')),
-      monthlyGoal: Number(animal.monthlyDonationTarget ?? 0),
-      imageUrl,
-      photos: [...new Set([imageUrl, ...images].filter((photo): photo is string => Boolean(photo)))],
-      addedOn: animal.createdAt ? String(animal.createdAt).slice(0, 10) : '',
-      housing: animal.locationType?.toLowerCase().includes('foster') ? 'foster' : 'center',
-    };
-  });
+  const animals = (payload.animals ?? []).map(fromStoredAnimal);
 
   return { isNewShelter: false, profile, animals };
 }

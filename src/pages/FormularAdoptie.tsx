@@ -14,10 +14,12 @@ import {
   decodeAdopterProfile,
   emptyAdopterProfile,
   fetchAdopterProfile,
-  readLocalProfile,
+  readProfileLiving,
   saveAdopterProfile,
   writeLocalProfile,
+  withProfileLiving,
   type AdopterProfile,
+  type ProfileLivingConditions,
 } from '../data/adopterProfile';
 import { getPendingIntents } from '../pendingIntent';
 import { useAuthSession, type SessionUser } from '../useAuthSession';
@@ -125,16 +127,7 @@ const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
 
 const DAYS_PER_WEEK_OPTIONS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 
-interface LivingConditionsData {
-  hasOtherPets: 'yes' | 'no';
-  isFirstOfSpecies: 'yes' | 'no';
-  petDescriptions: string[];
-  petsSterilized: 'yes' | 'no' | 'not_applicable';
-  hoursAloneOption: string;
-  daysAlonePerWeek: string;
-  whereAlone: string;
-  outdoorAccess: 'yes' | 'no';
-  whereSleep: string;
+interface LivingConditionsData extends ProfileLivingConditions {
   saveToAccount: boolean;
 }
 
@@ -163,76 +156,8 @@ interface DaySchedule {
   slots: TimeSlotOption[];
 }
 
-interface DayHoursWindow {
-  startMinutes: number;
-  endMinutes: number;
-}
-
-const DAY_NAME_TO_WEEKDAY: Record<string, number> = {
-  duminica: 0,
-  duminică: 0,
-  dum: 0,
-  d: 0,
-  sunday: 0,
-  sun: 0,
-  luni: 1,
-  lun: 1,
-  l: 1,
-  monday: 1,
-  mon: 1,
-  marti: 2,
-  marți: 2,
-  mar: 2,
-  ma: 2,
-  tuesday: 2,
-  tue: 2,
-  miercuri: 3,
-  mie: 3,
-  mi: 3,
-  wednesday: 3,
-  wed: 3,
-  joi: 4,
-  j: 4,
-  thursday: 4,
-  thu: 4,
-  vineri: 5,
-  vin: 5,
-  v: 5,
-  friday: 5,
-  fri: 5,
-  sambata: 6,
-  sâmbătă: 6,
-  sam: 6,
-  s: 6,
-  saturday: 6,
-  sat: 6,
-};
-
-const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-
 function buildInitialLiving(profile: AdopterProfile): LivingConditionsData {
-  const existingDescriptions =
-    Array.isArray(profile.currentPets) && profile.currentPets.length > 0
-      ? profile.currentPets.map((pet) =>
-          [pet.species, pet.breed, pet.age, pet.temperament]
-            .filter((v) => typeof v === 'string' && v.trim())
-            .join(', ')
-        )
-      : [''];
-
-  return {
-    hasOtherPets: profile.otherPets === 'yes' ? 'yes' : 'no',
-    isFirstOfSpecies: 'yes',
-    petDescriptions:
-      existingDescriptions.length > 0 ? existingDescriptions : [''],
-    petsSterilized: 'yes',
-    hoursAloneOption: profile.hoursAlone || '',
-    daysAlonePerWeek: '',
-    whereAlone: '',
-    outdoorAccess: 'no',
-    whereSleep: '',
-    saveToAccount: true,
-  };
+  return { ...readProfileLiving(profile), saveToAccount: true };
 }
 
 function pad2(value: number): string {
@@ -246,231 +171,6 @@ function toIsoDate(year: number, monthZeroBased: number, day: number): string {
 function dateToday(): string {
   const now = new Date();
   return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
-function parseTimeToMinutes(raw: string): number | null {
-  const match = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = match[2] ? Number(match[2]) : 0;
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-  if (hours < 0 || hours > 24 || minutes < 0 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
-function formatMinutesToHHMM(totalMinutes: number): string {
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  return `${pad2(h)}:${pad2(m)}`;
-}
-
-function parseShelterWeeklySchedule(
-  scheduleRaw?: string | null
-): Record<number, DayHoursWindow | null> {
-  const defaultMap: Record<number, DayHoursWindow | null> = {
-    0: null,
-    1: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
-    2: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
-    3: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
-    4: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
-    5: { startMinutes: 10 * 60, endMinutes: 17 * 60 + 30 },
-    6: null,
-  };
-
-  const textVal = (scheduleRaw ?? '').trim();
-  if (!textVal) return defaultMap;
-
-  const lowerFull = textVal.toLowerCase();
-  if (lowerFull.includes('non-stop') || lowerFull.includes('24/7')) {
-    const allOpen: Record<number, DayHoursWindow | null> = {};
-    for (const wd of WEEKDAY_ORDER) {
-      allOpen[wd] = { startMinutes: 9 * 60, endMinutes: 18 * 60 };
-    }
-    return allOpen;
-  }
-
-  const parsedMap: Record<number, DayHoursWindow | null> = {
-    0: null,
-    1: null,
-    2: null,
-    3: null,
-    4: null,
-    5: null,
-    6: null,
-  };
-
-  let matchedAnySegment = false;
-  const segments = textVal
-    .split(/[;\n|]+|,(?=\s*[a-zăâîșțA-ZĂÂÎȘȚ])/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  for (const segment of segments) {
-    const segLower = segment.toLowerCase();
-    const isClosedSegment =
-      segLower.includes('inchis') ||
-      segLower.includes('închis') ||
-      segLower.includes('closed');
-
-    const timeRangeMatch = segment.match(
-      /(\d{1,2}(?::\d{2})?)\s*[-–—]\s*(\d{1,2}(?::\d{2})?)/
-    );
-    const startMin = timeRangeMatch ? parseTimeToMinutes(timeRangeMatch[1]) : null;
-    const endMin = timeRangeMatch ? parseTimeToMinutes(timeRangeMatch[2]) : null;
-
-    const daysPart = timeRangeMatch
-      ? segment.slice(0, timeRangeMatch.index).replace(/[:\-–—\s]+$/g, '')
-      : segment.replace(/[:\-–—\s]+$/g, '');
-
-    const targetWeekdays = new Set<number>();
-
-    const rangeMatch = daysPart
-      .toLowerCase()
-      .match(/([a-zăâîșț]+)\s*[-–—]\s*([a-zăâîșț]+)/);
-
-    if (
-      rangeMatch &&
-      DAY_NAME_TO_WEEKDAY[rangeMatch[1]] !== undefined &&
-      DAY_NAME_TO_WEEKDAY[rangeMatch[2]] !== undefined
-    ) {
-      const startWd = DAY_NAME_TO_WEEKDAY[rangeMatch[1]];
-      const endWd = DAY_NAME_TO_WEEKDAY[rangeMatch[2]];
-      const startIdx = WEEKDAY_ORDER.indexOf(
-        startWd as (typeof WEEKDAY_ORDER)[number]
-      );
-      const endIdx = WEEKDAY_ORDER.indexOf(
-        endWd as (typeof WEEKDAY_ORDER)[number]
-      );
-      if (startIdx !== -1 && endIdx !== -1) {
-        if (startIdx <= endIdx) {
-          for (let i = startIdx; i <= endIdx; i += 1) {
-            targetWeekdays.add(WEEKDAY_ORDER[i]);
-          }
-        } else {
-          for (let i = startIdx; i < WEEKDAY_ORDER.length; i += 1) {
-            targetWeekdays.add(WEEKDAY_ORDER[i]);
-          }
-          for (let i = 0; i <= endIdx; i += 1) {
-            targetWeekdays.add(WEEKDAY_ORDER[i]);
-          }
-        }
-      }
-    } else {
-      const tokens = daysPart
-        .toLowerCase()
-        .split(/[\s,/&]+/)
-        .map((tok) => tok.trim())
-        .filter(Boolean);
-      for (const tok of tokens) {
-        if (DAY_NAME_TO_WEEKDAY[tok] !== undefined) {
-          targetWeekdays.add(DAY_NAME_TO_WEEKDAY[tok]);
-        }
-      }
-    }
-
-    if (
-      targetWeekdays.size === 0 &&
-      startMin !== null &&
-      endMin !== null &&
-      endMin > startMin
-    ) {
-      [1, 2, 3, 4, 5].forEach((wd) => targetWeekdays.add(wd));
-    }
-
-    if (targetWeekdays.size > 0) {
-      matchedAnySegment = true;
-      for (const wd of targetWeekdays) {
-        if (
-          isClosedSegment ||
-          startMin === null ||
-          endMin === null ||
-          endMin <= startMin
-        ) {
-          parsedMap[wd] = null;
-        } else {
-          parsedMap[wd] = { startMinutes: startMin, endMinutes: endMin };
-        }
-      }
-    }
-  }
-
-  return matchedAnySegment ? parsedMap : defaultMap;
-}
-
-function generateSlotsForWindow(window: DayHoursWindow): string[] {
-  const span = window.endMinutes - window.startMinutes;
-  if (span < 45) return [formatMinutesToHHMM(window.startMinutes)];
-
-  // Intervale de 1h – 1h30 în funcție de durata programului zilei
-  const stepMinutes = span >= 300 ? 90 : span >= 150 ? 75 : 60;
-  const lastSlotStart = window.endMinutes - 45;
-  const slots: string[] = [];
-
-  for (
-    let current = window.startMinutes;
-    current <= lastSlotStart;
-    current += stepMinutes
-  ) {
-    slots.push(formatMinutesToHHMM(current));
-  }
-
-  return slots.length > 0 ? slots : [formatMinutesToHHMM(window.startMinutes)];
-}
-
-function buildScheduleFromShelterHours(
-  year: number,
-  monthZeroBased: number,
-  weeklySchedule: Record<number, DayHoursWindow | null>,
-  bookedByDate: Record<string, Set<string>>
-): Record<string, DaySchedule> {
-  const daysInMonth = new Date(year, monthZeroBased + 1, 0).getDate();
-  const todayStr = dateToday();
-  const now = new Date();
-  const currentMinutesToday = now.getHours() * 60 + now.getMinutes();
-
-  const result: Record<string, DaySchedule> = {};
-
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const dateObj = new Date(year, monthZeroBased, day, 12, 0, 0);
-    const dateStr = toIsoDate(year, monthZeroBased, day);
-    const weekday = dateObj.getDay();
-    const hoursWindow = weeklySchedule[weekday] ?? null;
-
-    if (dateStr < todayStr || !hoursWindow) {
-      result[dateStr] = {
-        dateStr,
-        dayNumber: day,
-        status: 'closed',
-        slots: [],
-      };
-      continue;
-    }
-
-    const rawSlots = generateSlotsForWindow(hoursWindow);
-    const bookedSet = bookedByDate[dateStr] ?? new Set<string>();
-
-    const slots: TimeSlotOption[] = rawSlots.map((time) => {
-      const slotMin = parseTimeToMinutes(time) ?? 0;
-      const isPastToday =
-        dateStr === todayStr && slotMin <= currentMinutesToday + 30;
-      const isBooked = bookedSet.has(time);
-      return {
-        time,
-        available: !isPastToday && !isBooked,
-      };
-    });
-
-    const hasAnyAvailable = slots.some((s) => s.available);
-
-    result[dateStr] = {
-      dateStr,
-      dayNumber: day,
-      status: hasAnyAvailable ? 'available' : 'full',
-      slots,
-    };
-  }
-
-  return result;
 }
 
 function LivingConditionsStep({
@@ -863,121 +563,72 @@ function LivingConditionsStep({
 
 function VisitScheduler({
   shelterName,
-  shelterSchedule,
   animalId,
   selectedDate,
   selectedTime,
   message,
   onSelectDateTime,
+  onSlotAvailabilityChange,
   onMessageChange,
   validationError,
   en,
 }: {
   shelterName: string;
-  shelterSchedule?: string | null;
   animalId: string;
   selectedDate: string;
   selectedTime: string;
   message: string;
   onSelectDateTime: (date: string, time: string) => void;
+  onSlotAvailabilityChange: (available: boolean) => void;
   onMessageChange: (value: string) => void;
   validationError?: string;
   en: boolean;
 }) {
-  const initialDateObj = useMemo(() => {
-    if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
-      return new Date(`${selectedDate}T12:00:00`);
-    }
-    return new Date();
-  }, [selectedDate]);
-
-  const [viewYear, setViewYear] = useState(initialDateObj.getFullYear());
-  const [viewMonth, setViewMonth] = useState(initialDateObj.getMonth());
-  const [remoteSchedule, setRemoteSchedule] = useState<
-    Record<string, DaySchedule>
-  >({});
-  const [bookedByDate, setBookedByDate] = useState<Record<string, Set<string>>>(
-    {}
-  );
+  const [viewDate, setViewDate] = useState(() => {
+    const savedDate = new Date(`${selectedDate}T12:00:00`);
+    const today = new Date();
+    return selectedDate >= dateToday() && Number.isFinite(savedDate.getTime()) ? savedDate : today;
+  });
+  const viewYear = viewDate.getFullYear();
+  const viewMonth = viewDate.getMonth();
+  const [remoteSchedule, setRemoteSchedule] = useState<{ key: string; days?: Record<string, DaySchedule> }>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const monthKey = `${viewYear}-${pad2(viewMonth + 1)}`;
+  const availabilityKey = `${animalId}:${monthKey}`;
 
   useEffect(() => {
     const controller = new AbortController();
 
-    Promise.all([
-      fetch(
-        `${API_BASE_URL}/api/animals/${encodeURIComponent(animalId)}/availability?month=${monthKey}`,
-        { signal: controller.signal }
-      )
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-      fetch(`${API_BASE_URL}/api/adoption-requests`, {
-        credentials: 'include',
-        signal: controller.signal,
-      })
-        .then((res) => (res.ok ? res.json() : []))
-        .catch(() => []),
-    ]).then(([availData, requestsData]) => {
-      if (controller.signal.aborted) return;
-
-      if (availData && typeof availData === 'object' && availData.days) {
-        setRemoteSchedule(availData.days);
-      } else {
-        setRemoteSchedule({});
-      }
-
-      const nextBooked: Record<string, Set<string>> = {};
-      if (Array.isArray(requestsData)) {
-        for (const req of requestsData) {
-          const st = String(req?.status ?? '').toLowerCase();
-          if (
-            st === 'cancelled' ||
-            st === 'anulata' ||
-            st === 'rejected' ||
-            st === 'respinsa'
-          ) {
-            continue;
-          }
-          const d = String(req?.visitDate ?? req?.data_vizita ?? '').trim();
-          const t = String(req?.visitTime ?? req?.ora_vizita ?? '')
-            .trim()
-            .slice(0, 5);
-          if (/^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d{2}:\d{2}$/.test(t)) {
-            if (!nextBooked[d]) nextBooked[d] = new Set();
-            nextBooked[d].add(t);
-          }
-        }
-      }
-      setBookedByDate(nextBooked);
-    });
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    void fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(animalId)}/availability?month=${monthKey}`, { signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Availability request failed');
+        const { days }: { days?: Record<string, DaySchedule> } = await response.json();
+        if (!days || typeof days !== 'object' || Array.isArray(days)) throw new Error('Invalid availability response');
+        if (!controller.signal.aborted) setRemoteSchedule({ key: availabilityKey, days });
+      }).catch(() => {
+        if (!controller.signal.aborted) setRemoteSchedule({ key: availabilityKey });
+      });
 
     return () => controller.abort();
-  }, [animalId, monthKey]);
+  }, [animalId, monthKey, availabilityKey, loadAttempt]);
 
-  const weeklySchedule = useMemo(
-    () => parseShelterWeeklySchedule(shelterSchedule),
-    [shelterSchedule]
-  );
-
-  const monthSchedule = useMemo(() => {
-    const computed = buildScheduleFromShelterHours(
-      viewYear,
-      viewMonth,
-      weeklySchedule,
-      bookedByDate
-    );
-    return { ...computed, ...remoteSchedule };
-  }, [viewYear, viewMonth, weeklySchedule, bookedByDate, remoteSchedule]);
+  const monthResponse = remoteSchedule?.key === availabilityKey ? remoteSchedule : undefined;
+  const monthSchedule = monthResponse?.days;
+  const selectedDaySchedule = selectedDate ? monthSchedule?.[selectedDate] : undefined;
+  const selectedSlotAvailable = selectedDaySchedule?.slots.some((slot) => slot.available && slot.time === selectedTime) ?? false;
 
   useEffect(() => {
-    if (selectedDate && monthSchedule[selectedDate]?.status === 'available') {
-      return;
-    }
+    onSlotAvailabilityChange(selectedSlotAvailable);
+  }, [onSlotAvailabilityChange, selectedSlotAvailable]);
+
+  useEffect(() => {
+    if (!monthSchedule || selectedDate) return;
     const firstAvailable = Object.values(monthSchedule).find(
       (d) => d.status === 'available'
     );
-    if (firstAvailable && !selectedDate) {
+    if (firstAvailable) {
       onSelectDateTime(firstAvailable.dateStr, '');
     }
   }, [monthSchedule, selectedDate, onSelectDateTime]);
@@ -989,8 +640,6 @@ function VisitScheduler({
     }).format(new Date(viewYear, viewMonth, 1, 12, 0, 0));
     return label.charAt(0).toUpperCase() + label.slice(1);
   }, [viewYear, viewMonth, en]);
-
-  const selectedDaySchedule = selectedDate ? monthSchedule[selectedDate] : null;
 
   const formattedSelectedDay = useMemo(() => {
     if (!selectedDate) {
@@ -1016,7 +665,7 @@ function VisitScheduler({
     }
     for (let day = 1; day <= totalDays; day += 1) {
       const dateStr = toIsoDate(viewYear, viewMonth, day);
-      cells.push(monthSchedule[dateStr] ?? null);
+      cells.push(monthSchedule?.[dateStr] ?? { dateStr, dayNumber: day, status: 'closed', slots: [] });
     }
     return cells;
   }, [viewYear, viewMonth, monthSchedule]);
@@ -1027,21 +676,15 @@ function VisitScheduler({
 
   function goPrevMonth() {
     if (isAtCurrentMonth) return;
-    if (viewMonth === 0) {
-      setViewYear((y) => y - 1);
-      setViewMonth(11);
-    } else {
-      setViewMonth((m) => m - 1);
-    }
+    onSelectDateTime('', '');
+    setRemoteSchedule(undefined);
+    setViewDate(new Date(viewYear, viewMonth - 1, 1));
   }
 
   function goNextMonth() {
-    if (viewMonth === 11) {
-      setViewYear((y) => y + 1);
-      setViewMonth(0);
-    } else {
-      setViewMonth((m) => m + 1);
-    }
+    onSelectDateTime('', '');
+    setRemoteSchedule(undefined);
+    setViewDate(new Date(viewYear, viewMonth + 1, 1));
   }
 
   const weekHeaders = en
@@ -1059,8 +702,8 @@ function VisitScheduler({
             </h2>
             <p>
               {en
-                ? `Availability at ${shelterName || 'Shelter'}${shelterSchedule ? ` (${shelterSchedule})` : ''} — select an open day from the calendar`
-                : `Disponibilitate la ${shelterName || 'Adăpost'}${shelterSchedule ? ` (${shelterSchedule})` : ''} — selectează o zi liberă din calendar`}
+                ? `Select an available visit date at ${shelterName || 'the shelter'}.`
+                : `Alege o zi disponibilă pentru vizită la ${shelterName || 'adăpost'}.`}
             </p>
           </div>
         </div>
@@ -1148,7 +791,7 @@ function VisitScheduler({
                   {cell.status === 'full' && (
                     <span className="visit-day-tag">PLIN</span>
                   )}
-                  {cell.status === 'closed' && cell.dateStr >= dateToday() && (
+                  {monthSchedule && cell.status === 'closed' && cell.dateStr >= dateToday() && (
                     <span className="visit-day-tag">
                       {en ? 'Closed' : 'Închis'}
                     </span>
@@ -1167,7 +810,17 @@ function VisitScheduler({
             <h3>{formattedSelectedDay}</h3>
           </div>
 
-          {selectedDaySchedule && selectedDaySchedule.slots.length > 0 ? (
+          {!monthResponse ? (
+            <p className="visit-slots-empty" role="status">{en ? 'Loading visiting hours…' : 'Se încarcă orele de vizită…'}</p>
+          ) : !monthSchedule ? (
+            <div className="visit-slots-empty">
+              <p role="alert">{en ? 'Visit availability could not be loaded.' : 'Orele disponibile nu au putut fi încărcate.'}</p>
+              <button type="button" className="preadoption-secondary" onClick={() => {
+                setRemoteSchedule(undefined);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}>{en ? 'Try again' : 'Încearcă din nou'}</button>
+            </div>
+          ) : selectedDaySchedule && selectedDaySchedule.slots.length > 0 ? (
             <div className="visit-slots-grid">
               {selectedDaySchedule.slots.map((slot) => {
                 const isSlotSelected =
@@ -1201,9 +854,9 @@ function VisitScheduler({
             </div>
           ) : (
             <p className="visit-slots-empty">
-              {en
-                ? 'Select an available day from the calendar to view time slots.'
-                : 'Selectează o zi disponibilă din calendar pentru a vedea intervalele orare.'}
+              {Object.values(monthSchedule).some((day) => day.status === 'available')
+                ? (en ? 'Select an available day from the calendar to view time slots.' : 'Selectează o zi disponibilă din calendar pentru a vedea intervalele orare.')
+                : (en ? 'There are no available visits this month.' : 'Luna aceasta nu mai sunt vizite disponibile.')}
             </p>
           )}
         </div>
@@ -1455,27 +1108,13 @@ function VisitForm({
   const { csrfToken } = useAuthSession();
   const storageKey = `fureverhome_visit_draft:${encodeURIComponent(user.email)}:${encodeURIComponent(animalId)}`;
   const [stored] = useState(() => readDraft(storageKey));
-  const [fromAccount, setFromAccount] = useState(() =>
-    decodeAdopterProfile({
-      ...emptyAdopterProfile(user),
-      ...readLocalProfile(user.email),
-    })
-  );
+  const [fromAccount, setFromAccount] = useState(() => emptyAdopterProfile(user));
   const changedSource = useRef(Boolean(stored));
-  const [profile, setProfile] = useState(
-    stored?.profile ??
-      (fromAccount.autofill === 'yes' ? fromAccount : emptyAdopterProfile())
-  );
+  const [profile, setProfile] = useState(() => stored?.profile ?? emptyAdopterProfile());
   const [living, setLiving] = useState<LivingConditionsData>(() =>
-    stored?.living ??
-    buildInitialLiving(
-      stored?.profile ??
-        (fromAccount.autofill === 'yes' ? fromAccount : emptyAdopterProfile())
-    )
+    stored?.living ?? buildInitialLiving(stored?.profile ?? emptyAdopterProfile())
   );
-  const [email, setEmail] = useState(
-    stored?.email ?? (fromAccount.autofill === 'yes' ? user.email : '')
-  );
+  const [email, setEmail] = useState(stored?.email ?? '');
   const [visit, setVisit] = useState(() => ({
     date: stored?.date ?? '',
     time: stored?.time ?? '',
@@ -1487,28 +1126,18 @@ function VisitForm({
   const [step, setStep] = useState(stored?.step ?? 0);
   const [notice, setNotice] = useState<'saved' | 'error'>();
   const [slotError, setSlotError] = useState<string>('');
+  const [visitSlotAvailable, setVisitSlotAvailable] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [mode, setMode] = useState<'blank' | 'account' | 'draft'>(
-    stored ? 'draft' : fromAccount.autofill === 'yes' ? 'account' : 'blank'
+    stored ? 'draft' : 'blank'
   );
   const [editingStep, setEditingStep] = useState<Record<number, boolean>>({});
   const [saveStepToProfile, setSaveStepToProfile] = useState<
     Record<number, boolean>
-  >(() => {
-    const defaultChecked =
-      (stored
-        ? 'draft'
-        : fromAccount.autofill === 'yes'
-          ? 'account'
-          : 'blank') === 'account';
-    return {
-      0: defaultChecked,
-      1: defaultChecked,
-      2: defaultChecked,
-      3: defaultChecked,
-      4: defaultChecked,
-    };
-  });
+  >({});
+  const [profileAvailable, setProfileAvailable] = useState(false);
   const [savingSection, setSavingSection] = useState(false);
+  const [profileSaveFailed, setProfileSaveFailed] = useState(false);
   const [stepSavedNotice, setStepSavedNotice] = useState<number | null>(null);
   const [animalInfo, setAnimalInfo] = useState<Record<string, unknown> | null>(
     null
@@ -1520,7 +1149,6 @@ function VisitForm({
       address?: string | null;
       city?: string | null;
       county?: string | null;
-      schedule?: string | null;
     }>
   >([]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -1541,17 +1169,12 @@ function VisitForm({
 
   useEffect(() => {
     const controller = new AbortController();
-    const local = readLocalProfile(user.email);
     fetchAdopterProfile(controller.signal)
       .catch(() => null)
-      .then((remote) => {
-        if (controller.signal.aborted) return;
-        const account = decodeAdopterProfile({
-          ...emptyAdopterProfile(user),
-          ...remote,
-          ...local,
-        });
+      .then((account) => {
+        if (controller.signal.aborted || !account) return;
         setFromAccount(account);
+        setProfileAvailable(true);
         if (!changedSource.current) {
           const prefill = account.autofill === 'yes';
           const nextProf = prefill ? account : emptyAdopterProfile();
@@ -1629,27 +1252,7 @@ function VisitForm({
   function updateLiving(next: LivingConditionsData) {
     changedSource.current = true;
     setLiving(next);
-    setProfile((current) => ({
-      ...current,
-      otherPets: next.hasOtherPets,
-      hoursAlone: next.hoursAloneOption,
-      currentPets:
-        next.hasOtherPets === 'yes'
-          ? next.petDescriptions
-              .filter((line) => line.trim() !== '')
-              .map((line) => ({
-                species: line.trim(),
-                breed: '',
-                age: '',
-                sex: '',
-                sterilized:
-                  next.petsSterilized === 'not_applicable'
-                    ? ''
-                    : next.petsSterilized,
-                temperament: '',
-              }))
-          : [],
-    }));
+    setProfile((current) => withProfileLiving(current, next));
     setStepSavedNotice(null);
     setNotice(undefined);
   }
@@ -1686,57 +1289,19 @@ function VisitForm({
     stepIndex: number,
     closeAfter = false
   ) {
-    if (stepIndex > 4) return;
-    if (mode === 'account' && !editingStep[stepIndex]) return;
+    if (stepIndex > 4 || (mode === 'account' && !editingStep[stepIndex])) return true;
 
     if (!saveStepToProfile[stepIndex]) {
       if (closeAfter && mode === 'account') {
         setEditingStep((prev) => ({ ...prev, [stepIndex]: false }));
       }
-      return;
+      return true;
     }
 
     const currentSection = questionnaire[stepIndex];
-    const mergedProfile: AdopterProfile = { ...fromAccount };
+    const mergedProfile = stepIndex === 3 ? withProfileLiving(fromAccount, living) : { ...fromAccount };
 
-    if (stepIndex === 3) {
-      mergedProfile.otherPets = living.hasOtherPets;
-      mergedProfile.hoursAlone = living.hoursAloneOption;
-      mergedProfile.currentPets =
-        living.hasOtherPets === 'yes'
-          ? living.petDescriptions
-              .filter((line) => line.trim() !== '')
-              .map((line) => ({
-                species: line.trim(),
-                breed: '',
-                age: '',
-                sex: '',
-                sterilized:
-                  living.petsSterilized === 'not_applicable'
-                    ? ''
-                    : living.petsSterilized,
-                temperament: '',
-              }))
-          : [];
-      try {
-        localStorage.setItem(
-          `fureverhome_living_conditions_${user.email}`,
-          JSON.stringify({
-            hasOtherPets: living.hasOtherPets,
-            isFirstOfSpecies: living.isFirstOfSpecies,
-            petDescriptions: living.petDescriptions,
-            petsSterilized: living.petsSterilized,
-            hoursAloneOption: living.hoursAloneOption,
-            daysAlonePerWeek: living.daysAlonePerWeek,
-            whereAlone: living.whereAlone,
-            outdoorAccess: living.outdoorAccess,
-            whereSleep: living.whereSleep,
-          })
-        );
-      } catch {
-        // ignoră erorile de storage
-      }
-    } else if (currentSection) {
+    if (stepIndex !== 3 && currentSection) {
       for (const field of currentSection.fields) {
         if (field.key === 'email') continue;
         (mergedProfile as Record<string, unknown>)[field.key] =
@@ -1748,21 +1313,20 @@ function VisitForm({
     }
 
     setSavingSection(true);
+    setProfileSaveFailed(false);
     try {
-      writeLocalProfile(user.email, mergedProfile);
-      setFromAccount(mergedProfile);
-      if (csrfToken) {
-        try {
-          const controller = new AbortController();
-          await saveAdopterProfile(mergedProfile, csrfToken, controller.signal);
-        } catch {
-          // salvarea locală rămâne activă dacă sincronizarea eșuează
-        }
-      }
+      if (!profileAvailable || !csrfToken) throw new Error('Profile unavailable');
+      const saved = await saveAdopterProfile(mergedProfile, csrfToken, AbortSignal.timeout(15_000));
+      writeLocalProfile(user.email, saved);
+      setFromAccount(saved);
       if (closeAfter) {
         setEditingStep((prev) => ({ ...prev, [stepIndex]: false }));
         setStepSavedNotice(stepIndex);
       }
+      return true;
+    } catch {
+      setProfileSaveFailed(true);
+      return false;
     } finally {
       setSavingSection(false);
     }
@@ -1770,9 +1334,11 @@ function VisitForm({
 
   function goTo(next: number) {
     changedSource.current = true;
+    if (step !== 5 && next === 5) setVisitSlotAvailable(false);
     setStep(next);
     setNotice(undefined);
     setStepSavedNotice(null);
+    setProfileSaveFailed(false);
     setSlotError('');
     requestAnimationFrame(() => heading.current?.focus());
   }
@@ -1851,26 +1417,21 @@ function VisitForm({
     context.location
   );
 
-  const shelterSchedule = text(
-    matchedShelter?.schedule,
-    context.shelterSchedule,
-    context.schedule,
-    context.program
-  );
+  const visitSelectionRequired = t([
+    'Selectează o zi disponibilă și un interval orar liber înainte de a continua.',
+    'Please select an available day and a free time slot before continuing.',
+  ]);
 
   async function save() {
+    if (submitting) return;
+    if (!visit.date || !visit.time) {
+      goTo(5);
+      setSlotError(visitSelectionRequired);
+      return;
+    }
+    setSubmitting(true);
     changedSource.current = true;
     try {
-      const anyStepSavedToProfile = [0, 1, 2, 3, 4].some(
-        (idx) =>
-          saveStepToProfile[idx] &&
-          (mode !== 'account' || Boolean(editingStep[idx]))
-      );
-
-      if (anyStepSavedToProfile) {
-        writeLocalProfile(user.email, fromAccount);
-      }
-
       const rawAnimalId =
         (context as { id?: string | number; idAnimal?: string | number })?.id ??
         (context as { id?: string | number; idAnimal?: string | number })
@@ -1898,11 +1459,20 @@ function VisitForm({
           typeof (visit as { message?: unknown })?.message === 'string'
             ? (visit as { message?: string }).message
             : undefined,
-        applicantDetails: JSON.stringify({ profile, living }),
+        applicantDetails: JSON.stringify({ profile, living, email }),
+        signatureName: visit.signatureName.trim() || undefined,
+        signatureImage: visit.signature || undefined,
+        acceptedConditions: Object.fromEntries(visit.accepted.map((accepted, index) => [String(index + 1), accepted])),
       };
 
       const apiRes = await createAdoptionRequestOnApi(payload, csrfToken);
       if (!apiRes.ok) {
+        if (apiRes.status === 409) {
+          setVisit((current) => ({ ...current, time: '' }));
+          goTo(5);
+          setSlotError(t(['Intervalul ales nu mai este liber. Alege o altă oră.', 'That time slot is no longer available. Choose another time.']));
+          return;
+        }
         setNotice('error');
         return;
       }
@@ -1912,25 +1482,20 @@ function VisitForm({
       navigate('/cereri-adoptie');
     } catch {
       setNotice('error');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step === 5 && (!visit.date || !visit.time)) {
-      setSlotError(
-        t([
-          'Selectează o zi disponibilă și un interval orar liber înainte de a continua.',
-          'Please select an available day and a free time slot before continuing.',
-        ])
-      );
+    if (step === 5 && (!visit.date || !visit.time || !visitSlotAvailable)) {
+      setSlotError(visitSelectionRequired);
       return;
     }
-    if (step <= 4) {
-      await persistCurrentStepToProfile(step);
-    }
+    if (step <= 4 && !(await persistCurrentStepToProfile(step))) return;
     if (step < steps.length - 1) goTo(step + 1);
-    else save();
+    else await save();
   }
 
   const section = questionnaire[step];
@@ -2100,6 +1665,7 @@ function VisitForm({
           <button
             type="button"
             aria-pressed={mode === 'account'}
+            disabled={!profileAvailable}
             onClick={() => switchMode('account')}
           >
             {t(['Folosește datele din cont', 'Use account details'])}
@@ -2204,12 +1770,12 @@ function VisitForm({
               <div ref={heading} tabIndex={-1}>
                 <VisitScheduler
                   shelterName={shelter}
-                  shelterSchedule={shelterSchedule || null}
                   animalId={animalId}
                   selectedDate={visit.date}
                   selectedTime={visit.time}
                   message={visit.message}
                   validationError={slotError}
+                  onSlotAvailabilityChange={setVisitSlotAvailable}
                   en={en}
                   onSelectDateTime={(date, time) => {
                     setSlotError('');
@@ -2338,6 +1904,7 @@ function VisitForm({
                 <input
                   type="checkbox"
                   checked={Boolean(saveStepToProfile[step])}
+                  disabled={!profileAvailable || savingSection}
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setSaveStepToProfile((prev) => ({
@@ -2366,6 +1933,10 @@ function VisitForm({
               </label>
             )}
 
+            {profileSaveFailed && <p className="preadoption-note" role="alert">
+              {t(['Datele nu au putut fi salvate în profil. Încearcă din nou sau debifează salvarea în profil.',
+                'The profile could not be saved. Try again or uncheck saving to your profile.'])}
+            </p>}
             <div className="preadoption-actions">
               {step > 0 && (
                 <button
@@ -2376,7 +1947,7 @@ function VisitForm({
                   {t(['Înapoi', 'Back'])}
                 </button>
               )}
-              <button type="submit" className="preadoption-primary">
+              <button type="submit" className="preadoption-primary" disabled={submitting || savingSection}>
                 {step < 6
                   ? t(['Pasul următor', 'Next step'])
                   : t(['Trimite cererea', 'Submit request'])}

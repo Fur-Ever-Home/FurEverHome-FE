@@ -14,6 +14,7 @@ const ShelterMap = lazy(() => import('../components/ShelterMap'));
 const mapPlaceholder = <div className="shelter-map" aria-hidden="true" />;
 
 interface Shelter extends ShelterMapPoint {
+  imageUrl?: string | null;
   phone: string | null;
   animalsCount: number;
   catsCount: number;
@@ -361,7 +362,11 @@ const socialLinks = [
                       {/* FAȚA CARDULUI */}
                       <div className="shelter-card shelter-card-front" inert={isFlipped}>
                         <div className="shelter-card-header">
-                          <div className="shelter-avatar">{firstLetter}</div>
+                          <div className="shelter-avatar" aria-hidden="true">
+                            {firstLetter}
+                            {shelter.imageUrl && <img key={shelter.imageUrl} src={shelter.imageUrl} alt=""
+                              loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
+                          </div>
                           <div className="shelter-titles">
                             <h3>{shelter.name}</h3>
                             <span className="shelter-subtitle">{subtitle}</span>

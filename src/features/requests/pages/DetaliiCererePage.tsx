@@ -382,6 +382,7 @@ export const DetaliiCererePage: React.FC = () => {
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
 
   const [fetchedAnimal, setFetchedAnimal] = useState<Record<
@@ -475,6 +476,7 @@ export const DetaliiCererePage: React.FC = () => {
 
   const statusLabel = (() => {
     if (request.status === 'cancelled') return isEn ? 'Cancelled' : 'Anulată';
+    if (request.status === 'rejected') return isEn ? 'Rejected' : 'Respinsă';
     if (request.status === 'completed')
       return isEn ? 'Completed' : 'Finalizată';
     if (request.status === 'approved') return isEn ? 'Approved' : 'Aprobat';
@@ -482,7 +484,7 @@ export const DetaliiCererePage: React.FC = () => {
   })();
 
   const statusClass =
-    request.status === 'cancelled'
+    request.status === 'cancelled' || request.status === 'rejected'
       ? 'is-cancelled'
       : request.status === 'completed'
         ? 'is-completed'
@@ -492,11 +494,14 @@ export const DetaliiCererePage: React.FC = () => {
 
   const handleConfirmCancel = async () => {
     if (isCancelling) return;
+    setCancelFailed(false);
     setIsCancelling(true);
     const ok = await cancelRequest(request.id);
     setIsCancelling(false);
     if (ok) {
       setCancelSuccess(true);
+    } else {
+      setCancelFailed(true);
     }
   };
 
@@ -547,7 +552,7 @@ export const DetaliiCererePage: React.FC = () => {
               </span>
             </div>
 
-            {request.status !== 'cancelled' && (
+            {request.status !== 'cancelled' && request.status !== 'rejected' && (
               <div className="detalii-stepper-wrap">
                 <RequestStepper stage={request.stage} />
               </div>
@@ -623,15 +628,7 @@ export const DetaliiCererePage: React.FC = () => {
                 </div>
                 {request.completedDate && (
                   <div>
-                    <dt>
-                      {request.status === 'cancelled'
-                        ? isEn
-                          ? 'Cancelled on'
-                          : 'Anulată pe'
-                        : isEn
-                          ? 'Completed on'
-                          : 'Finalizată pe'}
-                    </dt>
+                    <dt>{statusLabel} {isEn ? 'on' : 'pe'}</dt>
                     <dd>{request.completedDate}</dd>
                   </div>
                 )}
@@ -648,28 +645,12 @@ export const DetaliiCererePage: React.FC = () => {
               <h2>{isEn ? 'Status & notes' : 'Status și observații'}</h2>
               <div className="detalii-note-box">
                 <strong>
-                  {request.status === 'cancelled'
-                    ? isEn
-                      ? 'Cancelled'
-                      : 'Cerere anulată'
-                    : request.status === 'approved' ||
-                        request.status === 'completed'
-                      ? isEn
-                        ? 'Approved'
-                        : 'Aprobat'
-                      : isEn
-                        ? 'In review'
-                        : 'În analiză'}
+                  {statusLabel}
                 </strong>
                 <p>
-                  {request.status === 'cancelled'
-                    ? isEn
-                      ? 'This adoption request has been cancelled at your request.'
-                      : 'Această cerere de adopție a fost anulată la solicitarea ta.'
-                    : request.reviewNote ||
-                      (isEn
-                        ? 'The shelter team is currently reviewing your adoption application.'
-                        : 'Echipa adăpostului analizează în prezent cererea ta de adopție.')}
+                  {request.reviewNote || (request.status === 'in_review'
+                    ? (isEn ? 'The shelter is reviewing your adoption application.' : 'Adăpostul analizează cererea ta de adopție.')
+                    : statusLabel)}
                 </p>
               </div>
 
@@ -700,11 +681,13 @@ export const DetaliiCererePage: React.FC = () => {
         animalName={request.animalName}
         isSuccess={cancelSuccess}
         isSubmitting={isCancelling}
+        hasError={cancelFailed}
         onConfirm={handleConfirmCancel}
         onClose={() => {
           if (isCancelling) return;
           setIsCancelOpen(false);
           setCancelSuccess(false);
+          setCancelFailed(false);
         }}
       />
 

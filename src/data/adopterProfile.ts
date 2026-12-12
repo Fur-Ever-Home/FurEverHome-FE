@@ -32,6 +32,8 @@ const textDefaults = {
   experienceLevel: '',
   experienceDetails: '',
   otherPets: '',
+  firstOfSpecies: '',
+  petsSterilized: '',
   hoursAlone: '',
   daysAlone: '',
   placeWhenAlone: '',
@@ -64,6 +66,61 @@ export type AdopterProfile = typeof textDefaults & {
   speciesInterest: string[];
   currentPets: CurrentPet[];
 };
+
+export type ProfileLivingConditions = {
+  hasOtherPets: 'yes' | 'no';
+  isFirstOfSpecies: 'yes' | 'no';
+  petDescriptions: string[];
+  petsSterilized: 'yes' | 'no' | 'not_applicable';
+  hoursAloneOption: string;
+  daysAlonePerWeek: string;
+  whereAlone: string;
+  outdoorAccess: 'yes' | 'no';
+  whereSleep: string;
+};
+
+function describePet(pet: CurrentPet) {
+  return [pet.species, pet.breed, pet.age, pet.temperament].filter((value) => value.trim()).join(', ');
+}
+
+export function readProfileLiving(profile: AdopterProfile): ProfileLivingConditions {
+  const descriptions = profile.currentPets.map(describePet).filter(Boolean);
+  return {
+    hasOtherPets: profile.otherPets === 'yes' ? 'yes' : 'no',
+    isFirstOfSpecies: profile.firstOfSpecies === 'no' ? 'no' : 'yes',
+    petDescriptions: descriptions.length ? descriptions : [''],
+    petsSterilized: profile.petsSterilized === 'no' || profile.petsSterilized === 'not_applicable' ? profile.petsSterilized : 'yes',
+    hoursAloneOption: profile.hoursAlone,
+    daysAlonePerWeek: profile.daysAlone,
+    whereAlone: profile.placeWhenAlone,
+    outdoorAccess: profile.outdoorAccess === 'yes' ? 'yes' : 'no',
+    whereSleep: profile.placeToSleep,
+  };
+}
+
+export function withProfileLiving(profile: AdopterProfile, living: ProfileLivingConditions): AdopterProfile {
+  const currentPets = living.hasOtherPets === 'yes'
+    ? living.petDescriptions.flatMap((description, index) => {
+        const line = description.trim();
+        if (!line) return [];
+        const previous = profile.currentPets[index];
+        const pet = previous && describePet(previous) === line ? previous : { ...petDefaults, species: line };
+        return [{ ...pet, sterilized: living.petsSterilized === 'not_applicable' ? '' : living.petsSterilized }];
+      })
+    : [];
+  return {
+    ...profile,
+    otherPets: living.hasOtherPets,
+    firstOfSpecies: living.isFirstOfSpecies,
+    petsSterilized: living.petsSterilized,
+    hoursAlone: living.hoursAloneOption,
+    daysAlone: living.daysAlonePerWeek,
+    placeWhenAlone: living.whereAlone,
+    outdoorAccess: living.outdoorAccess,
+    placeToSleep: living.whereSleep,
+    currentPets,
+  };
+}
 
 export function emptyAdopterProfile(user?: SessionUser): AdopterProfile {
   return {
@@ -136,6 +193,7 @@ export async function saveAdopterProfile(
     signal,
   });
   if (!response.ok) throw new Error(`Profile API returned ${response.status}`);
+  return decodeAdopterProfile(await response.json());
 }
 
 const LOCAL_PROFILE_PREFIX = 'fureverhome_adopter_profile_';

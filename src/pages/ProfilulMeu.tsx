@@ -7,10 +7,13 @@ import {
   adopterProfilePath,
   emptyAdopterProfile,
   fetchAdopterProfile,
+  readProfileLiving,
   readLocalProfile,
   writeLocalProfile,
   saveAdopterProfile,
+  withProfileLiving,
   type AdopterProfile,
+  type ProfileLivingConditions as LivingConditionsData,
 } from '../data/adopterProfile';
 import { useAuthSession, type SessionUser } from '../useAuthSession';
 import { useLanguage } from '../useLanguage';
@@ -44,96 +47,6 @@ const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
 ];
 
 const DAYS_PER_WEEK_OPTIONS = ['0', '1', '2', '3', '4', '5', '6', '7'] as const;
-
-interface LivingConditionsData {
-  hasOtherPets: 'yes' | 'no';
-  isFirstOfSpecies: 'yes' | 'no';
-  petDescriptions: string[];
-  petsSterilized: 'yes' | 'no' | 'not_applicable';
-  hoursAloneOption: string;
-  daysAlonePerWeek: string;
-  whereAlone: string;
-  outdoorAccess: 'yes' | 'no';
-  whereSleep: string;
-}
-
-function readLocalLiving(
-  email: string,
-  profile: AdopterProfile
-): LivingConditionsData {
-  try {
-    const raw = localStorage.getItem(`fureverhome_living_conditions_${email}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        hasOtherPets:
-          parsed.hasOtherPets === 'yes' || profile.otherPets === 'yes'
-            ? 'yes'
-            : 'no',
-        isFirstOfSpecies: parsed.isFirstOfSpecies === 'no' ? 'no' : 'yes',
-        petDescriptions:
-          Array.isArray(parsed.petDescriptions) &&
-          parsed.petDescriptions.length > 0
-            ? parsed.petDescriptions
-            : [''],
-        petsSterilized:
-          parsed.petsSterilized === 'no' ||
-          parsed.petsSterilized === 'not_applicable'
-            ? parsed.petsSterilized
-            : 'yes',
-        hoursAloneOption:
-          typeof parsed.hoursAloneOption === 'string' &&
-          parsed.hoursAloneOption !== ''
-            ? parsed.hoursAloneOption
-            : profile.hoursAlone || '',
-        daysAlonePerWeek:
-          typeof parsed.daysAlonePerWeek === 'string'
-            ? parsed.daysAlonePerWeek
-            : '',
-        whereAlone:
-          typeof parsed.whereAlone === 'string' ? parsed.whereAlone : '',
-        outdoorAccess: parsed.outdoorAccess === 'yes' ? 'yes' : 'no',
-        whereSleep:
-          typeof parsed.whereSleep === 'string' ? parsed.whereSleep : '',
-      };
-    }
-  } catch {
-    // ignoră erorile de storage
-  }
-
-  const existingDescriptions =
-    Array.isArray(profile.currentPets) && profile.currentPets.length > 0
-      ? profile.currentPets.map((pet) =>
-          [pet.species, pet.breed, pet.age, pet.temperament]
-            .filter((v) => typeof v === 'string' && v.trim())
-            .join(', ')
-        )
-      : [''];
-
-  return {
-    hasOtherPets: profile.otherPets === 'yes' ? 'yes' : 'no',
-    isFirstOfSpecies: 'yes',
-    petDescriptions:
-      existingDescriptions.length > 0 ? existingDescriptions : [''],
-    petsSterilized: 'yes',
-    hoursAloneOption: profile.hoursAlone || '',
-    daysAlonePerWeek: '',
-    whereAlone: '',
-    outdoorAccess: 'no',
-    whereSleep: '',
-  };
-}
-
-function writeLocalLiving(email: string, data: LivingConditionsData): void {
-  try {
-    localStorage.setItem(
-      `fureverhome_living_conditions_${email}`,
-      JSON.stringify(data)
-    );
-  } catch {
-    // ignoră erorile de storage
-  }
-}
 
 function normalize(profile: AdopterProfile): AdopterProfile {
   const submitted = { ...profile };
@@ -543,16 +456,16 @@ function ProfileForm({
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [savedLiving, setSavedLiving] = useState<LivingConditionsData>(() =>
-    readLocalLiving(email, initial)
+    readProfileLiving(initial)
   );
   const [draftLiving, setDraftLiving] = useState<LivingConditionsData>(() =>
-    readLocalLiving(email, initial)
+    readProfileLiving(initial)
   );
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [activeNavId, setActiveNavId] = useState<string>(sections[0]?.id ?? '');
   const [sectionNotice, setSectionNotice] = useState<{
     sectionId: string;
-    type: 'success' | 'local';
+    type: 'success' | 'error';
   } | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -651,32 +564,12 @@ function ProfileForm({
 
   function updateLiving(next: LivingConditionsData) {
     setDraftLiving(next);
-    setDraft((current) => ({
-      ...current,
-      otherPets: next.hasOtherPets,
-      hoursAlone: next.hoursAloneOption,
-      currentPets:
-        next.hasOtherPets === 'yes'
-          ? next.petDescriptions
-              .filter((line) => line.trim() !== '')
-              .map((line) => ({
-                species: line.trim(),
-                breed: '',
-                age: '',
-                sex: '',
-                sterilized:
-                  next.petsSterilized === 'not_applicable'
-                    ? ''
-                    : next.petsSterilized,
-                temperament: '',
-              }))
-          : [],
-    }));
+    setDraft((current) => withProfileLiving(current, next));
     setSectionNotice(null);
   }
 
   function startEditingSection(sectionId: string) {
-    if (saving) return;
+    if (saving || retry) return;
     setDraft(saved);
     setDraftLiving(savedLiving);
     setSectionNotice(null);
@@ -693,7 +586,7 @@ function ProfileForm({
   }
 
   async function saveSection(sectionId: string) {
-    if (pendingSave.current) return;
+    if (pendingSave.current || retry) return;
     if (!dirty) {
       setEditingSectionId(null);
       return;
@@ -706,24 +599,19 @@ function ProfileForm({
     setSectionNotice(null);
 
     try {
-      await saveAdopterProfile(submitted, csrfToken, controller.signal);
+      const savedProfile = await saveAdopterProfile(submitted, csrfToken, controller.signal);
       if (controller.signal.aborted) return;
-      writeLocalProfile(email, submitted);
-      writeLocalLiving(email, draftLiving);
-      setSaved(submitted);
-      setDraft(submitted);
-      setSavedLiving(draftLiving);
+      writeLocalProfile(email, savedProfile);
+      setSaved(savedProfile);
+      setDraft(savedProfile);
+      const living = readProfileLiving(savedProfile);
+      setSavedLiving(living);
+      setDraftLiving(living);
       setEditingSectionId(null);
       setSectionNotice({ sectionId, type: 'success' });
     } catch {
       if (!controller.signal.aborted) {
-        writeLocalProfile(email, submitted);
-        writeLocalLiving(email, draftLiving);
-        setSaved(submitted);
-        setDraft(submitted);
-        setSavedLiving(draftLiving);
-        setEditingSectionId(null);
-        setSectionNotice({ sectionId, type: 'local' });
+        setSectionNotice({ sectionId, type: 'error' });
       }
     } finally {
       pendingSave.current = null;
@@ -796,8 +684,8 @@ function ProfileForm({
           <div className="adopter-profile-warning" role="status">
             <p>
               {en
-                ? 'Server sync is temporarily unavailable. Your changes are saved locally in your browser.'
-                : 'Sincronizarea cu serverul este momentan indisponibilă. Modificările tale se salvează local în browser.'}
+                ? 'Could not load your profile. Reload it before editing to keep your saved data safe.'
+                : 'Profilul nu a putut fi încărcat. Reîncarcă-l înainte de editare pentru a proteja datele salvate.'}
             </p>
             <button
               type="button"
@@ -967,7 +855,7 @@ function ProfileForm({
                         <button
                           type="button"
                           className="adopter-profile-modify-btn"
-                          disabled={saving}
+                          disabled={saving || Boolean(retry)}
                           onClick={() => startEditingSection(id)}
                         >
                           <span>✎</span>
@@ -1005,16 +893,16 @@ function ProfileForm({
                   {/* Mesaj confirmare per secțiune */}
                   {sectionNotice?.sectionId === id && (
                     <div
-                      role="status"
-                      className="adopter-profile-section-notice is-success"
+                      role={sectionNotice.type === 'success' ? 'status' : 'alert'}
+                      className={`adopter-profile-section-notice is-${sectionNotice.type}`}
                     >
                       {sectionNotice.type === 'success'
                         ? en
                           ? '✓ Changes saved to your profile.'
                           : '✓ Modificările au fost salvate.'
                         : en
-                          ? '✓ Changes saved locally in your profile.'
-                          : '✓ Modificările au fost salvate local în profilul tău.'}
+                          ? 'The profile could not be saved. Try again.'
+                          : 'Profilul nu a putut fi salvat. Încearcă din nou.'}
                     </div>
                   )}
 
@@ -1189,8 +1077,7 @@ function LoadProfile({
     fetchAdopterProfile(controller.signal).then(
       (profile) => {
         if (!controller.signal.aborted) {
-          const localCached = readLocalProfile(user.email);
-          setState(localCached ? { ...profile, ...localCached } : profile);
+          setState(profile);
         }
       },
       () => {

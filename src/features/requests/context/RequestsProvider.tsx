@@ -29,7 +29,7 @@ function mergeWithVisitIntents(
   const baseIds = new Set(baseList.map((item) => String(item.id)));
   const preservedHistory = localStored.filter(
     (item) =>
-      (item.status === 'cancelled' || item.status === 'completed') &&
+      (item.status === 'cancelled' || item.status === 'completed' || item.status === 'rejected') &&
       !baseIds.has(String(item.id))
   );
 
@@ -71,16 +71,16 @@ function mergeWithVisitIntents(
 
 export function RequestsProvider({ children }: { children: ReactNode }) {
   const { user, csrfToken } = useAuthSession();
-  const userEmail = user?.email ?? null;
+  const userEmail = user?.role === 'adopter' ? user.email : null;
+  const activeFetch = useRef<AbortController | null>(null);
 
   const [requests, setRequests] = useState<AdoptionRequestItem[]>(() =>
-    mergeWithVisitIntents(readStoredRequests(userEmail), userEmail)
+    userEmail ? mergeWithVisitIntents(readStoredRequests(userEmail), userEmail) : []
   );
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
 
   const requestsRef = useRef(requests);
   requestsRef.current = requests;
-  const backendSupportedRef = useRef(false);
 
   const commitRequests = useCallback(
     (next: AdoptionRequestItem[]) => {
@@ -97,50 +97,39 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshRequests = useCallback(async () => {
+    if (!userEmail) return;
+    activeFetch.current?.abort();
+    const controller = new AbortController();
+    activeFetch.current = controller;
     const stored = readStoredRequests(userEmail);
     const mergedLocal = mergeWithVisitIntents(stored, userEmail);
     commitRequests(mergedLocal);
     setIsLoadingRequests(true);
     try {
-      const result = await fetchRequestsFromApi();
-      backendSupportedRef.current = result.supported;
-      if (result.supported) {
+      const result = await fetchRequestsFromApi(controller.signal);
+      if (!controller.signal.aborted && result.supported) {
         commitRequests(mergeWithVisitIntents(result.items, userEmail));
       }
     } catch {
       // păstrăm datele salvate local
     } finally {
-      setIsLoadingRequests(false);
+      if (!controller.signal.aborted) setIsLoadingRequests(false);
     }
   }, [commitRequests, userEmail]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const stored = readStoredRequests(userEmail);
-    const mergedLocal = mergeWithVisitIntents(stored, userEmail);
-    requestsRef.current = mergedLocal;
-    setRequests(mergedLocal);
-    setIsLoadingRequests(true);
-
-    fetchRequestsFromApi(controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        backendSupportedRef.current = result.supported;
-        if (result.supported) {
-          commitRequests(mergeWithVisitIntents(result.items, userEmail));
-        }
-      })
-      .catch(() => {
-        // păstrăm datele locale
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoadingRequests(false);
-      });
-
-    return () => controller.abort();
-  }, [commitRequests, userEmail]);
+    if (!userEmail) {
+      requestsRef.current = [];
+      setRequests([]);
+      setIsLoadingRequests(false);
+      return;
+    }
+    void refreshRequests();
+    return () => activeFetch.current?.abort();
+  }, [refreshRequests, userEmail]);
 
   useEffect(() => {
+    if (!userEmail) return;
     const syncAll = () => {
       const latest = mergeWithVisitIntents(
         readStoredRequests(userEmail),
@@ -150,19 +139,22 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
       setRequests(latest);
     };
     window.addEventListener('storage', syncAll);
-    window.addEventListener('focus', syncAll);
+    const refreshOnFocus = () => { if (userEmail) void refreshRequests(); };
+    window.addEventListener('focus', refreshOnFocus);
     return () => {
       window.removeEventListener('storage', syncAll);
-      window.removeEventListener('focus', syncAll);
+      window.removeEventListener('focus', refreshOnFocus);
     };
-  }, [userEmail]);
+  }, [refreshRequests, userEmail]);
 
   const cancelRequest = useCallback(
     async (requestId: string): Promise<boolean> => {
-      const previous = requestsRef.current;
-      const targetItem = previous.find(
+      const targetItem = requestsRef.current.find(
         (item) => String(item.id) === String(requestId)
       );
+      if (!targetItem) return false;
+      const draft = String(requestId).startsWith('intent-visit-');
+      if (!draft && !(await cancelRequestOnApi(requestId, csrfToken)).ok) return false;
       const todayFormatted = new Date().toLocaleDateString('ro-RO', {
         day: 'numeric',
         month: 'long',
@@ -176,11 +168,11 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
         );
       }
 
-      const next = previous.map((item) =>
+      const next = requestsRef.current.map((item) =>
         String(item.id) === String(requestId)
           ? {
               ...item,
-              id: String(item.id).startsWith('intent-visit-')
+              id: draft
                 ? `cancelled-${String(item.animalId)}-${Date.now()}`
                 : item.id,
               status: 'cancelled' as const,
@@ -191,14 +183,6 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
       );
 
       commitRequests(next);
-
-      if (!String(requestId).startsWith('intent-visit-')) {
-        const apiResult = await cancelRequestOnApi(requestId, csrfToken);
-        if (apiResult.supported && !apiResult.ok) {
-          commitRequests(previous);
-          return false;
-        }
-      }
 
       return true;
     },
@@ -224,7 +208,7 @@ export function RequestsProvider({ children }: { children: ReactNode }) {
   const historyRequests = useMemo(
     () =>
       requests.filter(
-        (item) => item.status === 'completed' || item.status === 'cancelled'
+        (item) => item.status === 'completed' || item.status === 'cancelled' || item.status === 'rejected'
       ),
     [requests]
   );

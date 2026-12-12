@@ -8,10 +8,14 @@ import { CSRF_HEADER, useAuthSession, type SessionUser } from '../../useAuthSess
 import { useLanguage } from '../../useLanguage';
 import { CenterAnimalForm, CenterProfileForm } from './CenterForms';
 import {
-  animalStatuses, centerPath, centerSections, centerStorageKey, dateKey, formatDate, getVisitHours, readCenter, timeInMinutes,
-  type CenterAnimal, type CenterData, type CenterRequest, type Translate,
+  animalStatuses, centerPath, centerSections, centerStorageKey, dateKey, defaultProfile, emptyVisitCalendar, formatDate, readCenterActivity,
+  type CenterAnimal, type CenterData, type CenterRequest, type CenterVisitCalendar, type Translate,
 } from './centerData';
-import { fetchCenterCatalog, type CenterCatalog } from './centerCatalog';
+import { CenterAnimalError, changeCatalogAnimalStatus, fetchCenterCatalog, reorderCatalogAnimalPhotos,
+  saveCatalogAnimal, saveCenterSettings, type CenterCatalog, type CenterSettingsUpdate } from './centerCatalog';
+import { fetchVisitCalendar, saveVisitCalendar, type CalendarChange } from './centerVisitApi';
+import { CenterAdoptionError, changeCenterAdoptionRequest, fetchCenterAdoptionRequests, toCenterRequest,
+  type CenterAdoptionAction, type CenterAdoptionRequest } from './centerAdoptionApi';
 import './CenterPortal.css';
 import CentruDateNoi from './CentruDateNoi';
 import CentruDateVechi from './CentruDateVechi';
@@ -30,9 +34,10 @@ function CenterAccount({ user }: { user: SessionUser }) {
   const { lang } = useLanguage();
   const [catalog, setCatalog] = useState<CenterCatalog>();
   const [catalogFailed, setCatalogFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort('timeout'), 3500);
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 15_000);
     void fetchCenterCatalog(user, controller.signal).then((catalog) => {
       if (!controller.signal.aborted) setCatalog(catalog);
     }).catch(() => {
@@ -44,9 +49,13 @@ function CenterAccount({ user }: { user: SessionUser }) {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [user]);
+  }, [user, loadAttempt]);
   if (!catalog) return <p className="center-loading" role="status">{lang === 'ro' ? 'Se încarcă datele centrului…' : 'Loading center details…'}</p>;
-  return <CenterWorkspace user={user} catalog={catalog} catalogFailed={catalogFailed} />;
+  return <CenterWorkspace user={user} catalog={catalog} catalogFailed={catalogFailed} onRetry={() => {
+    setCatalog(undefined);
+    setCatalogFailed(false);
+    setLoadAttempt((attempt) => attempt + 1);
+  }} />;
 }
 
 function CenterDialog({ title, closeLabel, onClose, children, wide = false, suspendModal = false }: {
@@ -91,35 +100,88 @@ function CenterDialog({ title, closeLabel, onClose, children, wide = false, susp
   );
 }
 
-function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; catalog: CenterCatalog; catalogFailed: boolean }) {
+function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
+  user: SessionUser; catalog: CenterCatalog; catalogFailed: boolean; onRetry: () => void;
+}) {
   const { lang, changeLanguage } = useLanguage();
   const t: Translate = (ro, en) => lang === 'ro' ? ro : en;
   const locale = lang === 'ro' ? 'ro-RO' : 'en-GB';
-  const [savedData, setSavedData] = useState(() => readCenter(user, catalog.profile));
+  const [savedData, setSavedData] = useState(() => readCenterActivity(user.email));
+  const [profile, setProfile] = useState(() => catalog.profile ?? defaultProfile(user));
+  const [visitCalendar, setVisitCalendar] = useState<CenterVisitCalendar>();
+  const [calendarLoadFailed, setCalendarLoadFailed] = useState(false);
+  const [calendarAttempt, setCalendarAttempt] = useState(0);
+  const [adoptions, setAdoptions] = useState<CenterAdoptionRequest[]>();
+  const [adoptionLoadFailed, setAdoptionLoadFailed] = useState(false);
+  const [adoptionLoadAttempt, setAdoptionLoadAttempt] = useState(0);
+  const [savingAdoption, setSavingAdoption] = useState(false);
+  const adoptionLoad = useRef<AbortController | null>(null);
+  const [animals, setAnimals] = useState(catalog.animals);
+  const [savingAnimal, setSavingAnimal] = useState(false);
+  const catalogReload = useRef<AbortController | null>(null);
   const [isNewShelter, setIsNewShelter] = useState(catalog.isNewShelter);
-  const localIds = new Set(savedData.animals.map((animal) => animal.id));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const data = { ...savedData, animals: [
-    ...savedData.animals, ...catalog.animals.filter((animal) => !localIds.has(animal.id)),
-  ] };
+  const data: CenterData = { ...savedData, ...(visitCalendar ?? emptyVisitCalendar), profile,
+    requests: (adoptions ?? []).map((request) => toCenterRequest(request, t)), animals,
+  };
   const [message, setMessage] = useState<{ ok: boolean; ro: string; en: string }>();
   const [loggingOut, setLoggingOut] = useState(false);
-  const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: () => boolean }>();
+  const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: () => boolean | Promise<boolean> }>();
+  const [confirming, setConfirming] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const confirm: ConfirmAction = (title, detail, action) => setConfirmation({ title, detail, action });
+  const confirm: ConfirmAction = (title, detail, action) => {
+    setMessage(undefined);
+    setConfirmation({ title, detail, action });
+  };
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { csrfToken, refreshSession } = useAuthSession();
   const slug = location.pathname.slice(centerPath.length).replace(/^\/|\/$/g, '') || 'panou';
+  const calendarReady = slug === 'calendar' && Boolean(visitCalendar);
   const route = centerSections.find(([key]) => key === slug);
   const centerName =
     data.profile.name ||
-    catalog.profile?.name ||
     user.shelterName ||
     t('Cont centru', 'Center account');
   const accountMenu = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (slug !== 'animale') return;
+    const controller = new AbortController();
+    catalogReload.current = controller;
+    void fetchCenterCatalog(user, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
+      .then((catalog) => { if (!controller.signal.aborted) setAnimals(catalog.animals); })
+      .catch(() => { /* Keep the last catalog read while the user is in the portal. */ });
+    return () => controller.abort();
+  }, [slug, user]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    adoptionLoad.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    void fetchCenterAdoptionRequests(signal).then((requests) => {
+      if (!controller.signal.aborted) {
+        setAdoptions(requests);
+        setAdoptionLoadFailed(false);
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setAdoptionLoadFailed(true);
+    });
+    return () => controller.abort();
+  }, [slug, adoptionLoadAttempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    void fetchVisitCalendar(signal).then((calendar) => {
+      if (!controller.signal.aborted) setVisitCalendar(calendar);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCalendarLoadFailed(true);
+    });
+    return () => controller.abort();
+  }, [calendarAttempt]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -130,19 +192,19 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     }
     if (accountMenu.current) accountMenu.current.open = false;
-  }, [location.pathname, location.search, location.hash]);
+  }, [location.pathname, location.search, location.hash, calendarReady]);
 
   const update = (next: CenterData) => {
     try {
-      const latest = readCenter(user, catalog.profile);
+      const latest = readCenterActivity(user.email);
       if (JSON.stringify(latest) !== JSON.stringify(savedData)) {
         setSavedData(latest);
         setMessage({ ok: false, ro: 'Datele au fost actualizate în altă filă. Verifică schimbările și încearcă din nou.', en: 'Data changed in another tab. Review the changes and try again.' });
         return false;
       }
-      const local = { ...next, animals: next.animals.filter((animal) => !catalog.animals.includes(animal)) };
-      localStorage.setItem(centerStorageKey(user.email), JSON.stringify(local));
-      setSavedData(local);
+      const { profile: _profile, schedule: _schedule, blockedDays: _blockedDays, dayHours: _dayHours, requests: _requests, animals: _animals, ...activity } = next;
+      localStorage.setItem(centerStorageKey(user.email), JSON.stringify(activity));
+      setSavedData(activity);
       setMessage({ ok: true, ro: 'Salvat în acest browser.', en: 'Saved in this browser.' });
       return true;
     } catch {
@@ -150,6 +212,26 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
       return false;
     }
   };
+
+  async function saveProfile(update: CenterSettingsUpdate) {
+    const saved = await saveCenterSettings(update, user, csrfToken);
+    setProfile(saved);
+    setIsNewShelter(false);
+    return saved;
+  }
+
+  async function saveCalendar(change: CalendarChange) {
+    setMessage(undefined);
+    try {
+      setVisitCalendar(await saveVisitCalendar(change, csrfToken));
+      setIsNewShelter(false);
+      setMessage({ ok: true, ro: 'Programul de vizite a fost actualizat.', en: 'Visiting hours were updated.' });
+      return true;
+    } catch {
+      setMessage({ ok: false, ro: 'Programul nu a putut fi salvat. Încearcă din nou.', en: 'Could not save visiting hours. Try again.' });
+      return false;
+    }
+  }
 
   async function logout() {
     setLoggingOut(true);
@@ -181,48 +263,74 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
   const request = data.requests.find((entry) => entry.id === params.get('cerere'));
   const donationAnimal = slug === 'donatii' ? data.animals.find((entry) => entry.id === params.get('noutate')) : undefined;
 
-  function review(entry: CenterRequest, approved: boolean) {
-    const hours = getVisitHours(data, entry.date);
-    const duration = hours?.duration ?? data.schedule.duration;
-    const start = timeInMinutes(entry.time);
-    const visits = data.requests.filter((other) => other.visitStatus === 'confirmed' && other.date === entry.date);
-    const hasConfirmedSlot = visits.some((other) => {
-      const otherStart = timeInMinutes(other.time);
-      return start < otherStart + (other.visitDuration ?? duration) && otherStart < start + duration;
-    });
-    const outOfSchedule = !hours || start < timeInMinutes(hours.start)
-      || start + duration > timeInMinutes(hours.end) || visits.length >= hours.limit;
-    const adopted = data.animals.some((entryAnimal) => entryAnimal.id === entry.animalId && entryAnimal.status === 'adopted');
-    if (approved && (!entry.date || !Number.isFinite(start) || entry.date < dateKey(new Date()) ||
-      data.blockedDays.includes(entry.date) || hasConfirmedSlot || outOfSchedule || adopted)) {
-      setMessage({ ok: false, ro: 'Intervalul sau animalul nu mai este disponibil.', en: 'The time slot or animal is no longer available.' });
-      return;
+  async function changeAdoption(entry: CenterRequest, action: CenterAdoptionAction) {
+    if (savingAdoption) return false;
+    setSavingAdoption(true);
+    setMessage(undefined);
+    try {
+      const updated = await changeCenterAdoptionRequest(entry.id, action, csrfToken);
+      adoptionLoad.current?.abort();
+      setAdoptions(updated);
+      setAdoptionLoadFailed(false);
+      const changed = updated.find((request) => String(request.id) === entry.id);
+      if (changed) {
+        const status = changed.animalStatus?.toLowerCase();
+        const statusLocked = updated.some((request) => request.animalId === changed.animalId && request.date && request.time &&
+          (request.status === 'approved' || request.status === 'in_review'));
+        setAnimals((current) => current.map((animal) => animal.id === entry.animalId ? {
+          ...animal, statusLocked, adoptedOn: changed.adoptedOn ?? undefined,
+          status: status === 'adoptat' || status === 'adopted' ? 'adopted'
+            : status === 'rezervat' || status === 'reserved' ? 'reserved' : 'available',
+        } : animal));
+      }
+      setMessage({ ok: true, ro: 'Cererea de adopție a fost actualizată.', en: 'The adoption request was updated.' });
+      return true;
+    } catch (error) {
+      const conflict = error instanceof CenterAdoptionError && (error.status === 409 || error.status === 400);
+      setMessage({ ok: false,
+        ro: conflict ? 'Intervalul, cererea sau animalul nu mai este disponibil pentru această acțiune.' : 'Cererea nu a putut fi actualizată. Încearcă din nou.',
+        en: conflict ? 'The time slot, request or animal is no longer available for this action.' : 'The request could not be updated. Try again.',
+      });
+      return false;
+    } finally {
+      setSavingAdoption(false);
     }
-    const next: CenterData = {
-      ...data,
-      requests: data.requests.map((item) => item.id === entry.id
-        ? { ...item, status: approved ? 'approved' : 'rejected', reviewedOn: dateKey(new Date()),
-          visitStatus: approved ? 'confirmed' : undefined, visitDuration: approved ? duration : undefined } : item),
-      animals: data.animals.map((entryAnimal) => approved && entryAnimal.id === entry.animalId
-        ? { ...entryAnimal, status: 'reserved' } : entryAnimal),
-    };
-    if (update(next)) close();
+  }
+
+  async function review(entry: CenterRequest, approved: boolean) {
+    if (await changeAdoption(entry, approved ? 'APPROVE' : 'REJECT')) close();
+  }
+
+  const finishVisit = (entry: CenterRequest, complete: boolean) => changeAdoption(entry, complete ? 'COMPLETE' : 'CANCEL');
+
+  async function saveAnimal(change: () => Promise<CenterAnimal>, photosOnly = false) {
+    if (savingAnimal) return undefined;
+    setSavingAnimal(true);
+    setMessage(undefined);
+    try {
+      const saved = await change();
+      catalogReload.current?.abort();
+      setAnimals((current) => current.some((entry) => entry.id === saved.id)
+        ? current.map((entry) => entry.id === saved.id ? saved : entry) : [...current, saved]);
+      setIsNewShelter(false);
+      setMessage({ ok: true, ro: 'Catalogul a fost actualizat.', en: 'The catalog was updated.' });
+      return saved;
+    } catch (error) {
+      const conflict = error instanceof CenterAnimalError && error.status === 409;
+      setMessage({ ok: false,
+        ro: conflict ? (photosOnly ? 'Galeria s-a schimbat. Redeschide animalul și încearcă din nou.' : 'Starea animalului nu poate fi schimbată cât timp are o vizită activă.')
+          : 'Modificările din catalog nu au putut fi salvate. Verifică datele și încearcă din nou.',
+        en: conflict ? (photosOnly ? 'The gallery changed. Reopen the animal and try again.' : 'The animal’s status cannot change while it has an active visit.')
+          : 'The catalog could not be updated. Check the values and try again.',
+      });
+      return undefined;
+    } finally {
+      setSavingAnimal(false);
+    }
   }
 
   function changeAnimalStatus(animal: CenterAnimal, status: CenterAnimal['status']) {
-    const activeVisits = data.requests.some((item) => item.animalId === animal.id && item.visitStatus === 'confirmed');
-    if (activeVisits && status !== 'reserved') {
-      setMessage({ ok: false, ro: 'Gestionează vizitele confirmate din Calendar înainte de a schimba starea animalului.', en: 'Manage confirmed visits in Calendar before changing the animal’s status.' });
-      return;
-    }
-    const saveStatus = () => update({
-      ...data,
-      animals: data.animals.map((entry) => entry.id === animal.id ? {
-        ...entry, status, adoptedOn: status === 'adopted' ? entry.adoptedOn ?? dateKey(new Date()) : undefined,
-      } : entry),
-    });
-    if (status === 'adopted') confirm(t('Marchezi animalul ca adoptat?', 'Mark this animal as adopted?'), animal.name, saveStatus);
-    else saveStatus();
+    if (status !== animal.status) void saveAnimal(() => changeCatalogAnimalStatus(animal.id, status, csrfToken));
   }
 
   if (!route) return <Navigate to={centerPath} replace />;
@@ -359,16 +467,41 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
         )}
       </header>
       <main className="center-content center-stack">
-        {catalogFailed && <p className="center-error" role="status">{t('Catalogul nu este disponibil momentan.', 'The catalog is temporarily unavailable.')}</p>}
+        {catalogFailed && (
+          <div className="center-inline">
+            <p className="center-error" role="status">{t('Datele centrului nu au putut fi încărcate.', 'The center details could not be loaded.')}</p>
+            <button type="button" className="center-ghost-pill" onClick={onRetry}>{t('Încearcă din nou', 'Try again')}</button>
+          </div>
+        )}
         {message && <p className={message.ok ? 'center-success' : 'center-error'}
           role={message.ok ? 'status' : 'alert'}>{t(message.ro, message.en)}</p>}
+        {adoptionLoadFailed && ['panou', 'cereri', 'calendar', 'rapoarte'].includes(slug) && <div className="center-inline">
+          <p className="center-error" role="alert">{t('Cererile și vizitele nu au putut fi încărcate.', 'Adoption requests and visits could not be loaded.')}</p>
+          <button type="button" className="center-ghost-pill" onClick={() => {
+            setAdoptionLoadFailed(false);
+            setAdoptionLoadAttempt((attempt) => attempt + 1);
+          }}>{t('Încearcă din nou', 'Try again')}</button>
+        </div>}
         {slug === 'panou' && (isNewShelter
           ? <CentruDateNoi {...sectionProps} />
           : <CentruDateVechi {...sectionProps} onReview={openRequest} />
         )}
-        {slug === 'cereri' && <CenterRequests {...sectionProps} onReview={openRequest} />}
-        {slug === 'calendar' && <CenterCalendar key={String(startEditing)} {...sectionProps} update={update} confirm={confirm} startEditing={startEditing} />}
-        {slug === 'animale' && <CenterAnimals t={t} data={data} onEdit={(id) => setParams({ edit: id })} onChangeStatus={changeAnimalStatus} />}
+        {slug === 'cereri' && (adoptions ? <CenterRequests {...sectionProps} onReview={openRequest} />
+          : !adoptionLoadFailed && <p role="status">{t('Se încarcă cererile…', 'Loading requests…')}</p>)}
+        {slug === 'calendar' && (visitCalendar ? (
+          <CenterCalendar key={String(startEditing)} {...sectionProps} finishVisit={finishVisit} saveCalendar={saveCalendar}
+            confirm={confirm} startEditing={startEditing} />
+        ) : calendarLoadFailed ? (
+          <div className="center-inline">
+            <p className="center-error" role="alert">{t('Programul de vizite nu a putut fi încărcat.', 'Visiting hours could not be loaded.')}</p>
+            <button type="button" className="center-ghost-pill" onClick={() => {
+              setCalendarLoadFailed(false);
+              setCalendarAttempt((attempt) => attempt + 1);
+            }}>{t('Încearcă din nou', 'Try again')}</button>
+          </div>
+        ) : <p role="status">{t('Se încarcă programul de vizite…', 'Loading visiting hours…')}</p>)}
+        {slug === 'animale' && <CenterAnimals t={t} data={data} saving={savingAnimal}
+          onEdit={(id) => setParams({ edit: id })} onChangeStatus={changeAnimalStatus} />}
         {slug === 'donatii' && <CenterDonations {...sectionProps} onUpdate={(id) => setParams({ noutate: id })} />}
         {slug === 'rapoarte' && <CenterReports {...sectionProps} />}
         {slug === 'setari' && <>
@@ -379,55 +512,36 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
               <p>{t('Datele organizației, informațiile de contact și detaliile bancare.', 'Organization details, contact information and bank details.')}</p>
             </div>
           </div>
-          <CenterProfileForm key={`${startEditing}-${location.hash}`} t={t} profile={data.profile} startEditing={startEditing} onSave={(profile) => {
-            if (!update({ ...data, profile })) return false;
-            void (async () => {
-              try {
-                const res = await fetch(`${API_BASE_URL}/api/shelter/me`, {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
-                  },
-                  body: JSON.stringify({
-                    numeCentru: profile.name,
-                    codTara: profile.prefix,
-                    nrTelefon: profile.phone,
-                    email: profile.email,
-                    adresa: profile.address,
-                    oras: profile.city,
-                    judet: profile.county,
-                    descriereRo: profile.description,
-                    urlSiteOficial: profile.website,
-                    urlPozaProfil: profile.logo,
-                  }),
-                });
-                if (res.ok) setIsNewShelter(false);
-              } catch {
-                // fallback local
-              }
-            })();
-            return true;
-          }} />
+          {!catalogFailed && (
+            <CenterProfileForm key={`${startEditing}-${location.hash}`} t={t} profile={profile}
+              startEditing={startEditing} onSave={saveProfile} />
+          )}
         </>}
       </main>
       <footer className="center-footer"><span>FurEverHome · {t('Portal centru de adopție', 'Adoption center portal')}</span>
         {data.profile.county && <span>{data.profile.county}</span>}
       </footer>
       <FloatingBtn />
-      {confirmation && <CenterDialog title={confirmation.title} closeLabel={t('Închide', 'Close')} onClose={() => setConfirmation(undefined)}>
+      {confirmation && <CenterDialog title={confirmation.title} closeLabel={t('Închide', 'Close')} onClose={() => {
+        if (!confirming) setConfirmation(undefined);
+      }}>
         <p>{confirmation.detail}</p>
         <div className="center-inline center-dialog-actions">
-          <button type="button" autoFocus onClick={() => setConfirmation(undefined)}>{t('Înapoi', 'Back')}</button>
-          <button type="button" className="center-primary" onClick={() => {
-            if (confirmation.action()) setConfirmation(undefined);
+          <button type="button" autoFocus disabled={confirming} onClick={() => setConfirmation(undefined)}>{t('Înapoi', 'Back')}</button>
+          <button type="button" className="center-primary" disabled={confirming} onClick={async () => {
+            setConfirming(true);
+            try {
+              if (await confirmation.action()) setConfirmation(undefined);
+            } finally {
+              setConfirming(false);
+            }
           }}>{t('Confirmă', 'Confirm')}</button>
         </div>
         {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
       </CenterDialog>}
       {slug === 'animale' && (edit === 'nou' || animal) && <CenterDialog
         {...dialogProps}
+        onClose={() => { if (!savingAnimal) close(); }}
         wide
         suspendModal={previewOpen}
         title={animal ? t('Editează animalul', 'Edit animal') : t('Adaugă animal nou', 'Add animal')}
@@ -436,17 +550,16 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
           key={`${edit}-${defaultDistance}`}
           t={t}
           animal={animal}
+          saving={savingAnimal}
           defaultDistance={defaultDistance}
           centerName={centerName}
           onPreviewChange={setPreviewOpen}
-          onSave={(saved) => {
-            if (animal && saved.status !== animal.status && data.requests.some((item) => item.animalId === animal.id && item.visitStatus === 'confirmed')) {
-              setMessage({ ok: false, ro: 'Gestionează mai întâi vizitele confirmate din Calendar.', en: 'Manage confirmed visits in Calendar first.' });
-              return;
-            }
-            const animals = animal ? data.animals.map((item) => item.id === saved.id ? saved : item) : [...data.animals, saved];
-            if (update({ ...data, animals })) close();
+          onSave={async (draft) => {
+            if (await saveAnimal(() => saveCatalogAnimal(draft, Boolean(animal), csrfToken))) close();
           }}
+          onReorderPhotos={animal ? async (order) => Boolean(await saveAnimal(
+            () => reorderCatalogAnimalPhotos(animal.id, order, csrfToken), true,
+          )) : undefined}
         />
         {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
       </CenterDialog>}
@@ -456,12 +569,12 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
         {request.status === 'pending' && (rejecting ? <div className="center-stack">
           <p>{t('Confirmi respingerea cererii de adopție?', 'Confirm rejection of this adoption request?')}</p>
           <div className="center-inline">
-            <button type="button" onClick={() => setRejecting(false)}>{t('Înapoi', 'Back')}</button>
-            <button type="button" className="center-primary" onClick={() => review(request, false)}>{t('Confirmă respingerea', 'Confirm rejection')}</button>
+            <button type="button" disabled={savingAdoption} onClick={() => setRejecting(false)}>{t('Înapoi', 'Back')}</button>
+            <button type="button" disabled={savingAdoption} className="center-primary" onClick={() => void review(request, false)}>{t('Confirmă respingerea', 'Confirm rejection')}</button>
           </div>
         </div> : <div className="center-inline">
-          <button type="button" className="center-primary" onClick={() => review(request, true)}>{t('Aprobă și confirmă vizita', 'Approve and confirm visit')}</button>
-          <button type="button" onClick={() => setRejecting(true)}>{t('Respinge cererea', 'Reject request')}</button>
+          <button type="button" disabled={savingAdoption || !request.date || !request.time} className="center-primary" onClick={() => void review(request, true)}>{t('Aprobă și confirmă vizita', 'Approve and confirm visit')}</button>
+          <button type="button" disabled={savingAdoption} onClick={() => setRejecting(true)}>{t('Respinge cererea', 'Reject request')}</button>
         </div>)}
         {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
       </CenterDialog>}
@@ -482,8 +595,8 @@ function CenterWorkspace({ user, catalog, catalogFailed }: { user: SessionUser; 
   );
 }
 
-function CenterAnimals({ t, data, onEdit, onChangeStatus }: {
-  t: Translate; data: CenterData; onEdit: (id: string) => void;
+function CenterAnimals({ t, data, saving, onEdit, onChangeStatus }: {
+  t: Translate; data: CenterData; saving: boolean; onEdit: (id: string) => void;
   onChangeStatus: (animal: CenterAnimal, status: CenterAnimal['status']) => void;
 }) {
   const [status, setStatus] = useState('');
@@ -527,6 +640,7 @@ function CenterAnimals({ t, data, onEdit, onChangeStatus }: {
           <select
             className={`center-status-select status-${animal.status}`}
             value={animal.status}
+            disabled={saving || animal.statusLocked}
             aria-label={t(`Starea animalului ${animal.name}`, `Status of ${animal.name}`)}
             onChange={(event) => onChangeStatus(animal, event.target.value as CenterAnimal['status'])}
           >
@@ -534,6 +648,7 @@ function CenterAnimals({ t, data, onEdit, onChangeStatus }: {
               <option key={key} value={key}>{t(ro, en)}</option>
             ))}
           </select>
+          {animal.statusLocked && <small>{t('Vizită activă', 'Active visit')}</small>}
         </div>
       </div>
     );

@@ -8,6 +8,7 @@ interface CancelRequestModalProps {
   animalName: string;
   isSuccess: boolean;
   isSubmitting?: boolean;
+  hasError?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -17,6 +18,7 @@ export const CancelRequestModal: React.FC<CancelRequestModalProps> = ({
   animalName,
   isSuccess,
   isSubmitting = false,
+  hasError = false,
   onConfirm,
   onClose,
 }) => {
@@ -81,6 +83,9 @@ export const CancelRequestModal: React.FC<CancelRequestModalProps> = ({
                 ? `Are you sure you want to cancel your adoption request for ${animalName}?`
                 : `Ești sigur că vrei să anulezi cererea de adopție pentru ${animalName}?`}
             </p>
+            {hasError && <p className="req-modal-desc" role="alert">
+              {isEn ? 'The request could not be cancelled. Try again.' : 'Cererea nu a putut fi anulată. Încearcă din nou.'}
+            </p>}
             <div className="req-modal-actions">
               <button
                 type="button"

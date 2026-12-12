@@ -2,15 +2,15 @@ import { useRef, useState } from 'react';
 import { AnimalCard } from '../../components/AnimalCard';
 import AnimalModal from '../../components/AnimalModal';
 import PhonePrefixSelect from '../../components/PhonePrefixSelect';
+import { CenterSettingsError, type CenterSettingsUpdate } from './centerCatalog';
 import {
   animalStatuses, dateKey, readImage, timeInMinutes,
   type CenterAnimal, type CenterProfile, type CenterSchedule, type Translate,
 } from './centerData';
 
-type ImageInputProps = { t: Translate; value?: string; onChange: (value: string) => void };
+type ImageInputProps = { t: Translate; value: string; onChange: (file: File | null) => Promise<boolean> };
 
 function ImageInput({ t, value, onChange }: ImageInputProps) {
-  const [failed, setFailed] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -35,15 +35,9 @@ function ImageInput({ t, value, onChange }: ImageInputProps) {
             onChange={async (event) => {
               const input = event.currentTarget;
               const file = input.files?.[0];
+              input.value = '';
               if (!file) return;
-              try {
-                onChange(await readImage(file));
-                setFailed(false);
-                setConfirmRemove(false);
-              } catch {
-                setFailed(true);
-                input.value = '';
-              }
+              if (await onChange(file)) setConfirmRemove(false);
             }}
           />
           <button
@@ -73,9 +67,8 @@ function ImageInput({ t, value, onChange }: ImageInputProps) {
             <button
               type="button"
               className="center-danger-pill"
-              onClick={() => {
-                onChange('');
-                setConfirmRemove(false);
+              onClick={async () => {
+                if (await onChange(null)) setConfirmRemove(false);
               }}
             >
               {t('Confirmă eliminarea', 'Confirm removal')}
@@ -91,11 +84,6 @@ function ImageInput({ t, value, onChange }: ImageInputProps) {
         </div>
       )}
 
-      {failed && (
-        <p role="alert">
-          {t('Alege o imagine JPG, PNG sau WebP de maximum 750 KB.', 'Choose a JPG, PNG or WebP image up to 750 KB.')}
-        </p>
-      )}
     </div>
   );
 }
@@ -109,11 +97,35 @@ const counties = [
 ];
 
 type ProfileSectionKey = 'identity' | 'contact' | 'bank';
+type SettingsSection = CenterSettingsUpdate['section'];
+
+function sectionUpdate(section: ProfileSectionKey, draft: CenterProfile): CenterSettingsUpdate {
+  switch (section) {
+    case 'identity':
+      return { section, values: {
+        name: draft.name.trim(), organization: draft.organization, county: draft.county,
+        city: draft.city.trim(), address: draft.address.trim(), cui: draft.cui.trim(),
+      } };
+    case 'contact':
+      return { section, values: {
+        contact: draft.contact.trim(), prefix: draft.prefix, phone: draft.phone.trim(), email: draft.email.trim(),
+        website: draft.website.trim(), description: draft.description.trim(),
+      } };
+    case 'bank':
+      return { section, values: {
+        holder: draft.holder.trim(), bank: draft.bank.trim(), iban: draft.iban.replace(/\s/g, '').toUpperCase(),
+        contribution: draft.contribution || null, acceptsDonations: draft.acceptsDonations,
+      } };
+  }
+}
 
 export function CenterProfileForm({ t, profile, startEditing, onSave }: {
-  t: Translate; profile: CenterProfile; startEditing: boolean; onSave: (profile: CenterProfile) => boolean;
+  t: Translate; profile: CenterProfile; startEditing: boolean; onSave: (update: CenterSettingsUpdate) => Promise<CenterProfile>;
 }) {
-  const [draft, setDraft] = useState(profile);
+  const [edits, setEdits] = useState<CenterProfile | null>(null);
+  const draft = edits ?? profile;
+  const [saving, setSaving] = useState<SettingsSection | null>(null);
+  const [feedback, setFeedback] = useState<{ section: SettingsSection; ok: boolean; text: string }>();
   const [editingSection, setEditingSection] = useState<ProfileSectionKey | null>(() => {
     if (!startEditing) return null;
     const hash = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '';
@@ -123,43 +135,92 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
   });
 
   function startSectionEdit(section: ProfileSectionKey) {
-    setDraft(profile);
+    setEdits(null);
+    setFeedback(undefined);
     setEditingSection(section);
   }
 
   function cancelSectionEdit() {
-    setDraft(profile);
+    setEdits(null);
+    setFeedback(undefined);
     setEditingSection(null);
   }
 
   const update = <K extends keyof CenterProfile>(key: K, value: CenterProfile[K]) => {
-    setDraft((current) => ({ ...current, [key]: value }));
+    setEdits((current) => ({ ...(current ?? profile), [key]: value }));
   };
 
-  function handleSectionSubmit(event: React.FormEvent, section: ProfileSectionKey) {
+  function reportFailure(section: SettingsSection, error: unknown) {
+    let text = t('Salvarea a eșuat. Încearcă din nou.', 'Saving failed. Try again.');
+    if (error instanceof CenterSettingsError) {
+      if (error.status === 401 || error.status === 403) {
+        text = t('Sesiunea nu mai este validă. Reconectează-te și încearcă din nou.', 'Your session is no longer valid. Sign in and try again.');
+      } else if (error.status === 409 && section === 'identity') {
+        text = t('Acest CUI este deja folosit de un alt cont.', 'This tax ID is already in use by another account.');
+      } else if (error.status === 400) {
+        text = section === 'photo' ? invalidPhotoMessage : t('Verifică datele introduse și încearcă din nou.', 'Check the values and try again.');
+      }
+    }
+    setFeedback({ section, ok: false, text });
+  }
+
+  async function handleSectionSubmit(event: React.FormEvent, section: ProfileSectionKey) {
     event.preventDefault();
-    if (editingSection !== section) return;
-    const normalized: CenterProfile = {
-      ...draft,
-      name: draft.name.trim(),
-      city: draft.city.trim(),
-      address: draft.address.trim(),
-      iban: draft.iban.replace(/\s/g, '').toUpperCase(),
-    };
-    if (onSave(normalized)) {
-      setDraft(normalized);
+    if (editingSection !== section || saving) return;
+    setSaving(section);
+    setFeedback(undefined);
+    try {
+      await onSave(sectionUpdate(section, draft));
+      setEdits(null);
       setEditingSection(null);
+      setFeedback({ section, ok: true, text: t('Modificările au fost salvate.', 'Your changes were saved.') });
+    } catch (error) {
+      reportFailure(section, error);
+    } finally {
+      setSaving(null);
     }
   }
 
-  const field = (key: keyof Omit<CenterProfile, 'acceptsDonations'>, label: string, type = 'text', required = false) => (
+  const invalidPhotoMessage = t('Alege o imagine JPG, PNG sau WebP de maximum 750 KB.', 'Choose a JPG, PNG or WebP image up to 750 KB.');
+
+  async function savePhoto(file: File | null) {
+    if (saving) return false;
+    setSaving('photo');
+    setFeedback(undefined);
+    try {
+      let logo: string;
+      try {
+        logo = file ? await readImage(file) : '';
+      } catch {
+        setFeedback({ section: 'photo', ok: false, text: invalidPhotoMessage });
+        return false;
+      }
+      await onSave({ section: 'photo', values: { logo } });
+      setFeedback({ section: 'photo', ok: true, text: file
+        ? t('Fotografia a fost salvată.', 'The photo was saved.')
+        : t('Fotografia a fost eliminată.', 'The photo was removed.') });
+      return true;
+    } catch (error) {
+      reportFailure('photo', error);
+      return false;
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const status = (section: SettingsSection) => feedback?.section === section && (
+    <p className={feedback.ok ? 'center-success' : 'center-error'} role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</p>
+  );
+
+  const field = (key: keyof Omit<CenterProfile, 'acceptsDonations'>, label: string, type = 'text', required = false, maxLength = 200) => (
     <label key={key}>{label}{required && ' *'}
       <input
         type={type}
         required={required}
         value={draft[key]}
-        maxLength={200}
+        maxLength={maxLength}
         min={type === 'number' ? 0 : undefined}
+        max={type === 'number' ? 99999999.99 : undefined}
         step={type === 'number' ? '0.01' : undefined}
         pattern={required && type === 'text' ? '.*\\S.*' : undefined}
         onChange={(event) => update(key, event.target.value)}
@@ -174,14 +235,14 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Identitate și locație', 'Identity and location')}</h2>
           {editingSection !== 'identity' && (
-            <button type="button" className="center-schedule-edit-btn" onClick={() => startSectionEdit('identity')}>
+            <button type="button" className="center-schedule-edit-btn" disabled={Boolean(saving)} onClick={() => startSectionEdit('identity')}>
               {t('Editează', 'Edit')}
             </button>
           )}
         </div>
 
-        <fieldset disabled={editingSection !== 'identity'} className="center-fields center-profile-fieldset">
-          {field('name', t('Denumire centru / asociație', 'Center / association name'), 'text', true)}
+        <fieldset disabled={editingSection !== 'identity' || Boolean(saving)} className="center-fields center-profile-fieldset">
+          {field('name', t('Denumire centru / asociație', 'Center / association name'), 'text', true, 150)}
           <label>{t('Tip organizație', 'Organization type')}
             <select value={draft.organization} onChange={(event) => update('organization', event.target.value)}>
               <option value="">{t('Alege tipul', 'Select a type')}</option>
@@ -196,28 +257,30 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
               {counties.map((county) => <option key={county}>{county}</option>)}
             </select>
           </label>
-          {field('city', t('Localitate / Oraș', 'Town / City'), 'text', true)}
-          {field('address', t('Adresă sediu', 'Street address'), 'text', true)}
-          {field('cui', 'CUI / CIF')}
+          {field('city', t('Localitate / Oraș', 'Town / City'), 'text', true, 100)}
+          {field('address', t('Adresă sediu', 'Street address'), 'text', true, 255)}
+          {field('cui', 'CUI / CIF', 'text', false, 33)}
 
           {editingSection === 'identity' ? (
-            <ImageInput t={t} value={draft.logo} onChange={(value) => update('logo', value)} />
+            <ImageInput t={t} value={profile.logo} onChange={savePhoto} />
           ) : (
             <div className="center-image-input center-wide">
               <span className="center-field-label">{t('Logo / Poză de profil centru', 'Center logo / profile photo')}</span>
-              {draft.logo ? (
-                <img className="center-logo-preview" src={draft.logo} alt={t('Logo centru', 'Center logo')} />
+              {profile.logo ? (
+                <img className="center-logo-preview" src={profile.logo} alt={t('Logo centru', 'Center logo')} />
               ) : (
                 <p className="center-muted-text">{t('Nicio fotografie setată.', 'No photo set.')}</p>
               )}
             </div>
           )}
         </fieldset>
+        {status('photo')}
+        {status('identity')}
 
         {editingSection === 'identity' && (
           <div className="center-inline center-profile-card-actions">
-            <button className="center-primary" type="submit">{t('Salvează', 'Save')}</button>
-            <button type="button" onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
+            <button className="center-primary" type="submit" disabled={Boolean(saving)}>{t('Salvează', 'Save')}</button>
+            <button type="button" disabled={Boolean(saving)} onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
           </div>
         )}
       </form>
@@ -227,14 +290,14 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Contact și descriere', 'Contact and description')}</h2>
           {editingSection !== 'contact' && (
-            <button type="button" className="center-schedule-edit-btn" onClick={() => startSectionEdit('contact')}>
+            <button type="button" className="center-schedule-edit-btn" disabled={Boolean(saving)} onClick={() => startSectionEdit('contact')}>
               {t('Editează', 'Edit')}
             </button>
           )}
         </div>
 
-        <fieldset disabled={editingSection !== 'contact'} className="center-fields center-profile-fieldset">
-          {field('contact', t('Persoană de contact', 'Contact person'))}
+        <fieldset disabled={editingSection !== 'contact' || Boolean(saving)} className="center-fields center-profile-fieldset">
+          {field('contact', t('Persoană de contact', 'Contact person'), 'text', false, 150)}
           <div>
             <label htmlFor="center-phone">{t('Telefon', 'Phone')}</label>
             <div className="center-inline center-phone">
@@ -248,13 +311,13 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
                 type="tel"
                 autoComplete="tel-national"
                 value={draft.phone}
-                maxLength={24}
+                maxLength={20}
                 onChange={(event) => update('phone', event.target.value)}
               />
             </div>
           </div>
-          {field('email', t('Email oficial', 'Official email'), 'email')}
-          {field('website', 'Website / Facebook')}
+          {field('email', t('Email oficial', 'Official email'), 'email', true, 120)}
+          {field('website', 'Website / Facebook', 'text', false, 255)}
           <label className="center-wide">{t('Descriere centru', 'Center description')}
             <textarea
               rows={4}
@@ -264,11 +327,12 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
             />
           </label>
         </fieldset>
+        {status('contact')}
 
         {editingSection === 'contact' && (
           <div className="center-inline center-profile-card-actions">
-            <button className="center-primary" type="submit">{t('Salvează', 'Save')}</button>
-            <button type="button" onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
+            <button className="center-primary" type="submit" disabled={Boolean(saving)}>{t('Salvează', 'Save')}</button>
+            <button type="button" disabled={Boolean(saving)} onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
           </div>
         )}
       </form>
@@ -278,15 +342,15 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Date bancare și donații', 'Bank details and donations')}</h2>
           {editingSection !== 'bank' && (
-            <button type="button" className="center-schedule-edit-btn" onClick={() => startSectionEdit('bank')}>
+            <button type="button" className="center-schedule-edit-btn" disabled={Boolean(saving)} onClick={() => startSectionEdit('bank')}>
               {t('Editează', 'Edit')}
             </button>
           )}
         </div>
 
-        <fieldset disabled={editingSection !== 'bank'} className="center-fields center-profile-fieldset">
+        <fieldset disabled={editingSection !== 'bank' || Boolean(saving)} className="center-fields center-profile-fieldset">
           {field('holder', t('Titular cont', 'Account holder'))}
-          {field('bank', t('Bancă', 'Bank'))}
+          {field('bank', t('Bancă', 'Bank'), 'text', false, 150)}
           <label>IBAN
             <input
               value={draft.iban}
@@ -306,19 +370,21 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
             {t('Acceptă donații generale către centru', 'Accept general donations to the center')}
           </label>
         </fieldset>
+        {status('bank')}
 
         {editingSection === 'bank' && (
           <div className="center-inline center-profile-card-actions">
-            <button className="center-primary" type="submit">{t('Salvează', 'Save')}</button>
-            <button type="button" onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
+            <button className="center-primary" type="submit" disabled={Boolean(saving)}>{t('Salvează', 'Save')}</button>
+            <button type="button" disabled={Boolean(saving)} onClick={cancelSectionEdit}>{t('Anulează', 'Cancel')}</button>
           </div>
         )}
       </form>
     </div>
   );
 }
-export function CenterScheduleForm({ t, schedule, singleDay = false, onSave, onCancel }: {
-  t: Translate; schedule: CenterSchedule; singleDay?: boolean; onSave: (schedule: CenterSchedule) => void; onCancel?: () => void;
+export function CenterScheduleForm({ t, schedule, singleDay = false, saving = false, onSave, onCancel }: {
+  t: Translate; schedule: CenterSchedule; singleDay?: boolean; saving?: boolean;
+  onSave: (schedule: CenterSchedule) => void | Promise<void>; onCancel?: () => void;
 }) {
   const [draft, setDraft] = useState(schedule);
   const [failed, setFailed] = useState(false);
@@ -326,26 +392,27 @@ export function CenterScheduleForm({ t, schedule, singleDay = false, onSave, onC
   return (
     <form className="center-fields" onSubmit={(event) => {
       event.preventDefault();
+      if (saving) return;
       const openMinutes = timeInMinutes(draft.end) - timeInMinutes(draft.start);
       const invalid = openMinutes < draft.duration * draft.limit || (!singleDay && !draft.weekdays.length);
       setFailed(invalid);
-      if (!invalid) onSave(draft);
+      if (!invalid) void onSave(draft);
     }}>
       <label>{t('Deschidere', 'Opens')}
-        <input required type="time" value={draft.start} onChange={(event) => setDraft({ ...draft, start: event.target.value })} />
+        <input required type="time" disabled={saving} value={draft.start} onChange={(event) => setDraft({ ...draft, start: event.target.value })} />
       </label>
       <label>{t('Închidere', 'Closes')}
-        <input required type="time" value={draft.end} onChange={(event) => setDraft({ ...draft, end: event.target.value })} />
+        <input required type="time" disabled={saving} value={draft.end} onChange={(event) => setDraft({ ...draft, end: event.target.value })} />
       </label>
       <label>{t('Programări pe zi', 'Visits per day')}
-        <input required type="number" min={1} max={100} value={draft.limit || ''}
+        <input required type="number" disabled={saving} min={1} max={100} value={draft.limit || ''}
           onChange={(event) => setDraft({ ...draft, limit: event.target.valueAsNumber || 0 })} />
       </label>
       <label>{t('Durata unei vizite (minute)', 'Visit duration (minutes)')}
-        <input required type="number" min={5} max={240} step={5} value={draft.duration || ''}
+        <input required type="number" disabled={saving} min={5} max={240} step={5} value={draft.duration || ''}
           onChange={(event) => setDraft({ ...draft, duration: event.target.valueAsNumber || 0 })} />
       </label>
-      {!singleDay && <fieldset className="center-wide center-inline">
+      {!singleDay && <fieldset className="center-wide center-inline" disabled={saving}>
         <legend>{t('Zile de vizită', 'Visiting days')}</legend>
         {names.map((name, index) => {
           const day = (index + 1) % 7;
@@ -359,8 +426,8 @@ export function CenterScheduleForm({ t, schedule, singleDay = false, onSave, onC
       </fieldset>}
       {failed && <p className="center-wide" role="alert">{t('Verifică zilele și asigură-te că toate vizitele încap în intervalul ales.', 'Check the days and make sure all visits fit within the selected time range.')}</p>}
       <div className="center-inline center-wide">
-        <button className="center-primary" type="submit">{t('Salvează programul', 'Save schedule')}</button>
-        {onCancel && <button type="button" onClick={onCancel}>{t('Anulează modificările', 'Discard changes')}</button>}
+        <button className="center-primary" type="submit" disabled={saving}>{t('Salvează programul', 'Save schedule')}</button>
+        {onCancel && <button type="button" disabled={saving} onClick={onCancel}>{t('Anulează modificările', 'Discard changes')}</button>}
       </div>
     </form>
   );
@@ -371,17 +438,19 @@ const speciesOptions = [
   ['Papagal', 'Papagal', 'Parrot'], ['Dihor', 'Dihor', 'Ferret'], ['Țestoasă', 'Țestoasă', 'Turtle'],
   ['Altă specie', 'Altă specie', 'Other species'],
 ] as const;
-const ageGroups = [['young', 'Pui', 'Young'], ['adult', 'Adult', 'Adult'], ['senior', 'Senior', 'Senior']] as const;
-const sizes = [['small', 'Mică', 'Small'], ['medium', 'Medie', 'Medium'], ['large', 'Mare', 'Large']] as const;
-const genders = [['male', 'Mascul', 'Male'], ['female', 'Femelă', 'Female']] as const;
+const ageGroups = [['pui', 'Pui', 'Baby'], ['tanar', 'Tânăr', 'Young'], ['adult', 'Adult', 'Adult'], ['senior', 'Senior', 'Senior']] as const;
+const sizes = [['Mica', 'Mică', 'Small'], ['Medie', 'Medie', 'Medium'], ['Mare', 'Mare', 'Large']] as const;
+const genders = [['Mascul', 'Mascul', 'Male'], ['Femela', 'Femelă', 'Female']] as const;
 const housingOptions = [['center', 'Centru', 'Center'], ['foster', 'Foster', 'Foster']] as const;
 
-export function CenterAnimalForm({ t, animal, centerName, defaultDistance = false, onSave, onPreviewChange }: {
+export function CenterAnimalForm({ t, animal, centerName, defaultDistance = false, saving, onSave, onReorderPhotos, onPreviewChange }: {
   t: Translate;
   animal?: CenterAnimal;
   centerName: string;
   defaultDistance?: boolean;
-  onSave: (animal: CenterAnimal) => void;
+  saving: boolean;
+  onSave: (animal: CenterAnimal) => Promise<void>;
+  onReorderPhotos?: (photos: string[]) => Promise<boolean>;
   onPreviewChange?: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState<CenterAnimal>(() => animal ?? ({
@@ -390,6 +459,7 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
     sterilized: false, imageUrl: '', distance: defaultDistance, monthlyGoal: 0, addedOn: dateKey(new Date()),
   }));
   const [photos, setPhotos] = useState(() => animal?.photos ?? (animal?.imageUrl ? [animal.imageUrl] : []));
+  const [savedPhotos, setSavedPhotos] = useState(photos);
   const [photoError, setPhotoError] = useState('');
   const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -425,25 +495,28 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
     }
   }
 
-  function handleDropPhoto(targetIndex: number) {
-    if (dragIndex === null || dragIndex === targetIndex) {
-      setDragIndex(null);
-      setDragOverIndex(null);
-      return;
+  async function movePhoto(from: number, to: number) {
+    if (saving || loadingPhotos || from === to) return;
+    const next = [...photos];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setPhotos(next);
+    setConfirmDeletePhoto(null);
+    const unchangedFiles = JSON.stringify([...photos].sort()) === JSON.stringify([...savedPhotos].sort());
+    if (onReorderPhotos && next.length <= 4 && unchangedFiles) {
+      if (await onReorderPhotos(next)) setSavedPhotos(next);
+      else setPhotos(photos);
     }
-    setPhotos((current) => {
-      const next = [...current];
-      const [moved] = next.splice(dragIndex, 1);
-      next.splice(targetIndex, 0, moved);
-      return next;
-    });
+  }
+
+  function handleDropPhoto(targetIndex: number) {
+    if (dragIndex !== null) void movePhoto(dragIndex, targetIndex);
     setDragIndex(null);
     setDragOverIndex(null);
-    setConfirmDeletePhoto(null);
   }
 
   function commitSave() {
-    onSave({
+    void onSave({
       ...draft,
       photos,
       imageUrl: photos[0] ?? '',
@@ -468,7 +541,8 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
   type OptionKey = 'species' | 'ageGroup' | 'gender' | 'size' | 'status' | 'housing';
   const select = (key: OptionKey, label: string, options: readonly (readonly [string, string, string])[], required = false) => (
     <label>{label}{required && ' *'}
-      <select value={draft[key] ?? ''} required={required} onChange={(event) => update(key, event.target.value)}>
+      <select value={draft[key] ?? ''} required={required} disabled={key === 'status' && animal?.statusLocked}
+        onChange={(event) => update(key, event.target.value)}>
         <option value="">{t('Alege', 'Select')}</option>
         {draft[key] && !options.some(([value]) => value === draft[key]) && <option>{draft[key]}</option>}
         {options.map(([value, ro, en]) => <option key={value} value={value}>{t(ro, en)}</option>)}
@@ -488,10 +562,15 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
     <>
       <form className="center-animal-editor" onSubmit={(event) => {
         event.preventDefault();
+        if (saving || loadingPhotos) return;
+        if (photos.length > 4) {
+          setPhotoError(t('Poți salva cel mult 4 fotografii.', 'You can save up to 4 photos.'));
+          return;
+        }
         setConfirmSave(true);
       }}>
         <div className="center-stack">
-          <fieldset className="center-form-group center-stack">
+          <fieldset className="center-form-group center-stack" disabled={saving}>
             <legend>{t('Galerie fotografii', 'Photo gallery')}</legend>
             <div className="center-upload">
               <strong>{t('Încarcă fotografii', 'Upload photos')}</strong>
@@ -572,7 +651,7 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
                 {photos.map((photo, index) => (
                   <li
                     key={`${index}-${photo.slice(0, 24)}`}
-                    draggable
+                    draggable={!saving && !loadingPhotos}
                     className={
                       dragOverIndex === index
                         ? 'center-photo-item drag-over'
@@ -608,10 +687,7 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
                         <button
                           type="button"
                           disabled={loadingPhotos}
-                          onClick={() => {
-                            setPhotos((current) => [photo, ...current.filter((_, i) => i !== index)]);
-                            setConfirmDeletePhoto(null);
-                          }}
+                          onClick={() => void movePhoto(index, 0)}
                         >
                           {t('Alege copertă', 'Make cover')}
                         </button>
@@ -632,7 +708,7 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
             )}
           </fieldset>
 
-          <fieldset className="center-form-group center-fields">
+          <fieldset className="center-form-group center-fields" disabled={saving}>
             <legend>{t('Date de bază', 'Basic information')}</legend>
             {field('name', t('Nume', 'Name'), true)}
             {select('species', t('Specie', 'Species'), speciesOptions, true)}
@@ -645,9 +721,10 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
             {field('temperament', t('Temperament', 'Temperament'), false, true)}
           </fieldset>
 
-          <fieldset className="center-form-group center-fields">
+          <fieldset className="center-form-group center-fields" disabled={saving}>
             <legend>{t('Tip adopție, statut și găzduire', 'Adoption type, status and housing')}</legend>
             {select('status', t('Stare', 'Status'), animalStatuses, true)}
+            {animal?.statusLocked && <p className="center-muted-text">{t('Starea nu poate fi schimbată cât timp există o vizită activă.', 'The status cannot change while the animal has an active visit.')}</p>}
             {select('housing', t('Găzduire', 'Housing'), housingOptions)}
             <label>{t('Tip adopție', 'Adoption type')}
               <select value={draft.distance ? 'distance' : 'physical'} onChange={(event) => update('distance', event.target.value === 'distance')}>
@@ -664,7 +741,7 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
             </>}
           </fieldset>
 
-          <fieldset className="center-form-group center-fields">
+          <fieldset className="center-form-group center-fields" disabled={saving}>
             <legend>{t('Sănătate și descriere', 'Health and description')}</legend>
             {([['vaccinated', 'Vaccinat', 'Vaccinated'], ['dewormed', 'Deparazitat', 'Dewormed'],
               ['sterilized', 'Sterilizat', 'Sterilized'], ['microchipped', 'Microcipat', 'Microchipped'],
@@ -716,16 +793,16 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
                 </span>
               </p>
               <div className="center-inline">
-                <button type="button" className="center-primary" onClick={commitSave}>
+                <button type="button" className="center-primary" disabled={saving || loadingPhotos || photos.length > 4} onClick={commitSave}>
                   {t('Confirmă salvarea', 'Confirm save')}
                 </button>
-                <button type="button" onClick={() => setConfirmSave(false)}>
+                <button type="button" disabled={saving} onClick={() => setConfirmSave(false)}>
                   {t('Renunță', 'Cancel')}
                 </button>
               </div>
             </div>
           ) : (
-            <button className="center-primary" type="submit" disabled={loadingPhotos}>
+            <button className="center-primary" type="submit" disabled={saving || loadingPhotos}>
               {t('Salvează animalul', 'Save animal')}
             </button>
           )}
