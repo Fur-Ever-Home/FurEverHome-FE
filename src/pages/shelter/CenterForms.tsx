@@ -108,8 +108,15 @@ function sectionUpdate(section: ProfileSectionKey, draft: CenterProfile): Center
       } };
     case 'contact':
       return { section, values: {
-        contact: draft.contact.trim(), prefix: draft.prefix, phone: draft.phone.trim(), email: draft.email.trim(),
-        website: draft.website.trim(), description: draft.description.trim(),
+        contact: draft.contact.trim(),
+        prefix: draft.prefix,
+        phone: draft.phone.trim(),
+        email: draft.email.trim(),
+        website: draft.website.trim(),
+        facebook: draft.facebook.trim(),
+        instagram: draft.instagram.trim(),
+        description: draft.description.trim(),
+        descriptionEn: draft.descriptionEn.trim(),
       } };
     case 'bank':
       return { section, values: {
@@ -317,13 +324,77 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
             </div>
           </div>
           {field('email', t('Email oficial', 'Official email'), 'email', true, 120)}
-          {field('website', 'Website / Facebook', 'text', false, 255)}
-          <label className="center-wide">{t('Descriere centru', 'Center description')}
+
+          <label>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              {t('Website oficial', 'Official website')}
+            </span>
+            <input
+              type="text"
+              maxLength={255}
+              placeholder="https://..."
+              value={draft.website}
+              onChange={(event) => update('website', event.target.value)}
+            />
+          </label>
+
+          <label>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
+              </svg>
+              Facebook
+            </span>
+            <input
+              type="text"
+              maxLength={255}
+              placeholder="https://www.facebook.com/..."
+              value={draft.facebook}
+              onChange={(event) => update('facebook', event.target.value)}
+            />
+          </label>
+
+          <label>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+              </svg>
+              Instagram
+            </span>
+            <input
+              type="text"
+              maxLength={255}
+              placeholder="https://www.instagram.com/..."
+              value={draft.instagram}
+              onChange={(event) => update('instagram', event.target.value)}
+            />
+          </label>
+
+          <label className="center-wide">
+            {t('Descriere centru (Română)', 'Center description (Romanian)')}
             <textarea
               rows={4}
               maxLength={1500}
               value={draft.description}
               onChange={(event) => update('description', event.target.value)}
+            />
+          </label>
+
+          <label className="center-wide">
+            {t('Descriere centru (Engleză)', 'Center description (English)')}
+            <textarea
+              rows={4}
+              maxLength={1500}
+              placeholder={t('Adaugă traducerea în engleză a descrierii centrului...', 'Add the English translation of the center description...')}
+              value={draft.descriptionEn}
+              onChange={(event) => update('descriptionEn', event.target.value)}
             />
           </label>
         </fieldset>
@@ -408,9 +479,15 @@ export function CenterScheduleForm({ t, schedule, singleDay = false, saving = fa
         <input required type="number" disabled={saving} min={1} max={100} value={draft.limit || ''}
           onChange={(event) => setDraft({ ...draft, limit: event.target.valueAsNumber || 0 })} />
       </label>
-      <label>{t('Durata unei vizite (minute)', 'Visit duration (minutes)')}
-        <input required type="number" disabled={saving} min={5} max={240} step={5} value={draft.duration || ''}
-          onChange={(event) => setDraft({ ...draft, duration: event.target.valueAsNumber || 0 })} />
+     <label>{t('Durata unei vizite', 'Visit duration')}
+        <select
+          disabled={saving}
+          value={draft.duration === 90 ? 90 : 60}
+          onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })}
+        >
+          <option value={60}>{t('1 oră (60 min.)', '1 hour (60 min.)')}</option>
+          <option value={90}>{t('1 oră și jumătate (90 min.)', '1.5 hours (90 min.)')}</option>
+        </select>
       </label>
       {!singleDay && <fieldset className="center-wide center-inline" disabled={saving}>
         <legend>{t('Zile de vizită', 'Visiting days')}</legend>

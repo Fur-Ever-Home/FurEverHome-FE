@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { centerPath, dateKey, formatDate, requestStatuses, type CenterData, type Translate } from './centerData';
+import { AnimalModal } from '../../components/AnimalModal';
+import { centerPath, dateKey, formatDate, requestStatuses, type CenterAnimal, type CenterData, type Translate } from './centerData';
 
 type Props = {
   t: Translate;
@@ -12,6 +14,8 @@ const money = (amount: number, locale: string) =>
   new Intl.NumberFormat(locale, { style: 'currency', currency: 'RON' }).format(amount);
 
 export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
+  const [selectedModalAnimal, setSelectedModalAnimal] = useState<any | null>(null);
+
   const today = dateKey(new Date());
   const pending = data.requests.filter((request) => request.status === 'pending');
   const visits = data.requests.filter((request) => request.date === today && request.visitStatus === 'confirmed');
@@ -19,6 +23,61 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
   const amount = data.donations
     .filter((donation) => donation.date.startsWith(today.slice(0, 7)))
     .reduce((sum, donation) => sum + donation.amount, 0);
+
+  const openAnimalPopup = (animal: CenterAnimal) => {
+    const photos = animal.photos && animal.photos.length > 0
+      ? animal.photos
+      : animal.imageUrl
+        ? [animal.imageUrl]
+        : [];
+    const pct = Number((animal as any).calculatedFundingPercent ?? (animal as any).fundingPercent ?? 0);
+    const shelterName = data.profile.name || 'FurEverHome';
+
+    setSelectedModalAnimal({
+      ...animal,
+      id: Number(animal.id.replace(/^catalog-/, '')) || animal.id,
+      sex: animal.gender || 'Femelă',
+      age: animal.age || '1 an',
+      size: animal.size || 'Medie',
+      breed: animal.breed || 'Rasă comună',
+      temperament: animal.temperament || '',
+      color: animal.color || '',
+      shelter: shelterName,
+      location: shelterName,
+      locationType: animal.housing === 'foster' ? 'Foster' : 'Centru',
+      status: animal.status === 'adopted' ? 'Adoptat' : animal.status === 'reserved' ? 'Rezervat' : 'Disponibil',
+      imageUrl: photos[0] ?? '',
+      images: photos,
+      isDistanceAdoption: animal.distance,
+      fundingPercent: pct,
+      calculatedFundingPercent: pct,
+      monthlyDonationTarget: animal.monthlyGoal,
+    });
+  };
+
+  const renderClickableAvatar = (animal: CenterAnimal | undefined, fallbackName: string) => {
+    const thumb = animal?.imageUrl || animal?.photos?.[0];
+    const avatar = thumb ? (
+      <img className="center-entity-avatar" src={thumb} alt={fallbackName} />
+    ) : (
+      <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
+        {fallbackName.slice(0, 1).toUpperCase()}
+      </span>
+    );
+
+    if (!animal) return avatar;
+
+    return (
+      <button
+        type="button"
+        onClick={() => openAnimalPopup(animal)}
+        title={t(`Vezi fișa lui ${animal.name}`, `View ${animal.name}'s profile`)}
+        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', borderRadius: '50%' }}
+      >
+        {avatar}
+      </button>
+    );
+  };
 
   const metricCards = [
     {
@@ -84,20 +143,13 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
             </div>
           ) : (
             <ul className="center-list center-rich-list">
-              {pending.slice(0, 3).map((request) => {
+              {pending.slice(0, 5).map((request) => {
                 const status = requestStatuses.find(([key]) => key === request.status) ?? requestStatuses[0];
-                const animal = data.animals.find((a) => a.id === request.animalId);
-                const thumb = animal?.imageUrl || animal?.photos?.[0];
+                const animal = data.animals.find((a) => a.id === request.animalId || a.name === request.animalName);
                 return (
                   <li key={request.id} className="center-entity-row">
                     <div className="center-entity-main">
-                      {thumb ? (
-                        <img className="center-entity-avatar" src={thumb} alt={request.animalName} />
-                      ) : (
-                        <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
-                          {request.animalName.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
+                      {renderClickableAvatar(animal, request.animalName)}
                       <div>
                         <div className="center-inline">
                           <strong>{request.applicant}</strong>
@@ -134,18 +186,11 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
             ) : (
               <ul className="center-list center-rich-list">
                 {visits.map((visit) => {
-                  const animal = data.animals.find((a) => a.id === visit.animalId);
-                  const thumb = animal?.imageUrl || animal?.photos?.[0];
+                  const animal = data.animals.find((a) => a.id === visit.animalId || a.name === visit.animalName);
                   return (
                     <li key={visit.id} className="center-entity-row">
                       <div className="center-entity-main">
-                        {thumb ? (
-                          <img className="center-entity-avatar" src={thumb} alt={visit.animalName} />
-                        ) : (
-                          <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
-                            {visit.animalName.slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
+                        {renderClickableAvatar(animal, visit.animalName)}
                         <div>
                           <strong>{visit.time} · {visit.applicant}</strong>
                           <p>{visit.animalName}</p>
@@ -172,34 +217,33 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
               </div>
             ) : (
               <ul className="center-list center-rich-list">
-                {reservedAnimals.map((animal) => {
-                  const thumb = animal.imageUrl || animal.photos?.[0];
-                  return (
-                    <li key={animal.id} className="center-entity-row">
-                      <div className="center-entity-main">
-                        {thumb ? (
-                          <img className="center-entity-avatar" src={thumb} alt={animal.name} />
-                        ) : (
-                          <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
-                            {animal.name.slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
-                        <div>
-                          <strong>{animal.name}</strong>
-                          <p>{[animal.species, animal.breed, animal.age].filter(Boolean).join(' · ')}</p>
-                        </div>
+                {reservedAnimals.map((animal) => (
+                  <li key={animal.id} className="center-entity-row">
+                    <div className="center-entity-main">
+                      {renderClickableAvatar(animal, animal.name)}
+                      <div>
+                        <strong>{animal.name}</strong>
+                        <p>{[animal.species, animal.breed, animal.age].filter(Boolean).join(' · ')}</p>
                       </div>
-                      <Link className="center-pill-btn" to={`${centerPath}/animale?edit=${animal.id}`}>
-                        {t('Administrează →', 'Manage →')}
-                      </Link>
-                    </li>
-                  );
-                })}
+                    </div>
+                    <Link className="center-pill-btn" to={`${centerPath}/animale?edit=${animal.id}`}>
+                      {t('Administrează →', 'Manage →')}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             )}
           </section>
         </div>
       </div>
+
+      {selectedModalAnimal && (
+        <AnimalModal
+          animal={selectedModalAnimal}
+          isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
+          onClose={() => setSelectedModalAnimal(null)}
+        />
+      )}
     </>
   );
 }

@@ -694,12 +694,19 @@ function CenterAnimals({ t, data, saving, onEdit, onChangeStatus }: {
     const donated = data.donations.filter((entry) => entry.animalId === animal.id && entry.date.startsWith(date))
       .reduce((sum, entry) => sum + entry.amount, 0);
     const publicAmount = animal.fundingMonth === date ? animal.fundedAmount ?? 0 : 0;
-    const fundingPercent = goal > 0 ? Math.min(100, Math.round(Math.max(donated, publicAmount) / goal * 100)) : 0;
+    const computedPercent = goal > 0 ? Math.min(100, Math.round(Math.max(donated, publicAmount) / goal * 100)) : 0;
+    const serverPercent = Number(animal.calculatedFundingPercent ?? animal.fundingPercent ?? 0);
+    const fundingPercent = Math.max(0, Math.min(100, serverPercent > 0 ? serverPercent : computedPercent));
 
     return (
       <div className="center-animal-item" key={animal.id}>
         <AnimalCard
-          animal={{ ...animal, shelter: data.profile.name || t('Cont centru', 'Center account'), fundingPercent }}
+          animal={{
+            ...animal,
+            shelter: data.profile.name || t('Cont centru', 'Center account'),
+            fundingPercent,
+            calculatedFundingPercent: fundingPercent,
+          }}
           isDistanceMode={animal.distance}
           showFavorite={false}
           detailsLabel={t('Editează', 'Edit')}
