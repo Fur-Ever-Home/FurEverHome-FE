@@ -116,9 +116,11 @@ export default function HeaderLogin() {
     const bump = () => setNotifRefreshTick((n) => n + 1);
     window.addEventListener('fureverhome:notifications-updated', bump);
     window.addEventListener('storage', bump);
+    const intervalId = window.setInterval(bump, 15000);
     return () => {
       window.removeEventListener('fureverhome:notifications-updated', bump);
       window.removeEventListener('storage', bump);
+      window.clearInterval(intervalId);
     };
   }, []);
 
