@@ -312,7 +312,8 @@ export async function fetchAllUserNotifications(options: {
   // 3. Notificări din backend (/api/notifications)
   if (Array.isArray(remoteNotifs)) {
     for (const n of remoteNotifs) {
-      const notifId = `api-${n.id}`;
+      const remoteId = String(n.id);
+      const notifId = `api-${remoteId}`;
       const rawAnimalId = n.animalId ?? n.animal_id;
       const matchedAnimal =
         rawAnimalId !== undefined && rawAnimalId !== null
@@ -321,21 +322,45 @@ export async function fetchAllUserNotifications(options: {
             )
           : null;
 
+      const titleLower = String(n.titlu ?? '').toLowerCase();
+      const category: NotificationCategory =
+        n.sursa === 'notificari_animale'
+          ? 'favorites'
+          : titleLower.includes('noutate') || titleLower.includes('dona')
+            ? 'distance'
+            : 'physical';
+
+      const statusTag =
+        category === 'favorites'
+          ? isEn ? 'Favorite' : 'Favorit'
+          : category === 'distance'
+            ? isEn ? 'Donor update' : 'Noutate donator'
+            : isEn ? 'Adoption' : 'Adopție';
+
       merged.push({
         id: notifId,
-        category: 'favorites',
-        title:
-          n.titlu ||
-          (isEn ? 'Favorite update' : 'Actualizare animal favorit'),
+        category,
+        title: n.titlu || (isEn ? 'Notification' : 'Notificare'),
         description: n.mesaj || '',
-        timeLabel: isEn ? 'Recent' : 'Recent',
-        statusTag: isEn ? 'Favorite' : 'Favorit',
-        unread: !n.citita && !readIds.has(notifId),
-        actionLabel: matchedAnimal || rawAnimalId ? (isEn ? 'View animal' : 'Vezi animal') : undefined,
+        timeLabel: n.createdAt ? String(n.createdAt).slice(0, 10) : (isEn ? 'Recent' : 'Recent'),
+        statusTag,
+        unread: !n.citita,
+        actionLabel:
+          matchedAnimal || rawAnimalId
+            ? (isEn ? 'View animal' : 'Vezi animal')
+            : category === 'distance'
+              ? (isEn ? 'View donations' : 'Vezi adopții la distanță')
+              : (isEn ? 'View requests' : 'Vezi cereri'),
+        actionPath:
+          matchedAnimal || rawAnimalId
+            ? undefined
+            : category === 'distance'
+              ? '/adoptii-distanta'
+              : '/cereri-adoptie',
         animalId: rawAnimalId,
         animalData: matchedAnimal,
         isRemote: true,
-        remoteId: String(n.id),
+        remoteId,
       });
     }
   }

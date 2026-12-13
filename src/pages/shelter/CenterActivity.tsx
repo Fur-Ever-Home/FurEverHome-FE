@@ -779,120 +779,112 @@ export function CenterDonations({
   );
 }
 
-export function CenterReports({ t, data, locale }: DataProps) {
+type ShelterReportBucket = {
+  key: string;
+  startDay: number | null;
+  endDay: number | null;
+  year: number;
+  month: number;
+  total: number;
+};
+
+type ShelterReportSpecies = {
+  key: 'dogs' | 'cats' | 'others';
+  count: number;
+  percentage: number;
+};
+
+type ShelterReportResponse = {
+  period: 'month' | 'half' | 'year';
+  completedAdoptions: number;
+  approvalRate: number | null;
+  averageDaysToAdoption: number | null;
+  totalDonations: number;
+  totalAnimals: number;
+  buckets: ShelterReportBucket[];
+  speciesDistribution: ShelterReportSpecies[];
+};
+
+export function CenterReports({ t, locale }: DataProps) {
   const [period, setPeriod] = useState<'month' | 'half' | 'year'>('half');
+  const [report, setReport] = useState<ShelterReportResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
   const now = new Date();
   const year = now.getFullYear();
-  const month = now.getMonth();
-
   const rawCurrentMonthName = now.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const currentMonthLabel = rawCurrentMonthName.charAt(0).toLocaleUpperCase(locale) + rawCurrentMonthName.slice(1);
 
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
 
-  // Intervalul de filtrare pentru metrici
-  const rangeStartDate =
-    period === 'month'
-      ? new Date(year, month, 1)
-      : period === 'half'
-        ? new Date(year, month - 5, 1)
-        : new Date(year, 0, 1);
+    fetch(`${API_BASE_URL}/api/shelter/me/reports?period=${period}`, {
+      credentials: 'include',
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((payload: ShelterReportResponse) => {
+        if (!controller.signal.aborted) {
+          setReport(payload);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          setError(true);
+          setLoading(false);
+        }
+      });
 
-  const rangeEndDate =
-    period === 'year'
-      ? new Date(year, 11, 31)
-      : new Date(year, month, daysInMonth);
+    return () => controller.abort();
+  }, [period]);
 
-  const first = dateKey(rangeStartDate);
-  const last = dateKey(rangeEndDate);
-  const withinRange = (date: string) => date >= first && date <= last;
-
-  const adoptedAnimals = data.animals.filter((animal) => animal.adoptedOn && withinRange(animal.adoptedOn));
-  const reviewed = data.requests.filter((request) => request.status !== 'pending' && withinRange(request.reviewedOn ?? request.submittedOn));
-  const approved = reviewed.filter((request) => request.status === 'approved' || request.status === 'completed').length;
-  const donationTotal = data.donations.filter((donation) => withinRange(donation.date)).reduce((sum, donation) => sum + donation.amount, 0);
-
-  const days = adoptedAnimals
-    .map((animal) => (Date.parse(animal.adoptedOn!) - Date.parse(animal.addedOn)) / 86_400_000)
-    .filter((elapsed) => Number.isFinite(elapsed) && elapsed >= 0);
-  const average = days.length ? Math.round(days.reduce((sum, value) => sum + value, 0) / days.length) : null;
-
-  // Coloanele graficului în funcție de perioada aleasă
-  const buckets =
-    period === 'month'
-      ? Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, index) => {
-          const firstDay = index * 7 + 1;
-          const lastDay = Math.min(daysInMonth, firstDay + 6);
-          return {
-            key: `w-${firstDay}`,
-            label: `${firstDay}–${lastDay}`,
-            total: adoptedAnimals.filter((animal) => {
-              const day = Number(animal.adoptedOn?.slice(-2));
-              return day >= firstDay && day <= lastDay;
-            }).length,
-          };
-        })
-      : period === 'half'
-        ? Array.from({ length: 6 }, (_, i) => {
-            const d = new Date(year, month - 5 + i, 1);
-            const key = dateKey(d);
-            const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
-            return {
-              key,
-              label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
-              total: adoptedAnimals.filter((animal) => animal.adoptedOn?.startsWith(key.slice(0, 7))).length,
-            };
-          })
-        : Array.from({ length: 12 }, (_, m) => {
-            const d = new Date(year, m, 1);
-            const key = dateKey(d);
-            const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
-            return {
-              key,
-              label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
-              total: adoptedAnimals.filter((animal) => animal.adoptedOn?.startsWith(key.slice(0, 7))).length,
-            };
-          });
+  const buckets = (report?.buckets ?? []).map((b) => {
+    if (period === 'month' && b.startDay != null && b.endDay != null) {
+      return { key: b.key, label: `${b.startDay}–${b.endDay}`, total: b.total };
+    }
+    const d = new Date(b.year, b.month - 1, 1);
+    const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
+    return {
+      key: b.key,
+      label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
+      total: b.total,
+    };
+  });
 
   const highest = Math.max(1, ...buckets.map(({ total }) => total));
 
-  // Sub-eticheta intervalului afișată lângă „Adopții pe perioadă”
   const rangeSubtitle =
     period === 'month'
       ? currentMonthLabel
-      : period === 'half'
-        ? `${buckets[0]?.label} – ${buckets[buckets.length - 1]?.label} ${year}`
-        : `${buckets[0]?.label} – ${buckets[buckets.length - 1]?.label} ${year}`;
+      : buckets.length > 0
+        ? `${buckets[0].label} – ${buckets[buckets.length - 1].label} ${year}`
+        : String(year);
 
-  // Distribuție pe specii calculată din animalele reale ale centrului
-  const catalogAnimals = data.animals;
-  const speciesDistribution = (() => {
-    if (!catalogAnimals.length) return [];
-    const total = catalogAnimals.length;
-    const isDog = (s: string) => /c[aâ]ine|dog/i.test(s);
-    const isCat = (s: string) => /pisic|cat/i.test(s);
+  const speciesMeta: Record<'dogs' | 'cats' | 'others', { label: string; color: string }> = {
+    dogs: { label: t('Câini', 'Dogs'), color: '#3a2618' },
+    cats: { label: t('Pisici', 'Cats'), color: '#c89143' },
+    others: { label: t('Iepuri, păsări și altele', 'Rabbits, birds & others'), color: '#4a7c44' },
+  };
 
-    const dogs = catalogAnimals.filter((a) => isDog(a.species)).length;
-    const cats = catalogAnimals.filter((a) => isCat(a.species)).length;
-    const others = total - dogs - cats;
+  const speciesDistribution = (report?.speciesDistribution ?? []).map((item) => ({
+    ...item,
+    label: speciesMeta[item.key]?.label ?? item.key,
+    color: speciesMeta[item.key]?.color ?? '#4a7c44',
+  }));
 
-    const groups = [
-      { key: 'dogs', label: t('Câini', 'Dogs'), count: dogs, color: '#3a2618' },
-      { key: 'cats', label: t('Pisici', 'Cats'), count: cats, color: '#c89143' },
-      { key: 'others', label: t('Iepuri, păsări și altele', 'Rabbits, birds & others'), count: others, color: '#4a7c44' },
-    ].filter((g) => g.count > 0);
-
-    // Calculăm procentaje exacte care însumează 100%
-    const raw = groups.map((g) => (g.count / total) * 100);
-    const floored = raw.map(Math.floor);
-    let remainder = 100 - floored.reduce((s, v) => s + v, 0);
-    const order = raw.map((val, idx) => ({ idx, frac: val - floored[idx] })).sort((a, b) => b.frac - a.frac);
-    for (let i = 0; i < remainder; i++) {
-      floored[order[i % order.length].idx] += 1;
-    }
-
-    return groups.map((g, idx) => ({ ...g, percentage: floored[idx] }));
-  })();
+  const completedAdoptions = report?.completedAdoptions ?? 0;
+  const approvalRate = report?.approvalRate ?? null;
+  const averageDays = report?.averageDaysToAdoption ?? null;
+  const totalDonations = Number(report?.totalDonations ?? 0);
+  const totalAnimals = report?.totalAnimals ?? 0;
 
   return (
     <section className="center-reports-page center-stack">
@@ -922,13 +914,19 @@ export function CenterReports({ t, data, locale }: DataProps) {
         </div>
       </div>
 
+      {error && (
+        <p className="center-report-hint" role="alert">
+          {t('Nu s-au putut încărca rapoartele de pe server.', 'Could not load reports from the server.')}
+        </p>
+      )}
+
       <Metrics
         variant="donations"
         items={[
-          [t('Adopții finalizate', 'Completed adoptions'), adoptedAnimals.length],
-          [t('Rată aprobare', 'Approval rate'), reviewed.length ? `${Math.round((approved / reviewed.length) * 100)}%` : '—'],
-          [t('Timp mediu adopție', 'Average time to adoption'), average === null ? '—' : `${average} ${t('zile', 'days')}`],
-          [t('Total donații', 'Total donations'), money(donationTotal, locale)],
+          [t('Adopții finalizate', 'Completed adoptions'), loading ? '…' : completedAdoptions],
+          [t('Rată aprobare', 'Approval rate'), loading ? '…' : approvalRate === null ? '—' : `${approvalRate}%`],
+          [t('Timp mediu adopție', 'Average time to adoption'), loading ? '…' : averageDays === null ? '—' : `${averageDays} ${t('zile', 'days')}`],
+          [t('Total donații', 'Total donations'), loading ? '…' : money(totalDonations, locale)],
         ]}
       />
 
@@ -953,7 +951,7 @@ export function CenterReports({ t, data, locale }: DataProps) {
             ))}
           </ul>
 
-          {!adoptedAnimals.length && (
+          {!loading && completedAdoptions === 0 && (
             <p className="center-report-hint">
               {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
             </p>
@@ -963,9 +961,9 @@ export function CenterReports({ t, data, locale }: DataProps) {
         <section className="center-panel center-report-card">
           <div className="center-inline center-between center-report-card-head">
             <h2>{t('Distribuție pe specii', 'Breakdown by species')}</h2>
-            {catalogAnimals.length > 0 && (
+            {totalAnimals > 0 && (
               <span className="center-report-range-badge">
-                {catalogAnimals.length} {t('animale', 'animals')}
+                {totalAnimals} {t('animale', 'animals')}
               </span>
             )}
           </div>
