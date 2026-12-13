@@ -70,6 +70,7 @@ interface DistanceDonationItem {
 }
 
 const DONATIONS_STORAGE_KEY = 'fureverhome_completed_donations';
+const STOPPED_DONATIONS_KEY = 'fureverhome_stopped_donation_ids';
 const SAVED_CARDS_COUNT_KEY = 'fureverhome_saved_cards_count';
 const ACTIVE_CARD_LABEL_KEY = 'fureverhome_active_card_label';
 
@@ -184,6 +185,29 @@ function writeStoredDonations(items: DistanceDonationItem[]): void {
   }
 }
 
+function addStoppedDonationId(id: string): void {
+  try {
+    const raw = localStorage.getItem(STOPPED_DONATIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const set = new Set<string>(Array.isArray(parsed) ? parsed.map(String) : []);
+    set.add(String(id));
+    localStorage.setItem(STOPPED_DONATIONS_KEY, JSON.stringify(Array.from(set)));
+    window.dispatchEvent(new Event('storage'));
+  } catch {
+    // ignoră erorile de storage
+  }
+}
+
+function readStoppedDonationIdsSet(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STOPPED_DONATIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set<string>(Array.isArray(parsed) ? parsed.map(String) : []);
+  } catch {
+    return new Set<string>();
+  }
+}
+
 function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem: PendingIntent): void {
   try {
     const storages = [localStorage, sessionStorage];
@@ -263,12 +287,13 @@ function findAnimalInList(
 ): any | null {
   if (!intent || !Array.isArray(list)) return null;
 
-  const targetId = String(intent.animalId ?? '').trim();
+  const targetId = String(intent.animalId ?? '').replace(/^catalog-/, '').trim();
   const targetName = String(intent.animalName ?? '').trim().toLowerCase();
 
   return (
     list.find((item) => {
-      const sameId = targetId !== '' && String(item?.id ?? '').trim() === targetId;
+      const itemId = String(item?.id ?? '').replace(/^catalog-/, '').trim();
+      const sameId = targetId !== '' && itemId === targetId;
       const sameName =
         targetName !== '' && String(item?.name ?? '').trim().toLowerCase() === targetName;
       return sameId || sameName;
@@ -276,28 +301,43 @@ function findAnimalInList(
   );
 }
 
+function normalizeImageSrc(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('/assets/')
+  ) {
+    return trimmed;
+  }
+  const base = API_BASE_URL.replace(/\/+$/, '');
+  const path = trimmed.replace(/^\/+/, '');
+  return `${base}/${path}`;
+}
+
 function resolveAnimalPhoto(
   intent: PendingIntent | null,
   matchedAnimal: any | null
 ): string {
-  const fromIntent = (intent as any)?.animalImage || (intent as any)?.imageUrl;
-  if (typeof fromIntent === 'string' && fromIntent.trim() !== '') {
-    return fromIntent.trim();
-  }
+  const candidates = [
+    Array.isArray(matchedAnimal?.images)
+      ? matchedAnimal.images.find((img: any) => typeof img === 'string' && img.trim() !== '')
+      : undefined,
+    matchedAnimal?.imageUrl,
+    matchedAnimal?.image,
+    (intent as any)?.animalImage,
+    (intent as any)?.imageUrl,
+  ];
 
-  if (Array.isArray(matchedAnimal?.images)) {
-    const firstValid = matchedAnimal.images.find(
-      (img: any) => typeof img === 'string' && img.trim() !== ''
-    );
-    if (firstValid) return firstValid.trim();
-  }
-
-  if (typeof matchedAnimal?.imageUrl === 'string' && matchedAnimal.imageUrl.trim() !== '') {
-    return matchedAnimal.imageUrl.trim();
-  }
-
-  if (typeof matchedAnimal?.image === 'string' && matchedAnimal.image.trim() !== '') {
-    return matchedAnimal.image.trim();
+  for (const cand of candidates) {
+    const normalized = normalizeImageSrc(cand);
+    if (normalized && !normalized.endsWith('dog-icon.svg')) {
+      return normalized;
+    }
   }
 
   return dogIcon;
@@ -332,12 +372,14 @@ export default function PanoulMeu() {
     refreshRequests();
   }, [refreshRequests]);
 
-  
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveSummaryTab>(() => {
-    const hasDonations = readStoredDonations().some((d) => d.status !== 'cancelled');
+    const stoppedIds = readStoppedDonationIdsSet();
+    const hasDonations = readStoredDonations().some(
+      (d) => d.status !== 'cancelled' && !stoppedIds.has(String(d.id))
+    );
     const hasDonationIntent = getPendingIntents().some((i) => i.type === 'donation');
     return hasDonations || hasDonationIntent ? 'distance' : 'physical';
   });
@@ -452,7 +494,10 @@ export default function PanoulMeu() {
       id: completedDonation.id || completedDonation.receiptNumber || `don-${Date.now()}`,
       animalId: completedDonation.animalId ?? animalName.toLowerCase(),
       animalName,
-      animalImage: completedDonation.animalImage || dogIcon,
+      animalImage:
+        completedDonation.animalImage && !String(completedDonation.animalImage).includes('dog-icon')
+          ? completedDonation.animalImage
+          : '',
       shelterName,
       amount,
       currency: 'RON',
@@ -522,7 +567,10 @@ export default function PanoulMeu() {
   });
   const donationIntents = pendingIntents.filter((item) => item.type === 'donation');
 
-  const activeDonations = existingDonations.filter((d) => d.status !== 'cancelled');
+  const stoppedDonationIds = readStoppedDonationIdsSet();
+  const activeDonations = existingDonations.filter(
+    (d) => d.status !== 'cancelled' && !stoppedDonationIds.has(String(d.id))
+  );
 
   const hasExistingRequests = existingRequests.length > 0;
   const hasExistingDonations = activeDonations.length > 0;
@@ -546,12 +594,24 @@ export default function PanoulMeu() {
   );
 
   useEffect(() => {
-    const url = `${API_BASE_URL}/api/animals?adoptionType=fizica&limit=10`;
     setLoading(true);
-    fetch(url)
-      .then((response) => response.json())
-      .then((data) => {
-        setAnimals(Array.isArray(data) ? data : (animalsMock as any[]));
+    Promise.all([
+      fetch(`${API_BASE_URL}/api/animals?adoptionType=fizica&limit=20`).then((r) =>
+        r.ok ? r.json() : []
+      ),
+      fetch(`${API_BASE_URL}/api/animals?adoptionType=distanta&limit=50`).then((r) =>
+        r.ok ? r.json() : []
+      ),
+    ])
+      .then(([fizicaData, distantaData]) => {
+        const merged = [
+          ...(Array.isArray(fizicaData) ? fizicaData : []),
+          ...(Array.isArray(distantaData) ? distantaData : []),
+        ];
+        const uniqueById = Array.from(
+          new Map(merged.map((item: any) => [String(item?.id), item])).values()
+        );
+        setAnimals(uniqueById.length > 0 ? (uniqueById as Animal[]) : (animalsMock as any[]));
         setLoading(false);
       })
       .catch(() => {
@@ -613,9 +673,10 @@ export default function PanoulMeu() {
         month: 'long',
         year: 'numeric',
       });
+      addStoppedDonationId(String(targetDonation.id));
       setExistingDonations((prev) => {
         const nextList = prev.map((item) =>
-          item.id === targetDonation.id
+          String(item.id) === String(targetDonation.id)
             ? {
                 ...item,
                 status: 'cancelled' as const,
@@ -1161,12 +1222,16 @@ export default function PanoulMeu() {
                     const currency = donation.currency || 'RON';
                     const isMonthly = donation.frequency === 'monthly';
                     const isActive = donation.status === 'active';
+                    const matchedAnimal =
+                      findAnimalInList(animals, donation as any) ||
+                      findAnimalInList(animalsMock as any[], donation as any);
+                    const avatarSrc = resolveAnimalPhoto(donation as any, matchedAnimal);
 
                     return (
                       <div key={donation.id} className="donation-animal-row">
                         <div className="donation-row-left">
                           <img
-                            src={donation.animalImage || dogIcon}
+                            src={avatarSrc || dogIcon}
                             alt={donation.animalName}
                             className="donation-row-avatar"
                             onError={(e) => {
@@ -1406,7 +1471,6 @@ export default function PanoulMeu() {
             )}
           </section>
 
-
           <section className="recommendations-section">
             <div className="recommendations-header">
               <div>
@@ -1423,7 +1487,6 @@ export default function PanoulMeu() {
               >
                 &larr;
               </button>
-
 
               <div className="recommendations-track" ref={carouselRef}>
                 {loading ? (
