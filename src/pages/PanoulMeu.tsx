@@ -8,7 +8,7 @@ import { mockAnimals as animalsMock } from '../data/animalsMock';
 import dogIcon from '../assets/dog-icon.svg';
 import { useLanguage } from '../useLanguage';
 import { panoulMeuTranslations } from '../panoulMeuTranslations';
-import { useAuthSession } from '../useAuthSession';
+import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
 import { useRequests } from '../features/requests/context/RequestsContext';
 import RequestCard from '../features/requests/components/RequestCard';
 import CancelRequestModal from '../features/requests/components/CancelRequestModal';
@@ -320,7 +320,7 @@ export default function PanoulMeu() {
   const en = lang === 'en';
   const t = (ro: string, english: string) => (en ? english : ro);
   const p = panoulMeuTranslations[lang as keyof typeof panoulMeuTranslations] || panoulMeuTranslations.ro;
-  const { user } = useAuthSession();
+  const { user, csrfToken } = useAuthSession();
 
   const {
     activeRequests: contextActiveRequests,
@@ -1438,6 +1438,7 @@ export default function PanoulMeu() {
                             fetch(`${API_BASE_URL}/api/notifications/${n.id}/read`, {
                               method: 'PATCH',
                               credentials: 'include',
+                              headers: csrfToken ? { [CSRF_HEADER]: csrfToken } : {},
                             })
                               .then((res) => (res.ok ? res.json() : null))
                               .then(() => {

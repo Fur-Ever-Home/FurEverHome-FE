@@ -27,6 +27,7 @@ export interface AnimalCardProps {
     imageUrl?: string;
     image?: string;
     fundingPercent?: number;
+    calculatedFundingPercent?: number;
     needType?: string;
   };
   isDistanceMode?: boolean;
@@ -42,6 +43,8 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
 
   const imageSrc = animal.imageUrl || animal.image || dogIcon;
   const genderValue = animal.gender || animal.sex || '';
+  const fundingPercent =
+  animal.calculatedFundingPercent ?? animal.fundingPercent ?? 0;
 
   const translateGender = (g: string) => {
     if (!g) return '';
@@ -171,15 +174,15 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
 
             <div className="distance-progress-container">
               <div className="progress-bar-bg">
-                <div 
-                  className="progress-bar-fill" 
-                  style={{ width: `${animal.fundingPercent ?? 0}%` }}
-                />
-              </div>
-              <span className="progress-text">
-                {animal.fundingPercent ?? 0}% {t.fundingCovered || 'din necesarul lunar acoperit'}
-              </span>
-            </div>
+           <div 
+           className="progress-bar-fill" 
+            style={{ width: `${fundingPercent}%` }}
+             />
+          </div>
+           <span className="progress-text">
+             {fundingPercent}% {t.fundingCovered || 'din necesarul lunar acoperit'}
+          </span>
+        </div>
           </>
         )}
 

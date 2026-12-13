@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { API_BASE_URL } from '../../config';
 import { centerPath, dateKey, formatDate, getVisitHours, requestStatuses, type CenterAnimal, type CenterData, type CenterRequest, type Translate } from './centerData';
 import { CenterScheduleForm } from './CenterForms';
 import type { CalendarChange } from './centerVisitApi';
@@ -522,18 +523,98 @@ function Metrics({ items, variant }: { items: [string, string | number, string?]
   )}</dl>;
 }
 
-export function CenterDonations({ t, data, locale, onUpdate }: DataProps & { onUpdate: (id: string) => void }) {
+type CenterDonationStats = {
+  totalLunaCurenta: number;
+  totalRecurente: number;
+  totalGeneral: number;
+  animale: {
+    idAnimal: number;
+    nume: string;
+    stransLuna: number;
+    necesarLunar: number | null;
+    procentAcoperit: number;
+  }[];
+};
+
+type CenterDonationHistory = {
+  id: string;
+  animalId: string | null;
+  donor: string;
+  date: string;
+  destination: string;
+  amount: number;
+  recurring: boolean;
+};
+
+export function CenterDonations({
+  t,
+  data,
+  locale,
+  centerId,
+  onUpdate,
+}: DataProps & {
+  centerId?: number;
+  onUpdate: (id: string) => void;
+}) {
   const [filter, setFilter] = useState('all');
+  const [stats, setStats] = useState<CenterDonationStats | null>(null);
+  const [history, setHistory] = useState<CenterDonationHistory[]>([]);
+
+  useEffect(() => {
+    setStats(null);
+    setHistory([]);
+
+    if (!centerId) return;
+
+    const controller = new AbortController();
+    const options = {
+      credentials: 'include' as const,
+      signal: controller.signal,
+    };
+
+    fetch(`${API_BASE_URL}/api/donatii/centru/${centerId}/statistici`, options)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Eroare HTTP: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then((result: CenterDonationStats) => {
+        setStats(result);
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          console.error('Eroare statistici:', error);
+        }
+      });
+
+    fetch(`${API_BASE_URL}/api/donatii/centru/${centerId}/istoric`, options)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Eroare HTTP: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then((result: CenterDonationHistory[]) => {
+        setHistory(result);
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          console.error('Eroare istoric:', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [centerId]);
 
   const hasIban = Boolean(data.profile.iban?.trim());
   const programs = (data.animals as CenterAnimalWithMeta[]).filter((animal) => animal.distance && animal.status !== 'adopted');
   const hasPrograms = programs.length > 0;
-  const hasDonations = data.donations.length > 0;
+  const hasDonations = history.length > 0;
 
-  const currentMonth = dateKey(new Date()).slice(0, 7);
-  const monthly = data.donations.filter((entry) => entry.date.startsWith(currentMonth));
-  const sum = (items: typeof monthly) => items.reduce((total, entry) => total + entry.amount, 0);
-  const donations = data.donations.filter((entry) => filter === 'all' || Boolean(entry.animalId) === (filter === 'distance'));
+  const donations = history.filter(
+    (entry) => filter === 'all' || Boolean(entry.animalId) === (filter === 'distance')
+  );
 
   return (
     <section className="center-donations-page center-stack">
@@ -590,18 +671,32 @@ export function CenterDonations({ t, data, locale, onUpdate }: DataProps & { onU
           <Metrics
             variant="donations"
             items={[
-              [t('Total luna curentă', 'Total this month'), money(sum(monthly), locale)],
-              [t('Donații recurente active', 'Active recurring donations'), money(sum(monthly.filter((entry) => entry.recurring)), locale)],
-              [t('Donații generale centru', 'General center donations'), money(sum(monthly.filter((entry) => !entry.animalId)), locale)],
+              [
+                t('Total luna curentă', 'Total this month'),
+                money(stats?.totalLunaCurenta ?? 0, locale),
+              ],
+              [
+                t('Donații recurente înregistrate', 'Recorded recurring donations'),
+                money(stats?.totalRecurente ?? 0, locale),
+              ],
+              [
+                t('Total donații centru', 'Total center donations'),
+                money(stats?.totalGeneral ?? 0, locale),
+              ],
             ]}
           />
 
           {hasPrograms && (
             <div className="center-programs center-donations-programs">
               {programs.map((animal) => {
-                const amount = sum(monthly.filter((entry) => entry.animalId === animal.id));
-                const publicAmount = animal.fundingMonth === currentMonth ? animal.fundedAmount ?? 0 : 0;
-                const percentage = animal.monthlyGoal > 0 ? Math.min(100, Math.round(Math.max(amount, publicAmount) / animal.monthlyGoal * 100)) : 0;
+                const animalId = Number(animal.id.replace('catalog-', ''));
+                const animalStats = stats?.animale.find(
+                  (entry) => entry.idAnimal === animalId
+                );
+                const percentage = Math.max(
+                  0,
+                  Math.min(100, animalStats?.procentAcoperit ?? 0)
+                );
                 return (
                   <section className="center-panel center-program-card" key={animal.id}>
                     <div className="center-program-card-head">
@@ -652,7 +747,7 @@ export function CenterDonations({ t, data, locale, onUpdate }: DataProps & { onU
                       <tr key={entry.id}>
                         <td>
                           <strong className="center-donation-donor">{entry.donor}</strong>
-                          <span className="center-donation-date">{formatDate(entry.date, locale)}</span>
+                          <span className="center-donation-date">{formatDate(entry.date.slice(0, 10), locale)}</span>
                         </td>
                         <td className="center-donation-destination">{entry.destination}</td>
                         <td className="center-donation-type">{entry.recurring ? t('Recurentă', 'Recurring') : t('Unică', 'One-time')}</td>

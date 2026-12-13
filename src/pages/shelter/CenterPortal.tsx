@@ -8,7 +8,7 @@ import { CSRF_HEADER, useAuthSession, type SessionUser } from '../../useAuthSess
 import { useLanguage } from '../../useLanguage';
 import { CenterAnimalForm, CenterProfileForm } from './CenterForms';
 import {
-  animalStatuses, centerPath, centerSections, centerStorageKey, dateKey, defaultProfile, emptyVisitCalendar, formatDate, readCenterActivity,
+  animalStatuses, centerPath, centerSections, dateKey, defaultProfile, emptyVisitCalendar, formatDate, readCenterActivity,
   type CenterAnimal, type CenterData, type CenterRequest, type CenterVisitCalendar, type Translate,
 } from './centerData';
 import { CenterAnimalError, changeCatalogAnimalStatus, fetchCenterCatalog, reorderCatalogAnimalPhotos,
@@ -106,7 +106,7 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
   const { lang, changeLanguage } = useLanguage();
   const t: Translate = (ro, en) => lang === 'ro' ? ro : en;
   const locale = lang === 'ro' ? 'ro-RO' : 'en-GB';
-  const [savedData, setSavedData] = useState(() => readCenterActivity(user.email));
+  const [savedData] = useState(() => readCenterActivity(user.email));
   const [profile, setProfile] = useState(() => catalog.profile ?? defaultProfile(user));
   const [visitCalendar, setVisitCalendar] = useState<CenterVisitCalendar>();
   const [calendarLoadFailed, setCalendarLoadFailed] = useState(false);
@@ -126,6 +126,7 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
   };
   const [message, setMessage] = useState<{ ok: boolean; ro: string; en: string }>();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [sendingUpdate, setSendingUpdate] = useState(false);
   const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: () => boolean | Promise<boolean> }>();
   const [confirming, setConfirming] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -193,25 +194,6 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
     }
     if (accountMenu.current) accountMenu.current.open = false;
   }, [location.pathname, location.search, location.hash, calendarReady]);
-
-  const update = (next: CenterData) => {
-    try {
-      const latest = readCenterActivity(user.email);
-      if (JSON.stringify(latest) !== JSON.stringify(savedData)) {
-        setSavedData(latest);
-        setMessage({ ok: false, ro: 'Datele au fost actualizate în altă filă. Verifică schimbările și încearcă din nou.', en: 'Data changed in another tab. Review the changes and try again.' });
-        return false;
-      }
-      const { profile: _profile, schedule: _schedule, blockedDays: _blockedDays, dayHours: _dayHours, requests: _requests, animals: _animals, ...activity } = next;
-      localStorage.setItem(centerStorageKey(user.email), JSON.stringify(activity));
-      setSavedData(activity);
-      setMessage({ ok: true, ro: 'Salvat în acest browser.', en: 'Saved in this browser.' });
-      return true;
-    } catch {
-      setMessage({ ok: false, ro: 'Salvarea a eșuat. Verifică spațiul disponibil în browser.', en: 'Saving failed. Check your browser storage.' });
-      return false;
-    }
-  };
 
   async function saveProfile(update: CenterSettingsUpdate) {
     const saved = await saveCenterSettings(update, user, csrfToken);
@@ -502,7 +484,13 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
         ) : <p role="status">{t('Se încarcă programul de vizite…', 'Loading visiting hours…')}</p>)}
         {slug === 'animale' && <CenterAnimals t={t} data={data} saving={savingAnimal}
           onEdit={(id) => setParams({ edit: id })} onChangeStatus={changeAnimalStatus} />}
-        {slug === 'donatii' && <CenterDonations {...sectionProps} onUpdate={(id) => setParams({ noutate: id })} />}
+        {slug === 'donatii' && (
+          <CenterDonations
+            {...sectionProps}
+            centerId={catalog.centerId}
+            onUpdate={(id) => setParams({ noutate: id })}
+          />
+        )}
         {slug === 'rapoarte' && <CenterReports {...sectionProps} />}
         {slug === 'setari' && <>
           <div className="center-page-head">
@@ -578,19 +566,101 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
         </div>)}
         {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
       </CenterDialog>}
-      {donationAnimal && <CenterDialog {...dialogProps} title={t('Noutate pentru donatori', 'Donor update')}>
-        <form className="center-stack" onSubmit={(event) => {
-          event.preventDefault();
-          const draft = String(new FormData(event.currentTarget).get('update') ?? '').trim();
-          if (update({ ...data, donorUpdates: { ...data.donorUpdates, [donationAnimal.id]: draft } })) close();
-        }}>
-          <label>{donationAnimal.name}
-            <textarea name="update" rows={6} maxLength={2000} defaultValue={data.donorUpdates[donationAnimal.id]} />
-          </label>
-          <button type="submit" className="center-primary">{t('Salvează ciorna', 'Save draft')}</button>
-          {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
-        </form>
-      </CenterDialog>}
+      {donationAnimal && (
+        <CenterDialog
+          {...dialogProps}
+          title={t('Noutate pentru donatori', 'Donor update')}
+        >
+          <form
+            className="center-stack"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (sendingUpdate) return;
+
+              const draft = String(
+                new FormData(event.currentTarget).get('update') ?? ''
+              ).trim();
+              const numericAnimalId = Number(
+                donationAnimal.id.replace('catalog-', '')
+              );
+
+              if (!draft) return;
+
+              if (
+                !Number.isSafeInteger(numericAnimalId) ||
+                numericAnimalId <= 0 ||
+                !catalog.centerId
+              ) {
+                setMessage({
+                  ok: false,
+                  ro: 'Animalul sau centrul nu este valid.',
+                  en: 'Invalid animal or shelter.',
+                });
+                return;
+              }
+
+              setSendingUpdate(true);
+              try {
+                const response = await fetch(
+                  `${API_BASE_URL}/api/noutati-donatori`,
+                  {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+                    },
+                    body: JSON.stringify({
+                      idCentru: catalog.centerId,
+                      idAnimal: numericAnimalId,
+                      mesaj: draft,
+                    }),
+                  }
+                );
+
+                if (!response.ok) {
+                  throw new Error(`HTTP ${response.status}`);
+                }
+
+                setMessage({
+                  ok: true,
+                  ro: 'Noutatea a fost publicată cu succes!',
+                  en: 'Update published successfully!',
+                });
+                close();
+              } catch (error) {
+                console.error('Eroare noutate:', error);
+                setMessage({
+                  ok: false,
+                  ro: 'Noutatea nu a putut fi publicată.',
+                  en: 'The update could not be published.',
+                });
+              } finally {
+                setSendingUpdate(false);
+              }
+            }}
+          >
+            <label>
+              {donationAnimal.name}
+              <textarea name="update" rows={6} maxLength={2000} required />
+            </label>
+
+            <button
+              type="submit"
+              className="center-primary"
+              disabled={sendingUpdate}
+            >
+              {sendingUpdate
+                ? t('Se trimite...', 'Sending...')
+                : t('Salvează și trimite donatorilor', 'Save & send to donors')}
+            </button>
+
+            {message && !message.ok && (
+              <p role="alert">{t(message.ro, message.en)}</p>
+            )}
+          </form>
+        </CenterDialog>
+      )}
     </div>
   );
 }

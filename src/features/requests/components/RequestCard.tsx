@@ -68,7 +68,9 @@ export const RequestCard: React.FC<RequestCardProps> = ({
   }, [request.animalId]);
 
   const isHistory =
-    request.status === 'completed' || request.status === 'cancelled' || request.status === 'rejected';
+    request.status === 'completed' ||
+    request.status === 'cancelled' ||
+    request.status === 'rejected';
 
   const initialLetter =
     (request.animalName || 'A').trim().charAt(0).toUpperCase() || 'A';
@@ -92,7 +94,7 @@ export const RequestCard: React.FC<RequestCardProps> = ({
           : 'is-in-review';
 
   const subtitleText = isHistory
-    ? `${request.shelterName} · ${statusLabel} ${isEn ? 'on' : 'pe'} ${request.completedDate || request.submittedDate}`
+    ? `${request.shelterName} · ${statusLabel.toLowerCase()} ${isEn ? 'on' : 'pe'} ${request.completedDate || request.submittedDate}`
     : `${request.shelterName} · ${
         isEn
           ? `request submitted on ${request.submittedDate}`

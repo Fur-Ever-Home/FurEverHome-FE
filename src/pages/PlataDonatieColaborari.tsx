@@ -152,6 +152,7 @@ export default function PlataDonatieColaborari() {
     try {
       const response = await fetch(`${API_BASE_URL}/api/donatii`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
         },
