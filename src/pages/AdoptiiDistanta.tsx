@@ -6,7 +6,7 @@ import { AnimalModal } from '../components/AnimalModal';
 import dogIcon from '../assets/dog-icon.svg';
 import { API_BASE_URL } from '../config';
 import { useLanguage } from '../useLanguage';
-import { getPendingIntents, clearDonationIntent, PendingIntent } from '../pendingIntent';
+import { clearDonationIntent, PendingIntent } from '../pendingIntent';
 import './AdoptiiDistanta.css';
 
 interface SavedCardItem {
@@ -40,7 +40,15 @@ interface DistanceDonationItem {
   receiptNumber?: string;
 }
 
-type PageTab = 'animals' | 'cards' | 'history';
+interface DonorUpdate {
+  idNoutate: number;
+  idCentru: number;
+  idAnimal: number;
+  mesaj: string;
+  dataActualizare: string;
+}
+
+type PageTab = 'animals' | 'cards' | 'history' | 'updates';
 type HistoryFilter = 'all' | 'monthly' | 'once';
 
 const CARDS_STORAGE_KEY = 'fureverhome_saved_cards';
@@ -140,7 +148,7 @@ function buildReceiptPdfBlob(
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
-function readSavedCards(): SavedCardItem[] {
+/*function readSavedCards(): SavedCardItem[] {
   try {
     const raw = localStorage.getItem(CARDS_STORAGE_KEY);
     if (!raw) return [];
@@ -149,9 +157,67 @@ function readSavedCards(): SavedCardItem[] {
   } catch {
     return [];
   }
+}*/
+function readSavedCards(): SavedCardItem[] {
+  const result: SavedCardItem[] = [];
+  const seen = new Set<string>();
+
+  const sources = [
+    localStorage.getItem(CARDS_STORAGE_KEY),
+    localStorage.getItem("fureverhome_saved_cards_list"),
+    sessionStorage.getItem("fureverhome_saved_cards_list"),
+  ];
+
+  for (const raw of sources) {
+    try {
+      if (!raw) continue;
+
+      const parsed = JSON.parse(raw);
+
+      if (!Array.isArray(parsed)) continue;
+
+      for (const c of parsed) {
+        if (!c || !c.last4) continue;
+
+        const last4 = String(c.last4);
+
+        const brandUpper = String(
+          c.brand || "CARD"
+        ).toUpperCase();
+
+        const brand =
+          brandUpper === "VISA"
+            ? "VISA"
+            : brandUpper === "MASTERCARD"
+              ? "MASTERCARD"
+              : "CARD";
+
+        const key = `${brand}-${last4}`;
+
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        result.push({
+          id: String(c.id || `card-${last4}`),
+          brand,
+          last4,
+          holderName: String(
+            c.holderName || c.holder || "TITULAR CARD"
+          ).toUpperCase(),
+          expiry: String(c.expiry || ""),
+          billingAddress: String(c.billingAddress || ""),
+          isPrimary: Boolean(c.isPrimary ?? c.isDefault),
+        });
+      }
+    } catch (error) {
+      console.error("Eroare la citirea cardurilor:", error);
+    }
+  }
+
+  return result;
 }
 
-function writeSavedCards(cards: SavedCardItem[]): void {
+/*function writeSavedCards(cards: SavedCardItem[]): void {
   try {
     localStorage.setItem(CARDS_STORAGE_KEY, JSON.stringify(cards));
     localStorage.setItem(CARDS_COUNT_KEY, String(cards.length));
@@ -169,6 +235,59 @@ function writeSavedCards(cards: SavedCardItem[]): void {
     window.dispatchEvent(new Event('storage'));
   } catch {
     // ignore storage errors
+  }
+}*/
+function writeSavedCards(cards: SavedCardItem[]): void {
+  try {
+    localStorage.setItem(
+      CARDS_STORAGE_KEY,
+      JSON.stringify(cards)
+    );
+
+    const compatibleCards = cards.map((c) => ({
+      id: c.id,
+      brand: c.brand,
+      last4: c.last4,
+      holder: c.holderName,
+      expiry: c.expiry,
+      isDefault: c.isPrimary,
+    }));
+
+    localStorage.setItem(
+      "fureverhome_saved_cards_list",
+      JSON.stringify(compatibleCards)
+    );
+
+    sessionStorage.setItem(
+      "fureverhome_saved_cards_list",
+      JSON.stringify(compatibleCards)
+    );
+
+    localStorage.setItem(
+      CARDS_COUNT_KEY,
+      String(cards.length)
+    );
+
+    sessionStorage.setItem(
+      CARDS_COUNT_KEY,
+      String(cards.length)
+    );
+
+    const primary = cards.find((c) => c.isPrimary) || cards[0];
+
+    if (primary) {
+      const label = `${primary.brand} •••• ${primary.last4}`;
+
+      localStorage.setItem(ACTIVE_CARD_LABEL_KEY, label);
+      sessionStorage.setItem(ACTIVE_CARD_LABEL_KEY, label);
+    } else {
+      localStorage.removeItem(ACTIVE_CARD_LABEL_KEY);
+      sessionStorage.removeItem(ACTIVE_CARD_LABEL_KEY);
+    }
+
+    window.dispatchEvent(new Event("storage"));
+  } catch (error) {
+    console.error("Eroare la salvarea cardurilor:", error);
   }
 }
 
@@ -226,13 +345,113 @@ export default function AdoptiiDistanta() {
   });
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
 
-  const [donations, setDonations] = useState<DistanceDonationItem[]>(() => readDonations());
-  const [donationIntents, setDonationIntents] = useState<PendingIntent[]>(() =>
-    getPendingIntents().filter((i) => i.type === 'donation')
-  );
+  const [donations, setDonations] =
+  useState<DistanceDonationItem[]>([]);
+
+const [donationsError, setDonationsError] =
+  useState(false);
+  const [donationIntents, setDonationIntents] =
+  useState<PendingIntent[]>([]);
+  
   const [savedCards, setSavedCards] = useState<SavedCardItem[]>(() => readSavedCards());
   const [dbAnimalsById, setDbAnimalsById] = useState<Record<string, any>>({});
 
+  useEffect(() => {
+  const controller = new AbortController();
+
+  setDonations([]);
+  setDonationsError(false);
+
+  fetch(`${API_BASE_URL}/api/donatii/mele`, {
+    credentials: 'include',
+    signal: controller.signal,
+    cache: 'no-store'
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      return response.json();
+    })
+    .then((result) => {
+      if (controller.signal.aborted) return;
+
+      const items: DistanceDonationItem[] =
+        result.map((d: any) => {
+          const animal =
+            dbAnimalsById[String(d.animalId)];
+
+          return {
+            id: String(d.id),
+            animalId: d.animalId ?? '',
+            animalName: d.animalName,
+            animalImage: animal?.imageUrl || dogIcon,
+            shelterName:
+              animal?.shelterName ||
+              animal?.shelter ||
+              'Adăpost FurEverHome',
+            amount: Number(d.amount),
+            frequency: d.frequency,
+            status: 'completed',
+            statusBadge: 'Înregistrată',
+            date: d.date
+              ? new Date(d.date).toLocaleDateString('ro-RO')
+              : '',
+            totalDonated: Number(d.amount),
+            receiptNumber: `FH-${d.id}`
+          };
+        });
+
+      setDonations(items);
+    })
+    .catch((error) => {
+      if (!controller.signal.aborted) {
+        setDonationsError(true);
+        console.error('Eroare donații:', error);
+      }
+    });
+
+  return () => controller.abort();
+}, [dbAnimalsById, location.key]);
+  const [donorUpdates, setDonorUpdates] = useState<DonorUpdate[]>([]);
+const [updatesError, setUpdatesError] = useState(false);
+const [updatesLoading, setUpdatesLoading] = useState(true);
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  setUpdatesLoading(true);
+  setUpdatesError(false);
+  setDonorUpdates([]);
+
+  fetch(`${API_BASE_URL}/api/noutati-donatori/mele`, {
+    credentials: 'include',
+    signal: controller.signal,
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return response.json();
+    })
+    .then((result: DonorUpdate[]) => {
+      setDonorUpdates(result);
+    })
+    .catch((error) => {
+      if (error.name !== 'AbortError') {
+        setUpdatesError(true);
+        console.error('Eroare noutăți:', error);
+      }
+    })
+    .finally(() => {
+      if (!controller.signal.aborted) {
+        setUpdatesLoading(false);
+      }
+    });
+
+  return () => controller.abort();
+}, [activeTab]);
   const [detailDonation, setDetailDonation] = useState<DistanceDonationItem | null>(null);
   const [modalAnimal, setModalAnimal] = useState<any | null>(null);
 
@@ -277,18 +496,18 @@ export default function AdoptiiDistanta() {
   }, []);
 
   useEffect(() => {
-    const syncAll = () => {
-      setDonations(readDonations());
-      setDonationIntents(getPendingIntents().filter((i) => i.type === 'donation'));
-      setSavedCards(readSavedCards());
-    };
-    window.addEventListener('focus', syncAll);
-    window.addEventListener('storage', syncAll);
-    return () => {
-      window.removeEventListener('focus', syncAll);
-      window.removeEventListener('storage', syncAll);
-    };
-  }, []);
+  const syncAll = () => {
+    setSavedCards(readSavedCards());
+  };
+
+  window.addEventListener('focus', syncAll);
+  window.addEventListener('storage', syncAll);
+
+  return () => {
+    window.removeEventListener('focus', syncAll);
+    window.removeEventListener('storage', syncAll);
+  };
+}, []);
 
   const handleOpenReceiptPdf = (item: DistanceDonationItem) => {
     const breakdown = calculateDonationBreakdown(item.amount);
@@ -341,7 +560,7 @@ export default function AdoptiiDistanta() {
       return;
     }
 
-    const brand = detectBrand(digits);
+    /*const brand = detectBrand(digits);
     const newCard: SavedCardItem = {
       id: `card-${Date.now()}`,
       brand,
@@ -357,7 +576,24 @@ export default function AdoptiiDistanta() {
       : [...savedCards, newCard];
 
     setSavedCards(nextCards);
-    writeSavedCards(nextCards);
+    writeSavedCards(nextCards);*/
+    const brand = detectBrand(digits);
+const newCard: SavedCardItem = {
+  id: `card-${Date.now()}`,
+  brand,
+  last4: digits.slice(-4),
+  holderName: holderName.trim().toUpperCase(),
+  expiry,
+  billingAddress: billingAddress.trim(),
+  isPrimary: savedCards.length === 0 ? true : isPrimaryCard,
+};
+
+const nextCards = newCard.isPrimary
+  ? [...savedCards.map((c) => ({ ...c, isPrimary: false })), newCard]
+  : [...savedCards, newCard];
+
+setSavedCards(nextCards);
+writeSavedCards(nextCards);
 
     setCardNumber('');
     setHolderName('');
@@ -434,7 +670,9 @@ export default function AdoptiiDistanta() {
     setStopSuccessName(null);
   };
 
-  const activeDonations = donations.filter((d) => d.status !== 'cancelled');
+  const activeDonations = donations.filter(
+  (d) => d.status !== 'cancelled' && Boolean(d.animalId)
+);
 
   const activeMonthlyTotal = activeDonations
     .filter((d) => d.frequency === 'monthly' && d.status === 'active')
@@ -505,7 +743,7 @@ export default function AdoptiiDistanta() {
             </div>
           </div>
         </div>
-
+              
         <div className="ad-tabs-pill" role="tablist">
           <button
             type="button"
@@ -535,7 +773,18 @@ export default function AdoptiiDistanta() {
           >
             {t('Istoric și chitanțe', 'History & receipts')} ({donations.length})
           </button>
-        </div>
+          <button 
+          /*BUTON*/
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'updates'}
+          className={`ad-tab-btn ${activeTab === 'updates' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('updates')}
+>
+            {t('Noutăți de la adăposturi', 'Shelter updates')}
+            {' '}({donorUpdates.length})
+          </button>
+                  </div>
 
         {activeTab === 'animals' && (
           <div className="ad-tab-panel">
@@ -697,6 +946,104 @@ export default function AdoptiiDistanta() {
             )}
           </div>
         )}
+        {activeTab === 'updates' && (
+  <div className="ad-tab-panel">
+    <div className="ad-history-card">
+      <div className="ad-history-header">
+        <div>
+          <h2>
+            {t('Noutăți de la adăposturi', 'Shelter updates')}
+          </h2>
+          <p>
+            {t(
+              'Descoperă ultimele noutăți despre animalele pe care le-ai susținut.',
+              'Discover the latest updates about the animals you have supported.'
+            )}
+          </p>
+        </div>
+      </div>
+
+      {updatesLoading ? (
+        <div className="ad-history-empty">
+          {t('Se încarcă noutățile...', 'Loading updates...')}
+        </div>
+      ) : updatesError ? (
+        <div className="ad-history-empty">
+          {t(
+            'Noutățile nu au putut fi încărcate.',
+            'Updates could not be loaded.'
+          )}
+        </div>
+      ) : donorUpdates.length === 0 ? (
+        <div className="ad-history-empty">
+          {t(
+            'Nu ai primit încă noutăți.',
+            'You have not received any updates yet.'
+          )}
+        </div>
+      ) : (
+        <div className="ad-items-stack">
+          {donorUpdates.map((update) => {
+            const donation = donations.find(
+            (d) => String(d.animalId) === String(update.idAnimal)
+              );
+
+            const animal = dbAnimalsById[String(update.idAnimal)] || {
+              name: donation?.animalName,
+              imageUrl: donation?.animalImage
+            };
+            return (
+              <div
+                key={update.idNoutate}
+                className="ad-animal-card"
+              >
+                <div className="ad-animal-left">
+                  <img
+                    src={animal?.imageUrl || dogIcon}
+                    alt={animal?.name || 'Animal'}
+                    className="ad-animal-avatar"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = dogIcon;
+                    }}
+                  />
+
+                  <div>
+                    <div className="ad-animal-title-row">
+                      <h3>
+                        {animal?.name ||
+                          `${t('Animal', 'Animal')} #${update.idAnimal}`}
+                      </h3>
+
+                      <span className="ad-badge is-active">
+                        {t('Noutate', 'Update')}
+                      </span>
+                    </div>
+
+                    <p className="ad-animal-meta">
+                      {new Date(
+                        update.dataActualizare
+                      ).toLocaleDateString(
+                        en ? 'en-GB' : 'ro-RO'
+                      )}
+                    </p>
+
+                    <p style={{
+                      whiteSpace: 'pre-wrap',
+                      overflowWrap: 'anywhere'
+                    }}>
+                      {update.mesaj}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  </div>
+)}
 
         {activeTab === 'cards' && (
           <div className="ad-tab-panel">

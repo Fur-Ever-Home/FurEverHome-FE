@@ -28,6 +28,7 @@ type BackendShelter = {
 
 export type CenterCatalog = {
   isNewShelter: boolean;
+  centerId?: number;
   profile?: CenterProfile;
   animals: CenterAnimal[];
 };
@@ -210,5 +211,10 @@ export async function fetchCenterCatalog(user: SessionUser, signal: AbortSignal)
 
   const animals = (payload.animals ?? []).map(fromStoredAnimal);
 
-  return { isNewShelter: false, profile, animals };
+  return {
+    isNewShelter: false,
+    centerId: payload.shelter.idCentru,
+    profile,
+    animals,
+  };
 }

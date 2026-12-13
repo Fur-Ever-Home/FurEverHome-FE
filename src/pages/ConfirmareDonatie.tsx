@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
+import { API_BASE_URL } from "../config";
 import { useLocation, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer";
 import FloatingBtn from "../components/floating-btn";
@@ -14,6 +15,8 @@ interface ConfirmationState {
   frequency?: "monthly" | "once";
   cardBrand?: string;
   last4?: string;
+  cardHolder?: string;
+  expiryDate?: string;
   saveCard?: boolean;
   receiptNumber?: string;
 }
@@ -62,6 +65,122 @@ export default function ConfirmareDonatie() {
       receiptNumber,
     };
   }, [location.state]);
+  const hasSavedDonationRef = useRef(false);
+  useEffect(() => {
+  if (!user) return;
+
+  const state = (location.state as ConfirmationState) || {};
+
+  if (!state.saveCard) return;
+
+  if (
+    !state.last4 ||
+    !/^\d{4}$/.test(state.last4) ||
+    !state.cardHolder ||
+    !state.expiryDate
+  ) return;
+
+  const storageKey = "fureverhome_saved_cards_list";
+
+  try {
+    const raw = localStorage.getItem(storageKey)
+      || sessionStorage.getItem(storageKey);
+
+    const parsed = raw ? JSON.parse(raw) : [];
+    const existingCards = Array.isArray(parsed) ? parsed : [];
+
+    const brand =
+      state.cardBrand?.toUpperCase() === "VISA"
+        ? "Visa"
+        : state.cardBrand?.toUpperCase() === "MASTERCARD"
+          ? "Mastercard"
+          : "Card";
+
+    const existingCard = existingCards.find(
+      (card: any) =>
+        card.last4 === state.last4 &&
+        card.brand === brand &&
+        card.expiry === state.expiryDate &&
+        card.holder === state.cardHolder
+    );
+
+    const newCard = {
+      id: existingCard?.id || crypto.randomUUID(),
+      brand,
+      last4: state.last4,
+      holder: state.cardHolder.trim().toUpperCase(),
+      expiry: state.expiryDate,
+      isDefault: existingCard?.isDefault
+        ?? (existingCards.length === 0),
+    };
+
+    const updatedCards = [
+      ...existingCards.filter(
+        (card: any) => card.id !== newCard.id
+      ),
+      newCard,
+    ];
+
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify(updatedCards)
+    );
+
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify(updatedCards)
+    );
+
+    window.dispatchEvent(new Event("storage"));
+
+  } catch (error) {
+    console.error("Eroare la salvarea cardului:", error);
+  }
+}, [user, location.state]);
+
+  useEffect(() => {
+    if (!user || hasSavedDonationRef.current) return;
+    const state = (location.state as any) || {};
+    if (!state.amount && !state.animalName && !state.shelterName) return;
+
+    hasSavedDonationRef.current = true;
+    const storageKey = `saved_donatie_${summary.receiptNumber}`;
+    if (sessionStorage.getItem(storageKey)) return;
+
+    const parsedAnimalId =
+      summary.animalId != null && !Number.isNaN(Number(summary.animalId))
+        ? Number(summary.animalId)
+        : null;
+
+    const parsedShelterId =
+      state.shelterId != null && !Number.isNaN(Number(state.shelterId))
+        ? Number(state.shelterId)
+        : state.idCentru != null && !Number.isNaN(Number(state.idCentru))
+          ? Number(state.idCentru)
+          : null;
+
+    fetch(`${API_BASE_URL}/api/donatii`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idCentru: parsedShelterId,
+        idAnimal: parsedAnimalId,
+        suma: summary.amount,
+        esteRecurenta: summary.frequency === "monthly",
+        numeDonator: userName,
+        emailDonator: user?.email || "",
+      }),
+    })
+      .then((res) => {
+        if (res.ok) {
+          sessionStorage.setItem(storageKey, "1");
+        }
+      })
+      .catch(() => {
+        hasSavedDonationRef.current = false;
+      });
+  }, [user, location.state, summary, userName]); 
 
   if (!user) {
     return null;

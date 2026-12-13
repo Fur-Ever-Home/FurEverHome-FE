@@ -119,7 +119,8 @@ function parseCardLabel(label?: string): {
 } {
   const clean = (label || "").trim();
   const match4 = clean.match(/(\d{4})\s*$/);
-  const last4 = match4 ? match4[1] : "4242";
+  //const last4 = match4 ? match4[1] : "4242";
+  const last4 = match4 ? match4[1] : "••••";
   if (/mastercard/i.test(clean)) return { brand: "Mastercard", last4 };
   if (/visa/i.test(clean)) return { brand: "Visa", last4 };
   return { brand: "Card", last4 };
@@ -160,6 +161,9 @@ export default function DetaliiDonatie() {
   }, [location.state]);
 
   const [dbAnimalsById, setDbAnimalsById] = useState<Record<string, any>>({});
+  const [donorNewsByAnimal, setDonorNewsByAnimal] = useState<Record<string, any[]>>({});
+
+  
 
   const [donations, setDonations] = useState<DonationRecord[]>(() => {
     const stateObj = (location.state as any) || {};
@@ -222,6 +226,7 @@ export default function DetaliiDonatie() {
         });
       }
     };
+    
 
     incomingList.forEach(pushIfNew);
     pushIfNew(singleIncoming);
@@ -231,7 +236,55 @@ export default function DetaliiDonatie() {
     }
 
     return merged;
-  });
+    });
+
+    useEffect(() => {
+      const animalIds = Array.from(
+        new Set(
+          donations
+            .map((d) => String(d.animalId ?? ""))
+            .filter((id) => /^\d+$/.test(id))
+        )
+      );
+      if (animalIds.length === 0) return;
+
+      const controller = new AbortController();
+
+      Promise.all(
+        animalIds.map(async (animalId) => {
+          try {
+            const res = await fetch(
+              `${API_BASE_URL}/api/noutati-donatori/animal/${animalId}`,
+              {
+                credentials: "include",
+                signal: controller.signal,
+              }
+            );
+            if (!res.ok) return [animalId, []] as const;
+            const data = await res.json();
+            const list = Array.isArray(data)
+              ? data
+              : Array.isArray(data?.noutati)
+              ? data.noutati
+              : [];
+            return [animalId, list] as const;
+          } catch {
+            return [animalId, []] as const;
+          }
+        })
+      ).then((entries) => {
+        if (controller.signal.aborted) return;
+        const nextMap: Record<string, any[]> = {};
+        for (const [id, list] of entries) {
+          if (list.length > 0) nextMap[id] = list;
+        }
+        setDonorNewsByAnimal(nextMap);
+      });
+
+      return () => controller.abort();
+    }, [donations]);
+
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,7 +303,7 @@ export default function DetaliiDonatie() {
     return () => controller.abort();
   }, []);
 
-  const [cards, setCards] = useState<SavedCardItem[]>(() => {
+  /*const [cards, setCards] = useState<SavedCardItem[]>(() => {
     try {
       const raw =
         localStorage.getItem(CARDS_LIST_STORAGE_KEY) ||
@@ -264,7 +317,6 @@ export default function DetaliiDonatie() {
     } catch {
       // ignoră
     }
-
     const parsedLabel = parseCardLabel(initialCardLabel);
     return [
       {
@@ -273,10 +325,35 @@ export default function DetaliiDonatie() {
         last4: parsedLabel.last4,
         holder: "MIHĂILĂ ELENA",
         expiry: "09/29",
+        holder:
+        (user as any)?.name ||
+        (user as any)?.fullName ||
+        (user as any)?.nume ||
+        (user as any)?.email ||
+        "TITULAR CARD",
         isDefault: true,
       },
     ];
-  });
+  });*/
+  const [cards, setCards] = useState<SavedCardItem[]>(() => {
+  try {
+    const raw =
+      localStorage.getItem(CARDS_LIST_STORAGE_KEY) ||
+      sessionStorage.getItem(CARDS_LIST_STORAGE_KEY);
+
+    if (raw) {
+      const parsed = JSON.parse(raw);
+
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (error) {
+    console.error("Eroare la citirea cardurilor:", error);
+  }
+
+  return [];
+});
 
   const [activeTab, setActiveTab] = useState<ActiveTabKey>("animals");
   const [editingDonationId, setEditingDonationId] = useState<string | null>(null);
@@ -304,6 +381,7 @@ export default function DetaliiDonatie() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(CARDS_LIST_STORAGE_KEY, JSON.stringify(cards));
       sessionStorage.setItem(CARDS_LIST_STORAGE_KEY, JSON.stringify(cards));
       sessionStorage.setItem(SAVED_CARDS_COUNT_KEY, String(cards.length));
       const defaultCard = cards.find((c) => c.isDefault) || cards[0];
@@ -450,7 +528,7 @@ export default function DetaliiDonatie() {
     setDraftCardExpiry(card.expiry);
   };
 
-  const saveEditedCard = (cardId: string) => {
+  /*const saveEditedCard = (cardId: string) => {
     const cleanedLast4 = draftCardLast4.replace(/\D/g, "").slice(-4);
     if (cleanedLast4.length !== 4) {
       showToast("Introdu ultimele 4 cifre ale cardului.");
@@ -475,7 +553,38 @@ export default function DetaliiDonatie() {
             }
           : card
       )
+    );*/
+    const saveEditedCard = (cardId: string) => {
+    const cleanedLast4 = draftCardLast4.replace(/\D/g, '').slice(-4);
+    if (cleanedLast4.length !== 4) {
+      showToast('Introdu ultimele 4 cifre ale cardului.');
+      return;
+    }
+    if (draftCardHolder.trim().length < 2) {
+      showToast('Introdu numele titularului cardului.');
+      return;
+    }
+    if (!/^\d{2}\/\d{2}$/.test(draftCardExpiry.trim())) {
+      showToast('Introdu data expirării în formatul LL/AA.');
+      return;
+    }
+
+    const updatedLabel = formatCardDisplay(draftCardBrand, cleanedLast4);
+
+    setCards((prev) =>
+      prev.map((card) =>
+        card.id === cardId
+          ? {
+              ...card,
+              brand: draftCardBrand,
+              last4: cleanedLast4,
+              holder: draftCardHolder.trim().toUpperCase(),
+              expiry: draftCardExpiry.trim(),
+            }
+          : card
+      )
     );
+  
 
     setDonations((prev) =>
       prev.map((d) =>
@@ -737,6 +846,38 @@ export default function DetaliiDonatie() {
                             </div>
                           </div>
                         </div>
+                        {(() => {
+        const animalNewsList =
+          donorNewsByAnimal[String(donation.animalId)] ||
+          donorNewsByAnimal[String(dbAnimal?.id ?? "")] ||
+          [];
+        if (animalNewsList.length === 0) return null;
+
+        return (
+          <div
+            className="supported-animal-note-box"
+            style={{ marginTop: "10px", background: "#F4F8F5", borderLeft: "3px solid #2D7A47" }}
+          >
+            <p style={{ margin: "0 0 6px", fontWeight: 700, fontSize: "12.5px", color: "#1E5631" }}>
+              Noutăți de la adăpost:
+            </p>
+            {animalNewsList.map((entry, idx) => (
+              <div key={entry?.id ?? idx} style={{ marginBottom: idx < animalNewsList.length - 1 ? "6px" : 0 }}>
+                <p style={{ margin: 0, fontSize: "12.5px" }}>
+                  {entry?.mesaj || entry?.continut || entry?.update || ""}
+                </p>
+                {(entry?.dataActualizare || entry?.data_actualizare || entry?.createdAt) && (
+                  <small style={{ color: "#5A655E", fontSize: "11px" }}>
+                    {new Date(
+                      entry?.dataActualizare || entry?.data_actualizare || entry?.createdAt
+                    ).toLocaleDateString("ro-RO")}
+                  </small>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
                         <hr className="supported-divider" />
 
