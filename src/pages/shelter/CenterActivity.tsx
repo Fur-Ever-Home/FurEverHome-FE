@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../../config';
 import { centerPath, dateKey, formatDate, getVisitHours, requestStatuses, type CenterAnimal, type CenterData, type CenterRequest, type Translate } from './centerData';
 import { CenterScheduleForm } from './CenterForms';
 import type { CalendarChange } from './centerVisitApi';
+import { AnimalModal } from '../../components/AnimalModal';
 
 type DataProps = { t: Translate; data: CenterData; locale: string };
 type FinishVisit = (visit: CenterRequest, complete: boolean) => Promise<boolean>;
@@ -30,38 +31,78 @@ export function CenterEmpty({ title, detail, action, to }: {
 function RequestRows({ t, data, requests, locale, onReview }: {
   t: Translate; data: CenterData; requests: CenterRequest[]; locale: string; onReview: (id: string) => void;
 }) {
+  const [selectedModalAnimal, setSelectedModalAnimal] = useState<any | null>(null);
+
   if (!requests.length) {
     return <section className="center-panel">
       <p className="center-empty">{t('Nu există cereri pentru această selecție.', 'There are no requests for this selection.')}</p>
     </section>;
   }
-  return <ul className="center-request-cards">
-    {requests.map((request) => {
-      const status = requestStatuses.find(([key]) => key === request.status) ?? requestStatuses[0];
-      const matchedAnimal = data.animals.find((a) => a.id === request.animalId || a.name === request.animalName);
-      const animalLabel = matchedAnimal?.species ? `${request.animalName} (${matchedAnimal.species})` : request.animalName;
-      const extraDetails = [
-        (request as CenterRequest & { housing?: string }).housing,
-        (request as CenterRequest & { notes?: string }).notes,
-      ].filter(Boolean).join(' · ');
 
-      return <li key={request.id} className="center-request-card">
-        <div className="center-request-card-body">
-          <div className="center-inline">
-            <strong className="center-request-applicant">{request.applicant}</strong>
-            <span className="center-tag">{t(status[1], status[2])}</span>
+  const openAnimalFromRequest = (matchedAnimal: CenterAnimal) => {
+    const meta = matchedAnimal as CenterAnimalWithMeta;
+    const pct = Number((meta as any).calculatedFundingPercent ?? (meta as any).fundingPercent ?? 0);
+    setSelectedModalAnimal(buildAnimalModalPayload(meta, data.profile.name || 'FurEverHome', pct));
+  };
+
+  return <>
+    <ul className="center-rich-list">
+      {requests.map((request) => {
+        const status = requestStatuses.find(([key]) => key === request.status) ?? requestStatuses[0];
+        const matchedAnimal = data.animals.find((a) => a.id === request.animalId || a.name === request.animalName);
+        const animalPhoto = matchedAnimal?.imageUrl || matchedAnimal?.photos?.[0] || '';
+        const animalLabel = matchedAnimal?.species ? `${request.animalName} (${matchedAnimal.species})` : request.animalName;
+        const extraDetails = [
+          (request as CenterRequest & { housing?: string }).housing,
+          (request as CenterRequest & { notes?: string }).notes,
+        ].filter(Boolean).join(' · ');
+
+        const avatarNode = animalPhoto ? (
+          <img className="center-entity-avatar" src={animalPhoto} alt={request.animalName} />
+        ) : (
+          <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
+            {request.animalName.slice(0, 1).toUpperCase()}
+          </span>
+        );
+
+        return <li key={request.id} className="center-entity-row">
+          <div className="center-entity-main">
+            {matchedAnimal ? (
+              <button
+                type="button"
+                onClick={() => openAnimalFromRequest(matchedAnimal)}
+                title={t(`Vezi fișa lui ${matchedAnimal.name}`, `View ${matchedAnimal.name}'s profile`)}
+                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', borderRadius: '50%' }}
+              >
+                {avatarNode}
+              </button>
+            ) : avatarNode}
+            <div>
+              <div className="center-inline">
+                <strong>{request.applicant}</strong>
+                <span className="center-tag">{t(status[1], status[2])}</span>
+              </div>
+              <p className="center-muted-text" style={{ margin: '0.2rem 0 0' }}>
+                {t('Pentru', 'For')} <strong>{animalLabel}</strong> · {formatDate(request.date, locale)}, {request.time}
+              </p>
+              {extraDetails && <p className="center-muted-text" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>{extraDetails}</p>}
+            </div>
           </div>
-          <p className="center-request-meta">
-            {t('Animal', 'Animal')}: <strong>{animalLabel}</strong> · {t('Vizită', 'Visit')}: {formatDate(request.date, locale)}, {request.time}
-          </p>
-          {extraDetails && <p className="center-request-extra">{extraDetails}</p>}
-        </div>
-        <button type="button" className="center-primary center-request-btn" onClick={() => onReview(request.id)}>
-          {t('Verifică chestionar', 'Review questionnaire')}
-        </button>
-      </li>;
-    })}
-  </ul>;
+          <button type="button" className="center-primary" style={{ flexShrink: 0 }} onClick={() => onReview(request.id)}>
+            {t('Verifică chestionar →', 'Review questionnaire →')}
+          </button>
+        </li>;
+      })}
+    </ul>
+
+    {selectedModalAnimal && (
+      <AnimalModal
+        animal={selectedModalAnimal}
+        isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
+        onClose={() => setSelectedModalAnimal(null)}
+      />
+    )}
+  </>;
 }
 
 export function CenterDashboard({ t, data, locale, finishVisit, confirm, onReview }: DataProps & {
@@ -114,7 +155,7 @@ export function CenterDashboard({ t, data, locale, finishVisit, confirm, onRevie
           <h2>{t('Cereri în așteptare', 'Pending requests')}</h2>
           <Link className="center-section-link" to={centerPath + '/cereri'}>{t('Vezi toate →', 'See all →')}</Link>
         </div>
-        <RequestRows t={t} data={data} locale={locale} requests={pending.slice(0, 3)} onReview={onReview} />
+        <RequestRows t={t} data={data} locale={locale} requests={pending.slice(0, 5)} onReview={onReview} />
       </section>
       <div className="center-stack">
         <section className="center-panel">
@@ -316,6 +357,25 @@ export function CenterCalendar({ t, data, locale, finishVisit, saveCalendar, con
       </div>
     </div>
 
+    <div className="center-cal-legend" aria-label={t('Legendă calendar', 'Calendar legend')}>
+      <span className="center-cal-legend-item">
+        <span className="center-cal-swatch is-available"><i /></span>
+        {t('Disponibil', 'Available')}
+      </span>
+      <span className="center-cal-legend-item">
+        <span className="center-cal-swatch is-full" />
+        {t('Plin (ocupat / blocat)', 'Full (booked / blocked)')}
+      </span>
+      <span className="center-cal-legend-item">
+        <span className="center-cal-swatch is-closed" />
+        {t('Indisponibil / Închis', 'Unavailable / Closed')}
+      </span>
+      <span className="center-cal-legend-item">
+        <span className="center-cal-swatch is-selected" />
+        {t('Zi selectată', 'Selected day')}
+      </span>
+    </div>
+
     <div className="center-cal-workspace">
       <section className="center-panel center-cal-month-panel">
         <div className="center-cal-month-bar">
@@ -351,8 +411,9 @@ export function CenterCalendar({ t, data, locale, finishVisit, saveCalendar, con
               && (request.visitStatus === 'confirmed' || request.status === 'pending')).length;
             const full = data.blockedDays.includes(key) || Boolean(hours && count >= hours.limit);
             const closed = data.schedule.limit > 0 && !hours;
+            const available = !full && !closed && data.schedule.limit > 0;
             const hasVisit = count > 0;
-            const detail = full ? t('PLIN', 'FULL') : closed ? t('ÎNCHIS', 'CLOSED') : '';
+            const detail = full ? t('Plin', 'Full') : closed ? t('Închis', 'Closed') : '';
             return (
               <button
                 type="button"
@@ -360,12 +421,17 @@ export function CenterCalendar({ t, data, locale, finishVisit, saveCalendar, con
                 aria-pressed={key === selected}
                 disabled={saving}
                 data-full={full || undefined}
+                data-closed={closed || undefined}
+                data-available={available || undefined}
                 aria-label={[formatDate(key, locale), detail, hasVisit ? `${count} ${t('vizite', 'visits')}` : ''].filter(Boolean).join(', ')}
                 onClick={() => { setSelected(key); if (editing === 'day') setEditing(null); }}
               >
                 <span className="center-cal-day-num">{i + 1}</span>
-                {detail ? <small className="center-cal-day-tag">{detail}</small>
-                  : hasVisit && <span className="center-cal-dot" aria-hidden="true" />}
+                {detail ? (
+                  <small className="center-cal-day-tag">{detail}</small>
+                ) : available ? (
+                  <span className={hasVisit ? 'center-cal-dot has-visit' : 'center-cal-dot'} aria-hidden="true" />
+                ) : null}
               </button>
             );
           })}
@@ -546,6 +612,109 @@ type CenterDonationHistory = {
   recurring: boolean;
 };
 
+function sanitizePdfText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function downloadDonationPdf(
+  entry: CenterDonationHistory,
+  centerName: string,
+  formattedDate: string,
+  formattedAmount: string,
+  t: Translate
+) {
+  const lines = [
+    'FurEverHome - ' + t('Chitanta / Dovada donatie', 'Donation Receipt'),
+    '------------------------------------------------------------',
+    `${t('Centru', 'Center')}: ${centerName || 'FurEverHome'}`,
+    `${t('Numar inregistrare', 'Record ID')}: #${entry.id}`,
+    `${t('Donator', 'Donor')}: ${entry.donor}`,
+    `${t('Data', 'Date')}: ${formattedDate}`,
+    `${t('Destinatie', 'Purpose')}: ${entry.destination}`,
+    `${t('Tip donatie', 'Donation type')}: ${entry.recurring ? t('Recurenta (lunara)', 'Recurring (monthly)') : t('Unica', 'One-time')}`,
+    `${t('Suma', 'Amount')}: ${formattedAmount}`,
+    '------------------------------------------------------------',
+    t('Document generat din portalul centrului FurEverHome.', 'Generated from the FurEverHome center portal.'),
+  ];
+
+  const textOps = [
+    'BT',
+    '/F1 15 Tf',
+    '50 770 Td',
+    `(${sanitizePdfText(lines[0])}) Tj`,
+    '/F1 11 Tf',
+    ...lines.slice(1).map((line, idx) => `0 ${idx === 0 ? -24 : -20} Td (${sanitizePdfText(line)}) Tj`),
+    'ET',
+  ].join('\n');
+
+  const objects: string[] = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n',
+    `4 0 obj << /Length ${textOps.length} >> stream\n${textOps}\nendstream endobj\n`,
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n',
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj;
+  }
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+  const blob = new Blob([pdf], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const safeDonor = entry.donor.trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'donator';
+  link.href = url;
+  link.download = `donatie-${safeDonor}-${entry.date.slice(0, 10)}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function buildAnimalModalPayload(animal: CenterAnimalWithMeta, shelterName: string, fundingPercent: number) {
+  const photos = animal.photos && animal.photos.length > 0
+    ? animal.photos
+    : animal.imageUrl
+      ? [animal.imageUrl]
+      : [];
+
+  return {
+    ...animal,
+    id: Number(animal.id.replace(/^catalog-/, '')) || animal.id,
+    sex: animal.gender || 'Femelă',
+    age: animal.age || '1 an',
+    size: animal.size || 'Medie',
+    breed: animal.breed || 'Rasă comună',
+    temperament: animal.temperament || '',
+    color: animal.color || '',
+    shelter: shelterName,
+    location: animal.location || shelterName,
+    locationType: animal.housing === 'foster' ? 'Foster' : 'Centru',
+    status: animal.status === 'adopted' ? 'Adoptat' : animal.status === 'reserved' ? 'Rezervat' : 'Disponibil',
+    imageUrl: photos[0] ?? '',
+    images: photos,
+    isDistanceAdoption: animal.distance,
+    fundingPercent,
+    calculatedFundingPercent: fundingPercent,
+    monthlyDonationTarget: animal.monthlyGoal,
+  };
+}
+
 export function CenterDonations({
   t,
   data,
@@ -559,6 +728,7 @@ export function CenterDonations({
   const [filter, setFilter] = useState('all');
   const [stats, setStats] = useState<CenterDonationStats | null>(null);
   const [history, setHistory] = useState<CenterDonationHistory[]>([]);
+  const [selectedModalAnimal, setSelectedModalAnimal] = useState<any | null>(null);
 
   useEffect(() => {
     setStats(null);
@@ -607,14 +777,37 @@ export function CenterDonations({
     return () => controller.abort();
   }, [centerId]);
 
+  const allCenterAnimals = data.animals as CenterAnimalWithMeta[];
   const hasIban = Boolean(data.profile.iban?.trim());
-  const programs = (data.animals as CenterAnimalWithMeta[]).filter((animal) => animal.distance && animal.status !== 'adopted');
+  const programs = allCenterAnimals.filter((animal) => animal.distance && animal.status !== 'adopted');
   const hasPrograms = programs.length > 0;
   const hasDonations = history.length > 0;
 
   const donations = history.filter(
     (entry) => filter === 'all' || Boolean(entry.animalId) === (filter === 'distance')
   );
+
+  const findMatchedAnimal = (entry: CenterDonationHistory): CenterAnimalWithMeta | undefined => {
+    if (entry.animalId) {
+      const normalized = String(entry.animalId).replace(/^catalog-/, '');
+      const byId = allCenterAnimals.find((a) => a.id.replace(/^catalog-/, '') === normalized);
+      if (byId) return byId;
+    }
+    const destNorm = entry.destination.trim().toLowerCase();
+    return allCenterAnimals.find((a) => a.name.trim().toLowerCase() === destNorm);
+  };
+
+  const getAnimalCoverage = (animal: CenterAnimalWithMeta): number => {
+    const numId = Number(animal.id.replace(/^catalog-/, ''));
+    const stat = stats?.animale.find((s) => s.idAnimal === numId);
+    const basePct = Number((animal as any).calculatedFundingPercent ?? (animal as any).fundingPercent ?? 0);
+    return Math.max(0, Math.min(100, Math.max(basePct, Number(stat?.procentAcoperit ?? 0))));
+  };
+
+  const openAnimalPopup = (animal: CenterAnimalWithMeta) => {
+    const pct = getAnimalCoverage(animal);
+    setSelectedModalAnimal(buildAnimalModalPayload(animal, data.profile.name || 'FurEverHome', pct));
+  };
 
   return (
     <section className="center-donations-page center-stack">
@@ -689,18 +882,39 @@ export function CenterDonations({
           {hasPrograms && (
             <div className="center-programs center-donations-programs">
               {programs.map((animal) => {
-                const animalId = Number(animal.id.replace('catalog-', ''));
-                const animalStats = stats?.animale.find(
-                  (entry) => entry.idAnimal === animalId
-                );
-                const percentage = Math.max(
-                  0,
-                  Math.min(100, animalStats?.procentAcoperit ?? 0)
-                );
+                const percentage = getAnimalCoverage(animal);
+                const thumb = animal.imageUrl || animal.photos?.[0] || '';
                 return (
                   <section className="center-panel center-program-card" key={animal.id}>
                     <div className="center-program-card-head">
-                      <h2>{animal.name}</h2>
+                      <button
+                        type="button"
+                        onClick={() => openAnimalPopup(animal)}
+                        title={t(`Vezi fișa lui ${animal.name}`, `View ${animal.name}'s profile`)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                      >
+                        {thumb ? (
+                          <img
+                            className="center-entity-avatar"
+                            src={thumb}
+                            alt={animal.name}
+                          />
+                        ) : (
+                          <span className="center-entity-avatar center-entity-fallback" aria-hidden="true">
+                            {animal.name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <h2 style={{ margin: 0 }}>{animal.name}</h2>
+                      </button>
                       {animal.needType && <span className="center-program-need">{animal.needType}</span>}
                     </div>
                     <div className="center-program-card-meta">
@@ -737,23 +951,91 @@ export function CenterDonations({
                 <table>
                   <thead>
                     <tr>
-                      {[t('Donator', 'Donor'), t('Destinație', 'Purpose'), t('Tip', 'Type'), t('Sumă', 'Amount')].map((heading) => (
+                      {[
+                        t('Donator', 'Donor'),
+                        t('Dată', 'Date'),
+                        t('Destinație', 'Purpose'),
+                        t('Tip', 'Type'),
+                        t('Sumă', 'Amount'),
+                        t('Document', 'Document'),
+                      ].map((heading) => (
                         <th scope="col" key={heading}>{heading}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {donations.map((entry) => (
-                      <tr key={entry.id}>
-                        <td>
-                          <strong className="center-donation-donor">{entry.donor}</strong>
-                          <span className="center-donation-date">{formatDate(entry.date.slice(0, 10), locale)}</span>
-                        </td>
-                        <td className="center-donation-destination">{entry.destination}</td>
-                        <td className="center-donation-type">{entry.recurring ? t('Recurentă', 'Recurring') : t('Unică', 'One-time')}</td>
-                        <td className="center-donation-amount">{money(entry.amount, locale)}</td>
-                      </tr>
-                    ))}
+                    {donations.map((entry) => {
+                      const formattedDate = formatDate(entry.date.slice(0, 10), locale);
+                      const formattedAmount = money(entry.amount, locale);
+                      const matchedAnimal = findMatchedAnimal(entry);
+                      const animalThumb = matchedAnimal?.imageUrl || matchedAnimal?.photos?.[0] || '';
+
+                      return (
+                        <tr key={entry.id}>
+                          <td>
+                            <strong className="center-donation-donor">{entry.donor}</strong>
+                          </td>
+                          <td>
+                            <span className="center-donation-date">{formattedDate}</span>
+                          </td>
+                          <td className="center-donation-destination">
+                            {matchedAnimal ? (
+                              <button
+                                type="button"
+                                onClick={() => openAnimalPopup(matchedAnimal)}
+                                title={t(`Vezi fișa lui ${matchedAnimal.name}`, `View ${matchedAnimal.name}'s profile`)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  background: 'none',
+                                  border: 'none',
+                                  padding: 0,
+                                  cursor: 'pointer',
+                                  color: 'inherit',
+                                  font: 'inherit',
+                                  fontWeight: 600,
+                                  textAlign: 'left',
+                                }}
+                              >
+                                {animalThumb ? (
+                                  <img
+                                    className="center-entity-avatar"
+                                    src={animalThumb}
+                                    alt={matchedAnimal.name}
+                                    style={{ width: '34px', height: '34px' }}
+                                  />
+                                ) : (
+                                  <span
+                                    className="center-entity-avatar center-entity-fallback"
+                                    aria-hidden="true"
+                                    style={{ width: '34px', height: '34px', fontSize: '0.85rem' }}
+                                  >
+                                    {matchedAnimal.name.slice(0, 1).toUpperCase()}
+                                  </span>
+                                )}
+                                <span style={{ textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                                  {entry.destination}
+                                </span>
+                              </button>
+                            ) : (
+                              entry.destination
+                            )}
+                          </td>
+                          <td className="center-donation-type">{entry.recurring ? t('Recurentă', 'Recurring') : t('Unică', 'One-time')}</td>
+                          <td className="center-donation-amount">{formattedAmount}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="center-ghost-pill"
+                              onClick={() => downloadDonationPdf(entry, data.profile.name, formattedDate, formattedAmount, t)}
+                            >
+                              {t('Descarcă PDF', 'Download PDF')}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -775,10 +1057,17 @@ export function CenterDonations({
           </section>
         </>
       )}
+
+      {selectedModalAnimal && (
+        <AnimalModal
+          animal={selectedModalAnimal}
+          isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
+          onClose={() => setSelectedModalAnimal(null)}
+        />
+      )}
     </section>
   );
 }
-
 type ShelterReportBucket = {
   key: string;
   startDay: number | null;

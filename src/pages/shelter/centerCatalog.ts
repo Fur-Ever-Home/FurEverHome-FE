@@ -12,6 +12,7 @@ type BackendShelter = {
   programLucru?: string;
   urlPozaProfil?: string;
   descriereRo?: string;
+  descriereEn?: string;
   oras?: string;
   judet?: string;
   urlSiteOficial?: string;
@@ -42,6 +43,8 @@ type StoredAnimal = Partial<Omit<CenterAnimal, 'id' | 'status'>> & {
   adoptionType?: string | null;
   locationType?: string | null;
   monthlyDonationTarget?: number | null;
+  fundingPercent?: number | null;
+  calculatedFundingPercent?: number | null;
   createdAt?: string | null;
   adoptedAt?: string | null;
 };
@@ -62,7 +65,7 @@ type StoredAnimalView = {
 
 type SettingsFields = {
   identity: Pick<CenterProfile, 'name' | 'organization' | 'county' | 'city' | 'address' | 'cui'>;
-  contact: Pick<CenterProfile, 'contact' | 'prefix' | 'phone' | 'email' | 'website' | 'description'>;
+  contact: Pick<CenterProfile, 'contact' | 'prefix' | 'phone' | 'email' | 'website' | 'facebook' | 'instagram' | 'description' | 'descriptionEn'>;
   bank: Pick<CenterProfile, 'holder' | 'bank' | 'iban' | 'acceptsDonations'> & { contribution: string | null };
   photo: Pick<CenterProfile, 'logo'>;
 };
@@ -84,11 +87,11 @@ export class CenterAnimalError extends Error {
 }
 
 function fromStoredAnimal({ animal, medical, imageUrl, images, statusLocked }: StoredAnimalView): CenterAnimal {
-  // The earlier catalog API serialized this field as "Id".
   const animalId = animal.id ?? animal.Id;
   if (!animalId || !Number.isSafeInteger(animalId)) throw new Error('Invalid catalog animal ID');
   const status = animal.status?.toLowerCase().trim();
   const photos = images ?? (imageUrl ? [imageUrl] : []);
+  const pct = Number(animal.calculatedFundingPercent ?? animal.fundingPercent ?? 0);
   return {
     ...animal,
     id: `catalog-${animalId}`,
@@ -98,6 +101,8 @@ function fromStoredAnimal({ animal, medical, imageUrl, images, statusLocked }: S
       : status === 'rezervat' || status === 'reserved' ? 'reserved' : 'available',
     distance: /distan[ctțţ]/i.test(animal.adoptionType ?? ''),
     monthlyGoal: Number(animal.monthlyDonationTarget ?? 0),
+    fundingPercent: pct,
+    calculatedFundingPercent: pct,
     imageUrl: photos[0] ?? '', photos, statusLocked,
     vaccinated: medical?.isVaccinated ?? false,
     dewormed: medical?.isDewormed ?? false,
@@ -163,8 +168,11 @@ function profileFromServer({ shelter, cui }: SettingsResponse, user: SessionUser
     prefix: shelter.codTara || defaults.prefix,
     phone: shelter.nrTelefon ?? '',
     email: shelter.email ?? defaults.email,
-    website: shelter.urlSiteOficial ?? (shelter.urlFacebook || shelter.urlInstagram || ''),
+    website: shelter.urlSiteOficial ?? '',
+    facebook: shelter.urlFacebook ?? '',
+    instagram: shelter.urlInstagram ?? '',
     description: shelter.descriereRo ?? '',
+    descriptionEn: shelter.descriereEn ?? '',
     holder: shelter.titularCont ?? '',
     bank: shelter.banca ?? '',
     iban: shelter.iban ?? '',
@@ -209,7 +217,36 @@ export async function fetchCenterCatalog(user: SessionUser, signal: AbortSignal)
     return { isNewShelter: true, profile, animals: [] };
   }
 
-  const animals = (payload.animals ?? []).map(fromStoredAnimal);
+  const rawAnimals = (payload.animals ?? []).map(fromStoredAnimal);
+  let animals = rawAnimals;
+
+  if (payload.shelter.idCentru && rawAnimals.some((a) => a.distance)) {
+    try {
+      const statsRes = await fetch(
+        `${API_BASE_URL}/api/donatii/centru/${payload.shelter.idCentru}/statistici`,
+        { credentials: 'include', signal }
+      );
+      if (statsRes.ok) {
+        const stats: {
+          animale?: { idAnimal: number; stransLuna?: number; procentAcoperit: number }[];
+        } = await statsRes.json();
+        const byId = new Map((stats.animale ?? []).map((item) => [item.idAnimal, item]));
+        animals = rawAnimals.map((a) => {
+          const numId = Number(a.id.replace(/^catalog-/, ''));
+          const stat = byId.get(numId);
+          const bestPct = Math.max(Number(a.fundingPercent ?? 0), Number(stat?.procentAcoperit ?? 0));
+          return {
+            ...a,
+            fundingPercent: bestPct,
+            calculatedFundingPercent: bestPct,
+            ...(stat ? { fundedAmount: Number(stat.stransLuna ?? 0) } : {}),
+          };
+        });
+      }
+    } catch {
+      // păstrăm valorile venite din /api/shelter/me
+    }
+  }
 
   return {
     isNewShelter: false,

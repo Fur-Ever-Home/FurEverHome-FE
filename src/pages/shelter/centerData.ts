@@ -49,6 +49,7 @@ export type CenterAnimal = Omit<AnimalCardProps['animal'], 'id' | 'status'> & {
   allergiesAndConditions?: string;
   fundedAmount?: number;
   fundingMonth?: string;
+  fundingPercent?: number;
   distance: boolean;
   monthlyGoal: number;
   adoptedOn?: string;
@@ -83,7 +84,9 @@ export function defaultProfile(user: SessionUser) {
   return {
     name: user.shelterName ?? '', organization: '', county: '', city: '', address: '',
     cui: '', logo: '', contact: '', prefix: '+40', phone: '', email: user.email,
-    website: '', description: '', holder: '', bank: '', iban: '', contribution: '',
+    website: '', facebook: '', instagram: '',
+    description: '', descriptionEn: '',
+    holder: '', bank: '', iban: '', contribution: '',
     acceptsDonations: false,
   };
 }

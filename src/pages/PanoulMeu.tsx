@@ -8,7 +8,7 @@ import { mockAnimals as animalsMock } from '../data/animalsMock';
 import dogIcon from '../assets/dog-icon.svg';
 import { useLanguage } from '../useLanguage';
 import { panoulMeuTranslations } from '../panoulMeuTranslations';
-import { CSRF_HEADER, useAuthSession } from '../useAuthSession';
+import { useAuthSession } from '../useAuthSession';
 import { useRequests } from '../features/requests/context/RequestsContext';
 import RequestCard from '../features/requests/components/RequestCard';
 import CancelRequestModal from '../features/requests/components/CancelRequestModal';
@@ -332,19 +332,7 @@ export default function PanoulMeu() {
     refreshRequests();
   }, [refreshRequests]);
 
-  const [notifications, setNotifications] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (!user?.email) {
-      setNotifications([]);
-      return;
-    }
-    fetch(`${API_BASE_URL}/api/notifications`, { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setNotifications(Array.isArray(data) ? data : []))
-      .catch(() => setNotifications([]));
-  }, [user]);
-
+  
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
@@ -1418,48 +1406,6 @@ export default function PanoulMeu() {
             )}
           </section>
 
-          {notifications.length > 0 && (
-            <section className="my-requests-section">
-              <h2 className="section-heading">
-                {t('Notificări favorite', 'Favorites notifications')}
-              </h2>
-              <div className="requests-list-stack">
-                {notifications.map((n: any) => (
-                  <div key={n.id} className="request-tracker-card">
-                    <div className="request-card-header-row">
-                      <div>
-                        <p className="request-animal-name">{n.mesaj}</p>
-                      </div>
-                      {!n.citita && (
-                        <button
-                          type="button"
-                          className="request-details-btn"
-                          onClick={() => {
-                            fetch(`${API_BASE_URL}/api/notifications/${n.id}/read`, {
-                              method: 'PATCH',
-                              credentials: 'include',
-                              headers: csrfToken ? { [CSRF_HEADER]: csrfToken } : {},
-                            })
-                              .then((res) => (res.ok ? res.json() : null))
-                              .then(() => {
-                                setNotifications((prev) =>
-                                  prev.map((item) =>
-                                    item.id === n.id ? { ...item, citita: true } : item
-                                  )
-                                );
-                              })
-                              .catch(() => {});
-                          }}
-                        >
-                          {t('Marchează citită', 'Mark as read')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
           <section className="recommendations-section">
             <div className="recommendations-header">

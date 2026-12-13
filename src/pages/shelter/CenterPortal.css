@@ -1895,6 +1895,111 @@ section > .center-fields { margin-top: .8rem; }
   font-size: .88rem;
 }
 
+/* Legendă și stări calendar vizite (aliniate cu FormularAdoptie) */
+.center-cal-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  background: #faf7f2;
+  border: 1px solid #ebe2d5;
+  border-radius: .85rem;
+  padding: .65rem 1rem;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--center-ink);
+}
+
+.center-cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.center-cal-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.center-cal-swatch.is-available {
+  background: #ffffff;
+  border: 1px solid #c9dec9;
+}
+
+.center-cal-swatch.is-available i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2f7a4d;
+  display: block;
+}
+
+.center-cal-swatch.is-full {
+  border: 1px solid #ecc6c2;
+  background: repeating-linear-gradient(
+    -45deg,
+    #fdf2f0,
+    #fdf2f0 3px,
+    #f9e2df 3px,
+    #f9e2df 6px
+  );
+}
+
+.center-cal-swatch.is-closed {
+  background: #ece9e4;
+  border: 1px solid #dedad3;
+}
+
+.center-cal-swatch.is-selected {
+  background: var(--center-dark);
+}
+
+.center-content .center-cal-grid button[data-full]:not([aria-pressed='true']) {
+  border-color: #ecc6c2;
+  color: #c2594f;
+  background: repeating-linear-gradient(
+    -45deg,
+    #fdf3f2,
+    #fdf3f2 4px,
+    #f9e5e2 4px,
+    #f9e5e2 8px
+  );
+}
+
+.center-content .center-cal-grid button[data-closed]:not([aria-pressed='true']) {
+  background: #ece9e4;
+  border-color: #e2dfd9;
+  color: #9e968c;
+}
+
+.center-cal-day-tag {
+  font-size: .64rem;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.center-cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2f7a4d;
+  margin-top: 3px;
+}
+
+.center-cal-dot.has-visit {
+  background: #b77729;
+}
+
+.center-content .center-cal-grid button[aria-pressed='true'] .center-cal-dot {
+  background: #e5b77b;
+}
+
 @media (max-width: 820px) {
   .center-report-charts {
     grid-template-columns: 1fr;
@@ -1943,4 +2048,14 @@ section > .center-fields { margin-top: .8rem; }
   .center-content { padding: 1rem 1rem 3.5rem; }
   .center-hero .center-metrics .center-panel { padding: .85rem; }
   .center-content input[type='search'] { width: 100%; }
+}
+@media (max-width: 640px) {
+  .center-entity-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .center-entity-row > .center-primary {
+    width: 100%;
+    text-align: center;
+  }
 }

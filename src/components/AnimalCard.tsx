@@ -43,9 +43,14 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, isDistanceMode =
 
   const imageSrc = animal.imageUrl || animal.image || dogIcon;
   const genderValue = animal.gender || animal.sex || '';
-  const fundingPercent =
-  animal.calculatedFundingPercent ?? animal.fundingPercent ?? 0;
-
+  const fundingPercent = Math.min(
+    100,
+    Math.max(
+      0,
+      Number(animal.calculatedFundingPercent ?? 0),
+      Number(animal.fundingPercent ?? 0)
+    )
+  );
   const translateGender = (g: string) => {
     if (!g) return '';
     const lower = g.toLowerCase().trim();
