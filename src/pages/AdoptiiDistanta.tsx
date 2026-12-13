@@ -40,21 +40,35 @@ interface DistanceDonationItem {
   receiptNumber?: string;
 }
 
-interface DonorUpdate {
-  idNoutate: number;
-  idCentru: number;
-  idAnimal: number;
-  mesaj: string;
-  dataActualizare: string;
-}
-
-type PageTab = 'animals' | 'cards' | 'history' | 'updates';
+type PageTab = 'animals' | 'cards' | 'history';
 type HistoryFilter = 'all' | 'monthly' | 'once';
 
 const CARDS_STORAGE_KEY = 'fureverhome_saved_cards';
 const CARDS_COUNT_KEY = 'fureverhome_saved_cards_count';
 const ACTIVE_CARD_LABEL_KEY = 'fureverhome_active_card_label';
 const DONATIONS_STORAGE_KEY = 'fureverhome_completed_donations';
+const STOPPED_DONATIONS_KEY = 'fureverhome_stopped_donation_ids';
+
+function readStoppedDonationIds(): string[] {
+  try {
+    const raw = localStorage.getItem(STOPPED_DONATIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function addStoppedDonationId(id: string): void {
+  try {
+    const current = new Set(readStoppedDonationIds());
+    current.add(String(id));
+    localStorage.setItem(STOPPED_DONATIONS_KEY, JSON.stringify(Array.from(current)));
+    window.dispatchEvent(new Event('storage'));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function calculateDonationBreakdown(totalAmount: number) {
   const safeTotal = Number.isFinite(totalAmount) && totalAmount > 0 ? totalAmount : 0;
@@ -290,18 +304,18 @@ function normalizeMediaSrc(src: unknown): string {
 function resolveAnimalImage(rawAnimal: any, fallbackImage?: string): string {
   const obj = rawAnimal && typeof rawAnimal === 'object' ? rawAnimal : {};
   const candidates = [
+    Array.isArray(obj.images) ? obj.images[0] : undefined,
+    Array.isArray(obj.photos) ? obj.photos[0] : undefined,
+    obj.imageUrl,
+    obj.image_url,
+    obj.image,
     obj.animalImage,
     obj.animal_image,
     obj.imagineAnimal,
     obj.imagine_animal,
-    obj.imageUrl,
-    obj.image_url,
-    obj.image,
     obj.urlPoza,
     obj.url_poza,
     obj.photoUrl,
-    Array.isArray(obj.images) ? obj.images[0] : undefined,
-    Array.isArray(obj.photos) ? obj.photos[0] : undefined,
     fallbackImage,
   ];
   for (const cand of candidates) {
@@ -365,10 +379,12 @@ export default function AdoptiiDistanta() {
       .then((result) => {
         if (controller.signal.aborted || !Array.isArray(result)) return;
 
+        const stoppedIds = new Set(readStoppedDonationIds());
         const items: DistanceDonationItem[] = result.map((d: any) => {
           const resolvedId = d.animalId ?? d.idAnimal ?? '';
           const resolvedName = d.animalName || d.numeAnimal || '';
           const rawImg = resolveAnimalImage(d, d.animalImage || d.imageUrl || d.urlPoza || '');
+          const isStopped = stoppedIds.has(String(d.id));
 
           return {
             id: String(d.id),
@@ -378,8 +394,11 @@ export default function AdoptiiDistanta() {
             shelterName: d.shelterName || d.numeCentru || 'Adăpost FurEverHome',
             amount: Number(d.amount ?? d.suma ?? 0),
             frequency: d.frequency === 'once' ? 'once' : 'monthly',
-            status: 'completed',
-            statusBadge: 'Înregistrată',
+            status: isStopped ? 'cancelled' : 'completed',
+            statusBadge: isStopped ? t('Oprită', 'Stopped') : 'Înregistrată',
+            stoppedDate: isStopped
+              ? new Date().toLocaleDateString(en ? 'en-GB' : 'ro-RO')
+              : undefined,
             date: d.date ? new Date(d.date).toLocaleDateString('ro-RO') : '',
             totalDonated: Number(d.amount ?? d.suma ?? 0),
             receiptNumber: `FH-${d.id}`,
@@ -396,46 +415,7 @@ export default function AdoptiiDistanta() {
       });
 
     return () => controller.abort();
-  }, [location.key]);
-
-  const [donorUpdates, setDonorUpdates] = useState<DonorUpdate[]>([]);
-  const [updatesError, setUpdatesError] = useState(false);
-  const [updatesLoading, setUpdatesLoading] = useState(true);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    setUpdatesLoading(true);
-    setUpdatesError(false);
-    setDonorUpdates([]);
-
-    fetch(`${API_BASE_URL}/api/noutati-donatori/mele`, {
-      credentials: 'include',
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        return response.json();
-      })
-      .then((result: DonorUpdate[]) => {
-        setDonorUpdates(Array.isArray(result) ? result : []);
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
-          setUpdatesError(true);
-          console.error('Eroare noutăți:', error);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setUpdatesLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [activeTab]);
+  }, [location.key, en]);
 
   const [detailDonation, setDetailDonation] = useState<DistanceDonationItem | null>(null);
   const [modalAnimal, setModalAnimal] = useState<any | null>(null);
@@ -465,12 +445,22 @@ export default function AdoptiiDistanta() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_BASE_URL}/api/animals`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((list) => {
-        if (controller.signal.aborted || !Array.isArray(list)) return;
+    Promise.all([
+      fetch(`${API_BASE_URL}/api/animals`, { signal: controller.signal }).then((res) =>
+        res.ok ? res.json() : []
+      ),
+      fetch(`${API_BASE_URL}/api/animals?adoptionType=distanta`, { signal: controller.signal }).then(
+        (res) => (res.ok ? res.json() : [])
+      ),
+    ])
+      .then(([fizicaList, distantaList]) => {
+        if (controller.signal.aborted) return;
+        const merged = [
+          ...(Array.isArray(fizicaList) ? fizicaList : []),
+          ...(Array.isArray(distantaList) ? distantaList : []),
+        ];
         const map: Record<string, any> = {};
-        for (const a of list) {
+        for (const a of merged) {
           const aid = a?.id ?? a?.id_animal ?? a?.idAnimal;
           if (aid != null) map[String(aid)] = a;
           if (a?.name) map[`name:${String(a.name).trim().toLowerCase()}`] = a;
@@ -504,6 +494,14 @@ export default function AdoptiiDistanta() {
   useEffect(() => {
     const syncAll = () => {
       setSavedCards(readSavedCards());
+      const stoppedIds = new Set(readStoppedDonationIds());
+      setDonations((prev) =>
+        prev.map((d) =>
+          stoppedIds.has(String(d.id)) && d.status !== 'cancelled'
+            ? { ...d, status: 'cancelled', statusBadge: t('Oprită', 'Stopped'), nextPaymentDate: undefined }
+            : d
+        )
+      );
     };
 
     window.addEventListener('focus', syncAll);
@@ -513,7 +511,7 @@ export default function AdoptiiDistanta() {
       window.removeEventListener('focus', syncAll);
       window.removeEventListener('storage', syncAll);
     };
-  }, []);
+  }, [en]);
 
   const handleOpenAnimalProfileOrModal = (
     animalId: string | number | null | undefined,
@@ -651,8 +649,10 @@ export default function AdoptiiDistanta() {
         month: 'long',
         year: 'numeric',
       });
+      addStoppedDonationId(targetItem.id);
+
       const next = donations.map((d) =>
-        d.id === targetItem.id
+        String(d.id) === String(targetItem.id)
           ? {
               ...d,
               status: 'cancelled' as const,
@@ -790,15 +790,6 @@ export default function AdoptiiDistanta() {
             onClick={() => setActiveTab('history')}
           >
             {t('Istoric și chitanțe', 'History & receipts')} ({donations.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'updates'}
-            className={`ad-tab-btn ${activeTab === 'updates' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('updates')}
-          >
-            {t('Noutăți de la adăposturi', 'Shelter updates')} ({donorUpdates.length})
           </button>
         </div>
 
@@ -1013,113 +1004,6 @@ export default function AdoptiiDistanta() {
                 </div>
               )
             )}
-          </div>
-        )}
-
-        {activeTab === 'updates' && (
-          <div className="ad-tab-panel">
-            <div className="ad-history-card">
-              <div className="ad-history-header">
-                <div>
-                  <h2>
-                    {t('Noutăți de la adăposturi', 'Shelter updates')}
-                  </h2>
-                  <p>
-                    {t(
-                      'Descoperă ultimele noutăți despre animalele pe care le-ai susținut.',
-                      'Discover the latest updates about the animals you have supported.'
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              {updatesLoading ? (
-                <div className="ad-history-empty">
-                  {t('Se încarcă noutățile...', 'Loading updates...')}
-                </div>
-              ) : updatesError ? (
-                <div className="ad-history-empty">
-                  {t(
-                    'Noutățile nu au putut fi încărcate.',
-                    'Updates could not be loaded.'
-                  )}
-                </div>
-              ) : donorUpdates.length === 0 ? (
-                <div className="ad-history-empty">
-                  {t(
-                    'Nu ai primit încă noutăți.',
-                    'You have not received any updates yet.'
-                  )}
-                </div>
-              ) : (
-                <div className="ad-items-stack">
-                  {donorUpdates.map((update) => {
-                    const donation = donations.find(
-                      (d) => String(d.animalId) === String(update.idAnimal)
-                    );
-                    const matchedAnimal = findDbAnimal(update.idAnimal, donation?.animalName);
-                    const resolvedName =
-                      matchedAnimal?.name ||
-                      donation?.animalName ||
-                      `${t('Animal', 'Animal')} #${update.idAnimal}`;
-                    const resolvedImg = resolveAnimalImage(matchedAnimal, donation?.animalImage);
-
-                    return (
-                      <div key={update.idNoutate} className="ad-animal-card">
-                        <div className="ad-animal-left">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleOpenAnimalProfileOrModal(
-                                update.idAnimal,
-                                resolvedName,
-                                donation?.shelterName,
-                                resolvedImg
-                              )
-                            }
-                            title={t(`Vezi fișa lui ${resolvedName}`, `View ${resolvedName}'s profile`)}
-                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', borderRadius: '14px', flexShrink: 0 }}
-                          >
-                            <img
-                              src={resolvedImg}
-                              alt={resolvedName}
-                              className="ad-animal-avatar"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = dogIcon;
-                              }}
-                            />
-                          </button>
-
-                          <div>
-                            <div className="ad-animal-title-row">
-                              <h3>{resolvedName}</h3>
-
-                              <span className="ad-badge is-active">
-                                {t('Noutate', 'Update')}
-                              </span>
-                            </div>
-
-                            <p className="ad-animal-meta">
-                              {new Date(update.dataActualizare).toLocaleDateString(
-                                en ? 'en-GB' : 'ro-RO'
-                              )}
-                            </p>
-
-                            <p style={{
-                              whiteSpace: 'pre-wrap',
-                              overflowWrap: 'anywhere',
-                            }}>
-                              {update.mesaj}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </div>
         )}
 
