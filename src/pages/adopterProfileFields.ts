@@ -20,6 +20,14 @@ export const yesNo = [
   ['no', 'Nu', 'No'],
 ] as const;
 
+export const romaniaCountyOptions: Option[] = [
+  'Alba', 'Arad', 'Argeș', 'Bacău', 'Bihor', 'Bistrița-Năsăud', 'Botoșani', 'Brașov', 'Brăila',
+  'București', 'Buzău', 'Caraș-Severin', 'Călărași', 'Cluj', 'Constanța', 'Covasna',
+  'Dâmbovița', 'Dolj', 'Galați', 'Giurgiu', 'Gorj', 'Harghita', 'Hunedoara', 'Ialomița', 'Iași',
+  'Ilfov', 'Maramureș', 'Mehedinți', 'Mureș', 'Neamț', 'Olt', 'Prahova', 'Satu Mare',
+  'Sălaj', 'Sibiu', 'Suceava', 'Teleorman', 'Timiș', 'Tulcea', 'Vaslui', 'Vâlcea', 'Vrancea',
+].map((county): Option => [county, county, county]);
+
 const counts = (min: number, max: number): Option[] =>
   Array.from({ length: max - min + 1 }, (_, index) => {
     const value = String(index + min);
@@ -52,7 +60,11 @@ export const sections: {
       },
       { key: 'email', title: ['Adresă de e-mail', 'Email address'] },
       { key: 'phone', title: ['Telefon mobil', 'Mobile phone'] },
-      { key: 'cityCounty', title: ['Oraș și județ', 'City and county'] },
+      {
+        key: 'cityCounty',
+        title: ['Județ', 'County'],
+        options: romaniaCountyOptions,
+      },
       {
         key: 'ageGroup',
         title: ['Grupa de vârstă', 'Age group'],
@@ -62,7 +74,7 @@ export const sections: {
       },
       {
         key: 'address',
-        title: ['Adresă completă de domiciliu', 'Full home address'],
+        title: ['Adresă completă de domiciliu (oraș, stradă, nr.)', 'Full home address (city, street, no.)'],
         span: true,
         autoComplete: 'street-address',
       },

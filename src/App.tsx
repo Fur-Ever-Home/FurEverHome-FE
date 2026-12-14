@@ -65,7 +65,7 @@ function ActiveHeader() {
 
   const isLoggedIn = Boolean(user || hasCachedUser);
 
-  if (matchPath('/panou-centru/*', pathname)) return null;
+  if (matchPath('/panou-centru/*', pathname) || pathname === '/contact-centre') return null;
   return isLoggedIn ? <HeaderLogin /> : <Header />;
 }
 
@@ -105,7 +105,7 @@ export default function App() {
           <Route path="/plata-card/:id" element={<PlataCard />} />
           <Route path="/plata-donatie" element={<PlataDonatieColaborari />} />
           <Route path="/confirmare-donatie" element={<ConfirmareDonatie />} />
-          <Route path="/contact-centre" element={<ContactCentre/>} />
+          <Route path="/contact-centre" element={<ContactCentre />} />
 
           {/* Rutele pentru paginile legale */}
           <Route path="/informatii-legale" element={<InformatiiLegale />} />

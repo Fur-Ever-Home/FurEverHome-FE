@@ -25,7 +25,13 @@ import { getPendingIntents } from '../pendingIntent';
 import { useAuthSession, type SessionUser } from '../useAuthSession';
 import { useLanguage } from '../useLanguage';
 import { ProfileField } from './ProfileFormFields';
-import { isApplicable, sections, type Localized } from './adopterProfileFields';
+import {
+  isApplicable,
+  sections,
+  type Field,
+  type Localized,
+  type Option,
+} from './adopterProfileFields';
 import './AdopterProfile.css';
 import './FormularAdoptie.css';
 
@@ -1515,10 +1521,20 @@ function VisitForm({
       : '';
   const fallback = t(['—', '—']);
 
-  // Filtrează speciile de interes să arate doar Câini, Pisici și Altele
-  function normalizeFieldOptions(
-    field: (typeof questionnaire)[number]['fields'][number]
-  ) {
+  // Păstrează valoarea veche de județ dacă există și filtrează speciile de interes
+  function normalizeFieldOptions(field: Field): Field {
+    if (field.key === 'cityCounty' && field.options) {
+      const currentVal = (profile.cityCounty || '').trim();
+      if (currentVal && !field.options.some(([val]) => val === currentVal)) {
+        const extraOption: Option = [currentVal, currentVal, currentVal];
+        return {
+          ...field,
+          options: [extraOption, ...field.options],
+        };
+      }
+      return field;
+    }
+
     if (field.key !== 'speciesInterest' || !field.options) return field;
     const filtered = field.options.filter(([val]) =>
       [

@@ -1252,26 +1252,62 @@ export function CenterReports({ t, data, locale, centerId }: DataProps & { cente
     others: { label: t('Altele', 'Others'), color: '#4a7c44' },
   };
 
-  const computeSpeciesBreakdown = (mode: 'adoptions' | 'donations') => {
-    const filteredAnimals =
-      mode === 'donations'
-        ? data.animals.filter((a) => a.distance)
-        : data.animals.filter((a) => !a.distance);
+  const completedRequests = data.requests.filter((r) => r.status === 'completed');
 
-    const total = filteredAnimals.length;
-    if (total === 0) {
-      return (report?.speciesDistribution ?? []).map((item) => ({
-        ...item,
-        label: speciesMeta[item.key]?.label ?? item.key,
-        color: speciesMeta[item.key]?.color ?? '#4a7c44',
-      }));
+  const computeSpeciesBreakdown = (mode: 'adoptions' | 'donations') => {
+    const speciesTargets: string[] = [];
+
+    if (mode === 'adoptions') {
+      // Doar animalele cu adopție finalizată
+      const completedAnimalIds = new Set(
+        completedRequests.map((r) => String(r.animalId ?? '').replace(/^catalog-/, '').trim()).filter(Boolean)
+      );
+      const completedAnimalNames = new Set(
+        completedRequests.map((r) => String(r.animalName ?? '').trim().toLowerCase()).filter(Boolean)
+      );
+
+      const adoptedAnimals = data.animals.filter((a) => {
+        const cleanId = String(a.id ?? '').replace(/^catalog-/, '').trim();
+        const cleanName = String(a.name ?? '').trim().toLowerCase();
+        return (
+          a.status === 'adopted' ||
+          (cleanId && completedAnimalIds.has(cleanId)) ||
+          (cleanName && completedAnimalNames.has(cleanName))
+        );
+      });
+
+      for (const a of adoptedAnimals) {
+        speciesTargets.push(a.species || '');
+      }
+    } else {
+      // Donații primite pe specii (sau animale cu donații)
+      for (const don of effectiveDonations) {
+        const cleanId = String(don.animalId ?? '').replace(/^catalog-/, '').trim();
+        const destNorm = String(don.destination ?? '').trim().toLowerCase();
+        const matched = data.animals.find(
+          (a) =>
+            (cleanId && String(a.id ?? '').replace(/^catalog-/, '').trim() === cleanId) ||
+            (destNorm && String(a.name ?? '').trim().toLowerCase() === destNorm)
+        );
+        if (matched) {
+          speciesTargets.push(matched.species || '');
+        }
+      }
+      if (speciesTargets.length === 0) {
+        for (const a of data.animals.filter((a) => a.distance)) {
+          speciesTargets.push(a.species || '');
+        }
+      }
     }
+
+    const total = speciesTargets.length;
+    if (total === 0) return [];
 
     let dogs = 0;
     let cats = 0;
     let others = 0;
-    for (const a of filteredAnimals) {
-      const sp = (a.species || '').toLowerCase();
+    for (const rawSp of speciesTargets) {
+      const sp = rawSp.toLowerCase();
       if (sp.includes('cain') || sp.includes('câin') || sp.includes('dog')) dogs++;
       else if (sp.includes('pis') || sp.includes('cat')) cats++;
       else others++;
@@ -1285,9 +1321,8 @@ export function CenterReports({ t, data, locale, centerId }: DataProps & { cente
   };
 
   const speciesDistribution = computeSpeciesBreakdown(speciesTab);
-  const tabAnimalsCount = data.animals.filter((a) => (speciesTab === 'donations' ? a.distance : !a.distance)).length;
-
-  const completedRequests = data.requests.filter((r) => r.status === 'completed');
+  const tabAnimalsCount = speciesDistribution.reduce((sum, item) => sum + item.count, 0);
+  
 
   const computedAverageDays = (() => {
     const diffs = completedRequests
