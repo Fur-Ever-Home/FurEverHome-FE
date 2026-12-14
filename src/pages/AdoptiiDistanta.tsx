@@ -419,6 +419,7 @@ export default function AdoptiiDistanta() {
 
   const [detailDonation, setDetailDonation] = useState<DistanceDonationItem | null>(null);
   const [modalAnimal, setModalAnimal] = useState<any | null>(null);
+  const [cardToDelete, setCardToDelete] = useState<SavedCardItem | null>(null);
 
   const [stopTarget, setStopTarget] = useState<
     | { kind: 'donation'; item: DistanceDonationItem }
@@ -512,6 +513,14 @@ export default function AdoptiiDistanta() {
       window.removeEventListener('storage', syncAll);
     };
   }, [en]);
+
+  const activeDonations = donations.filter(
+    (d) => d.status !== 'cancelled' && (Boolean(d.animalId) || Boolean(d.animalName))
+  );
+
+  const hasActiveRecurringDonations = activeDonations.some(
+    (d) => d.frequency === 'monthly' && d.status !== 'cancelled'
+  );
 
   const handleOpenAnimalProfileOrModal = (
     animalId: string | number | null | undefined,
@@ -630,13 +639,33 @@ export default function AdoptiiDistanta() {
     writeSavedCards(nextCards);
   };
 
-  const handleDeleteCard = (cardId: string) => {
-    const filtered = savedCards.filter((c) => c.id !== cardId);
+  const requestDeleteCard = (card: SavedCardItem) => {
+    setCardError('');
+    setCardSuccess('');
+    if (hasActiveRecurringDonations && (card.isPrimary || savedCards.length === 1)) {
+      setCardError(
+        t(
+          'Nu poți șterge acest card deoarece ai cel puțin o donație recurentă activă. Oprește mai întâi donația recurentă sau setează alt card ca principal.',
+          'You cannot delete this card while you have an active recurring donation. Stop the recurring donation first or set another card as primary.'
+        )
+      );
+      return;
+    }
+    setCardToDelete(card);
+  };
+
+  const confirmDeleteCard = () => {
+    if (!cardToDelete) return;
+    const filtered = savedCards.filter((c) => c.id !== cardToDelete.id);
     if (filtered.length > 0 && !filtered.some((c) => c.isPrimary)) {
       filtered[0].isPrimary = true;
     }
     setSavedCards(filtered);
     writeSavedCards(filtered);
+    setCardToDelete(null);
+    setCardSuccess(
+      t('Cardul a fost șters din contul tău.', 'The card has been removed from your account.')
+    );
   };
 
   const handleConfirmStop = () => {
@@ -688,12 +717,8 @@ export default function AdoptiiDistanta() {
     setStopSuccessName(null);
   };
 
-  const activeDonations = donations.filter(
-    (d) => d.status !== 'cancelled' && (Boolean(d.animalId) || Boolean(d.animalName))
-  );
-
   const activeMonthlyTotal = activeDonations
-    .filter((d) => d.frequency === 'monthly' && d.status === 'active')
+    .filter((d) => d.frequency === 'monthly' && d.status !== 'cancelled')
     .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
 
   const totalDonated = donations.reduce(
@@ -1060,7 +1085,7 @@ export default function AdoptiiDistanta() {
                       <button
                         type="button"
                         className="ad-outline-danger-btn"
-                        onClick={() => handleDeleteCard(card.id)}
+                        onClick={() => requestDeleteCard(card)}
                       >
                         {t('Șterge', 'Delete')}
                       </button>
@@ -1476,6 +1501,43 @@ export default function AdoptiiDistanta() {
           </div>
         );
       })()}
+
+      {cardToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setCardToDelete(null)}
+          className="ad-modal-backdrop"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="ad-modal-card">
+            <h3 className="ad-modal-title">
+              {t('Ștergi cardul salvat?', 'Delete saved card?')}
+            </h3>
+            <p className="ad-modal-desc">
+              {t(
+                `Ești sigur că vrei să ștergi cardul ${cardToDelete.brand} •••• ${cardToDelete.last4}? Această acțiune nu poate fi anulată.`,
+                `Are you sure you want to delete ${cardToDelete.brand} •••• ${cardToDelete.last4}? This action cannot be undone.`
+              )}
+            </p>
+            <div className="ad-modal-actions">
+              <button
+                type="button"
+                className="ad-secondary-pill-btn"
+                onClick={() => setCardToDelete(null)}
+              >
+                {t('Renunță', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="ad-outline-danger-btn"
+                onClick={confirmDeleteCard}
+              >
+                {t('Da, șterge cardul', 'Yes, delete card')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {stopTarget && (
         <div

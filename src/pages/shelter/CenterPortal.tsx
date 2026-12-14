@@ -561,9 +561,56 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
             <button type="button" disabled={savingAdoption} className="center-primary" onClick={() => void review(request, false)}>{t('Confirmă respingerea', 'Confirm rejection')}</button>
           </div>
         </div> : <div className="center-inline">
-          <button type="button" disabled={savingAdoption || !request.date || !request.time} className="center-primary" onClick={() => void review(request, true)}>{t('Aprobă și confirmă vizita', 'Approve and confirm visit')}</button>
+          <button
+            type="button"
+            disabled={savingAdoption || !request.date || !request.time}
+            className="center-primary"
+            onClick={() => {
+              if (window.confirm(t(
+                `Ești sigur că vrei să aprobi cererea pentru ${request.animalName}? Celelalte cereri pentru acest animal vor fi anulate automat.`,
+                `Are you sure you want to approve the request for ${request.animalName}? Other requests for this animal will be automatically cancelled.`
+              ))) {
+                void review(request, true);
+              }
+            }}
+          >
+            {t('Aprobă și confirmă vizita', 'Approve and confirm visit')}
+          </button>
           <button type="button" disabled={savingAdoption} onClick={() => setRejecting(true)}>{t('Respinge cererea', 'Reject request')}</button>
         </div>)}
+        {request.status === 'approved' && (
+          <div className="center-inline" style={{ marginTop: '12px' }}>
+            <button
+              type="button"
+              disabled={savingAdoption}
+              className="center-primary"
+              onClick={() => {
+                if (window.confirm(t(
+                  `Ești sigur că vrei să pui Finalizat - Adoptat pentru ${request.animalName}?`,
+                  `Are you sure you want to set Completed - Adopted for ${request.animalName}?`
+                ))) {
+                  void changeAdoption(request, 'COMPLETE').then((ok) => { if (ok) close(); });
+                }
+              }}
+            >
+              {t('Finalizează - Adoptat', 'Finalize - Adopted')}
+            </button>
+            <button
+              type="button"
+              disabled={savingAdoption}
+              onClick={() => {
+                if (window.confirm(t(
+                  `Ești sigur că vrei să pui Finalizat - Neadoptat pentru ${request.animalName}? Animalul va redeveni disponibil.`,
+                  `Are you sure you want to set Completed - Not adopted for ${request.animalName}? The animal will become available again.`
+                ))) {
+                  void changeAdoption(request, 'CANCEL').then((ok) => { if (ok) close(); });
+                }
+              }}
+            >
+              {t('Finalizează - Neadoptat', 'Finalize - Not adopted')}
+            </button>
+          </div>
+        )}
         {message && !message.ok && <p role="alert">{t(message.ro, message.en)}</p>}
       </CenterDialog>}
       {donationAnimal && (

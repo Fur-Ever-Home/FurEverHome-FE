@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Footer from '../../../components/Footer';
 import FloatingBtn from '../../../components/floating-btn';
@@ -22,11 +22,13 @@ export const FavoritePage: React.FC = () => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
   const { user, isCheckingSession } = useAuthSession();
-  const { favoriteIds, favoriteAnimals, favoritesCount, isLoadingFavorites } =
-    useFavorites();
+  const { favoriteIds, favoriteAnimals, isLoadingFavorites } = useFavorites();
 
   const [catalogAnimals, setCatalogAnimals] = useState<FavoriteAnimal[]>([]);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
+  const [removedToast, setRemovedToast] = useState<string | null>(null);
+  const prevFavoritesRef = useRef<FavoriteAnimal[]>([]);
+  const carouselTrackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!user || favoriteIds.length === 0) return;
@@ -39,9 +41,7 @@ export const FavoritePage: React.FC = () => {
           setCatalogAnimals(data);
         }
       })
-      .catch(() => {
-        // păstrăm datele salvate în context / mock
-      });
+      .catch(() => {});
 
     return () => controller.abort();
   }, [user, favoriteIds.length]);
@@ -69,8 +69,38 @@ export const FavoritePage: React.FC = () => {
         const id = normalizeFavoriteId(rawId);
         return byId.get(id);
       })
-      .filter((item): item is FavoriteAnimal => Boolean(item));
+      .filter((item): item is FavoriteAnimal => {
+        if (!item) return false;
+        const st = String(item.status || '').trim().toLowerCase();
+        return !st.includes('adopt');
+      });
   }, [catalogAnimals, favoriteAnimals, favoriteIds]);
+
+  useEffect(() => {
+    const prevList = prevFavoritesRef.current;
+    if (prevList.length > resolvedFavorites.length) {
+      const currentIds = new Set(resolvedFavorites.map((a) => resolveFavoriteAnimalId(a)));
+      const removed = prevList.find((a) => !currentIds.has(resolveFavoriteAnimalId(a)));
+      const name = removed?.name || (isEn ? 'The animal' : 'Animalul');
+      setRemovedToast(
+        isEn
+          ? `${name} was removed from your favorites.`
+          : `${name} a fost scos de la favorite.`
+      );
+      const timer = window.setTimeout(() => setRemovedToast(null), 3500);
+      prevFavoritesRef.current = resolvedFavorites;
+      return () => window.clearTimeout(timer);
+    }
+    prevFavoritesRef.current = resolvedFavorites;
+  }, [resolvedFavorites, isEn]);
+
+  const handleCarouselScroll = (direction: 'left' | 'right') => {
+    if (!carouselTrackRef.current) return;
+    carouselTrackRef.current.scrollBy({
+      left: direction === 'left' ? -300 : 300,
+      behavior: 'smooth',
+    });
+  };
 
   const handleCardClick = (animal: FavoriteAnimal) => {
     const animalId = resolveFavoriteAnimalId(animal);
@@ -127,8 +157,8 @@ export const FavoritePage: React.FC = () => {
             </span>
             <h1 className="favorite-title">
               {isEn
-                ? `Your favorite animals (${favoritesCount})`
-                : `Animalele tale favorite (${favoritesCount})`}
+                ? `Your favorite animals (${resolvedFavorites.length})`
+                : `Animalele tale favorite (${resolvedFavorites.length})`}
             </h1>
             <p className="favorite-subtitle">
               {isEn
@@ -136,6 +166,12 @@ export const FavoritePage: React.FC = () => {
                 : 'Animalele salvate de tine. Apasă pe inimă ca să le scoți din listă.'}
             </p>
           </header>
+
+          {removedToast && (
+            <div className="favorite-removed-toast" role="status">
+              {removedToast}
+            </div>
+          )}
 
           {!isCheckingSession && !user ? (
             <div className="favorite-empty-card">
@@ -182,42 +218,66 @@ export const FavoritePage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="favorite-cards-grid">
-              {resolvedFavorites.map((animal) => {
-                const resolvedImg =
-                  (typeof animal.imageUrl === 'string' &&
-                    animal.imageUrl.trim()) ||
-                  (typeof animal.image === 'string' && animal.image.trim()) ||
-                  dogIcon;
-                const isDistanceMode =
-                  Boolean(animal.isDistanceAdoption) ||
-                  Boolean(
-                    animal.adoptionType?.toLowerCase().includes('distanta')
-                  );
+            <div className="favorite-carousel-wrapper">
+              {resolvedFavorites.length > 1 && (
+                <button
+                  type="button"
+                  className="favorite-mobile-arrow left"
+                  onClick={() => handleCarouselScroll('left')}
+                  aria-label={isEn ? 'Previous' : 'Anterior'}
+                >
+                  ‹
+                </button>
+              )}
 
-                return (
-                  <div
-                    key={resolveFavoriteAnimalId(animal)}
-                    className="favorite-card-wrapper"
-                    onClick={() => handleCardClick(animal)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <AnimalCard
-                      animal={
-                        {
-                          ...animal,
-                          age: animal.age ?? '1 an',
-                          size: animal.size ?? 'Medie',
-                          species: animal.species ?? 'Câine',
-                          imageUrl: resolvedImg,
-                          image: resolvedImg,
-                        } as any
-                      }
-                      isDistanceMode={isDistanceMode}
-                    />
-                  </div>
-                );
-              })}
+              <div className="favorite-cards-grid" ref={carouselTrackRef}>
+                {resolvedFavorites.map((animal) => {
+                  const resolvedImg =
+                    (typeof animal.imageUrl === 'string' &&
+                      animal.imageUrl.trim()) ||
+                    (typeof animal.image === 'string' && animal.image.trim()) ||
+                    dogIcon;
+                  const isDistanceMode =
+                    Boolean(animal.isDistanceAdoption) ||
+                    Boolean(
+                      animal.adoptionType?.toLowerCase().includes('distanta')
+                    );
+
+                  return (
+                    <div
+                      key={resolveFavoriteAnimalId(animal)}
+                      className="favorite-card-wrapper"
+                      onClick={() => handleCardClick(animal)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <AnimalCard
+                        animal={
+                          {
+                            ...animal,
+                            age: animal.age ?? '1 an',
+                            size: animal.size ?? 'Medie',
+                            species: animal.species ?? 'Câine',
+                            imageUrl: resolvedImg,
+                            image: resolvedImg,
+                          } as any
+                        }
+                        isDistanceMode={isDistanceMode}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {resolvedFavorites.length > 1 && (
+                <button
+                  type="button"
+                  className="favorite-mobile-arrow right"
+                  onClick={() => handleCarouselScroll('right')}
+                  aria-label={isEn ? 'Next' : 'Următor'}
+                >
+                  ›
+                </button>
+              )}
             </div>
           )}
         </main>
@@ -227,6 +287,7 @@ export const FavoritePage: React.FC = () => {
         <AnimalModal
           animal={selectedAnimal}
           onClose={() => setSelectedAnimal(null)}
+          source="favorite"
           isDistanceMode={
             Boolean(selectedAnimal.isDistanceAdoption) ||
             Boolean(

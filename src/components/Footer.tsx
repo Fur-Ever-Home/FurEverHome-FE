@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import logoIcon from '../assets/logo.png'; // Asigură-te că folosești calea corectă spre logo-ul tău
+import logoIcon from '../assets/logo.png';
 import './Footer.css';
 import { useLanguage } from '../useLanguage';
 import { translations } from '../translations';
@@ -10,7 +10,6 @@ export default function Footer() {
   return (
     <footer className="site-footer">
       <div className="footer-content">
-        {/* Partea stângă: Logo și descriere */}
         <div className="footer-brand">
           <div className="footer-logo-container">
             <img src={logoIcon} alt="FurEverHome Logo" className="footer-logo-icon" />
@@ -24,11 +23,13 @@ export default function Footer() {
           </a>
         </div>
 
-        {/* Partea dreaptă: Linkuri legale */}
         <div className="footer-links-column">
+          <Link to="/contact-centre" className="footer-link font-bold" onClick={() => window.scrollTo(0, 0)}>
+            {lang === 'en' ? 'Center & Shelter Contact' : 'Contact centre și adăposturi'}
+          </Link>
           <Link to="/informatii-legale" className="footer-link font-bold" onClick={() => window.scrollTo(0, 0)}>
-  {t.footerLegalTitle}
-</Link>
+            {t.footerLegalTitle}
+          </Link>
           <Link to="/politica-confidentialitate" className="footer-link">{t.footerPrivacy}</Link>
           <Link to="/politica-cookies" className="footer-link">{t.footerCookies}</Link>
           <Link to="/gdpr" className="footer-link">{t.footerGdpr}</Link>
@@ -37,7 +38,6 @@ export default function Footer() {
 
       <div className="footer-divider"></div>
 
-      {/* Partea de jos: Copyright */}
       <div className="footer-bottom">
         <p className="footer-copyright">
           {t.footerCopyright}

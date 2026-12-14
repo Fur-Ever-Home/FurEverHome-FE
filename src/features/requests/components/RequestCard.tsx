@@ -75,11 +75,19 @@ export const RequestCard: React.FC<RequestCardProps> = ({
   const initialLetter =
     (request.animalName || 'A').trim().charAt(0).toUpperCase() || 'A';
 
+  const isNotAdoptedFinalized =
+    request.status === 'completed' &&
+    /neadopt|fără adopție|fara adoptie|not adopted/i.test(request.reviewNote || '');
+
   const statusLabel = (() => {
     if (request.status === 'cancelled') return isEn ? 'Cancelled' : 'Anulată';
     if (request.status === 'rejected') return isEn ? 'Rejected' : 'Respinsă';
-    if (request.status === 'completed')
-      return isEn ? 'Completed' : 'Finalizată';
+    if (request.status === 'completed') {
+      if (isNotAdoptedFinalized) {
+        return isEn ? 'Completed - Not adopted' : 'Finalizată - Neadoptat';
+      }
+      return isEn ? 'Completed - Adopted' : 'Finalizată - Adoptat';
+    }
     if (request.status === 'approved') return isEn ? 'Approved' : 'Aprobat';
     return isEn ? 'In review' : 'În analiză';
   })();
@@ -88,7 +96,9 @@ export const RequestCard: React.FC<RequestCardProps> = ({
     request.status === 'cancelled' || request.status === 'rejected'
       ? 'is-cancelled'
       : request.status === 'completed'
-        ? 'is-completed'
+        ? isNotAdoptedFinalized
+          ? 'is-cancelled'
+          : 'is-completed'
         : request.status === 'approved'
           ? 'is-approved'
           : 'is-in-review';
@@ -127,7 +137,10 @@ export const RequestCard: React.FC<RequestCardProps> = ({
         <span className={`req-status-pill ${statusClass}`}>{statusLabel}</span>
       </div>
 
-      {!isHistory && <RequestStepper stage={request.stage} />}
+      <RequestStepper
+        stage={request.status === 'completed' ? 'completed' : request.stage}
+        status={request.status}
+      />
 
       <div className="req-actions-row">
         <button

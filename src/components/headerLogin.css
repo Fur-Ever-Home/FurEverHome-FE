@@ -505,14 +505,23 @@
     border-radius: 9999px !important;
     width: 100%;
     text-align: left;
-    color: #3f2c20;
+    color: #3f2c20 !important;
+    background-color: transparent;
     box-sizing: border-box;
     font-weight: 700;
     white-space: nowrap;
   }
 
-  .nav-menu.mobile-nav.open .nav-item.active {
-    background-color: #3a2618;
+  .nav-menu.mobile-nav.open .nav-item:hover,
+  .nav-menu.mobile-nav.open .nav-item:focus {
+    background-color: rgba(58, 38, 24, 0.08) !important;
+    color: #3f2c20 !important;
+  }
+
+  .nav-menu.mobile-nav.open .nav-item.active,
+  .nav-menu.mobile-nav.open .nav-item.active:hover,
+  .nav-menu.mobile-nav.open .nav-item.active:focus {
+    background-color: #3a2618 !important;
     color: #ffffff !important;
   }
 

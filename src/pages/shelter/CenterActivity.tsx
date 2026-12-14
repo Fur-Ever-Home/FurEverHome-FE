@@ -190,7 +190,7 @@ export function CenterDashboard({ t, data, locale, finishVisit, confirm, onRevie
                     t('Marchezi animalul ca disponibil?', 'Mark animal as available?'),
                     `${visit.applicant} · ${visit.animalName}`,
                     () => finishVisit(visit, false),
-                  )}>{t('Disponibil', 'Available')}</button>
+                  )}>{t('Neadoptat (Disponibil)', 'Not adopted (Available)')}</button>
                 </div>}
               </li>;
             })}
@@ -479,26 +479,29 @@ export function CenterCalendar({ t, data, locale, finishVisit, saveCalendar, con
                       type="button"
                       className="center-cal-finish-btn"
                       onClick={() => confirm(
-                        t('Finalizezi adopția?', 'Complete this adoption?'),
+                        t('Finalizează — Adoptat', 'Finalize — Adopted'),
                         t(
-                          `Adopția pentru ${visit.animalName} va fi finalizată, iar celelalte vizite pentru acest animal vor fi anulate.`,
-                          `The adoption of ${visit.animalName} will be completed and other visits for this animal will be cancelled.`
+                          `${visit.animalName} va fi marcat ca adoptat, iar cererea devine finalizată.`,
+                          `${visit.animalName} will be marked as adopted and the request completed.`
                         ),
                         () => finishVisit(visit, true),
                       )}
                     >
-                      {t('Finalizează adopția', 'Complete adoption')}
+                      {t('Finalizează · Adoptat', 'Finalize · Adopted')}
                     </button>
                     <button
                       type="button"
                       className="center-cal-cancel-btn"
                       onClick={() => confirm(
-                        t('Anulezi rezervarea?', 'Cancel this booking?'),
-                        `${visit.applicant} · ${visit.animalName} · ${formatDate(visit.date, locale)} ${visit.time}`,
+                        t('Finalizează — Neadoptat', 'Finalize — Not adopted'),
+                        t(
+                          `${visit.animalName} revine disponibil în catalog, iar utilizatorii care îl au la favorite vor fi notificați.`,
+                          `${visit.animalName} becomes available again and users who favorited it will be notified.`
+                        ),
                         () => finishVisit(visit, false),
                       )}
                     >
-                      {t('Anulează rezervarea', 'Cancel booking')}
+                      {t('Finalizează · Neadoptat', 'Finalize · Not adopted')}
                     </button>
                   </div>
                 )}
@@ -1068,6 +1071,7 @@ export function CenterDonations({
     </section>
   );
 }
+
 type ShelterReportBucket = {
   key: string;
   startDay: number | null;
@@ -1094,8 +1098,10 @@ type ShelterReportResponse = {
   speciesDistribution: ShelterReportSpecies[];
 };
 
-export function CenterReports({ t, locale }: DataProps) {
+export function CenterReports({ t, data, locale }: DataProps) {
   const [period, setPeriod] = useState<'month' | 'half' | 'year'>('half');
+  const [reportSplit, setReportSplit] = useState<'all' | 'adoptions' | 'donations'>('all');
+  const [speciesTab, setSpeciesTab] = useState<'adoptions' | 'donations'>('adoptions');
   const [report, setReport] = useState<ShelterReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -1160,20 +1166,71 @@ export function CenterReports({ t, locale }: DataProps) {
   const speciesMeta: Record<'dogs' | 'cats' | 'others', { label: string; color: string }> = {
     dogs: { label: t('Câini', 'Dogs'), color: '#3a2618' },
     cats: { label: t('Pisici', 'Cats'), color: '#c89143' },
-    others: { label: t('Iepuri, păsări și altele', 'Rabbits, birds & others'), color: '#4a7c44' },
+    others: { label: t('Altele', 'Others'), color: '#4a7c44' },
   };
 
-  const speciesDistribution = (report?.speciesDistribution ?? []).map((item) => ({
-    ...item,
-    label: speciesMeta[item.key]?.label ?? item.key,
-    color: speciesMeta[item.key]?.color ?? '#4a7c44',
-  }));
+  const computeSpeciesBreakdown = (mode: 'adoptions' | 'donations') => {
+    const filteredAnimals =
+      mode === 'donations'
+        ? data.animals.filter((a) => a.distance)
+        : data.animals.filter((a) => !a.distance);
+
+    const total = filteredAnimals.length;
+    if (total === 0) {
+      return (report?.speciesDistribution ?? []).map((item) => ({
+        ...item,
+        label: speciesMeta[item.key]?.label ?? item.key,
+        color: speciesMeta[item.key]?.color ?? '#4a7c44',
+      }));
+    }
+
+    let dogs = 0;
+    let cats = 0;
+    let others = 0;
+    for (const a of filteredAnimals) {
+      const sp = (a.species || '').toLowerCase();
+      if (sp.includes('cain') || sp.includes('câin') || sp.includes('dog')) dogs++;
+      else if (sp.includes('pis') || sp.includes('cat')) cats++;
+      else others++;
+    }
+
+    return [
+      { key: 'dogs' as const, label: speciesMeta.dogs.label, color: speciesMeta.dogs.color, count: dogs, percentage: Math.round((dogs / total) * 100) },
+      { key: 'cats' as const, label: speciesMeta.cats.label, color: speciesMeta.cats.color, count: cats, percentage: Math.round((cats / total) * 100) },
+      { key: 'others' as const, label: speciesMeta.others.label, color: speciesMeta.others.color, count: others, percentage: Math.round((others / total) * 100) },
+    ];
+  };
+
+  const speciesDistribution = computeSpeciesBreakdown(speciesTab);
+  const tabAnimalsCount = data.animals.filter((a) => (speciesTab === 'donations' ? a.distance : !a.distance)).length;
 
   const completedAdoptions = report?.completedAdoptions ?? 0;
   const approvalRate = report?.approvalRate ?? null;
   const averageDays = report?.averageDaysToAdoption ?? null;
   const totalDonations = Number(report?.totalDonations ?? 0);
-  const totalAnimals = report?.totalAnimals ?? 0;
+
+  const exportCsv = (type: 'adoptions' | 'donations') => {
+    const rows =
+      type === 'adoptions'
+        ? [
+            ['ID', 'Adoptator', 'Animal', 'Data', 'Ora', 'Status'],
+            ...data.requests.map((r) => [r.id, r.applicant, r.animalName, r.date, r.time, r.status]),
+          ]
+        : [
+            ['ID', 'Donator', 'Animal/Destinatie', 'Data', 'Suma (RON)'],
+            ...data.donations.map((d) => [d.id, d.donor, d.animalId || 'General', d.date, String(d.amount)]),
+          ];
+    const csvContent = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `raport-${type}-${period}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <section className="center-reports-page center-stack">
@@ -1184,22 +1241,48 @@ export function CenterReports({ t, locale }: DataProps) {
           <p>{t('Evoluția adopțiilor, rata de aprobare și structura animalelor din centru.', 'Adoption trends, approval rate and center catalog breakdown.')}</p>
         </div>
 
-        <div className="center-period-switch" role="group" aria-label={t('Selectează perioada', 'Select period')}>
-          {([
-            ['month', currentMonthLabel],
-            ['half', t('Ultimele 6 luni', 'Last 6 months')],
-            ['year', String(year)],
-          ] as const).map(([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              className={period === key ? 'center-period-btn active' : 'center-period-btn'}
-              aria-pressed={period === key}
-              onClick={() => setPeriod(key)}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="center-inline" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <div className="center-period-switch" role="group" aria-label={t('Split raport', 'Report split')}>
+            {([
+              ['all', t('Toate', 'All')],
+              ['adoptions', t('Adopții', 'Adoptions')],
+              ['donations', t('Donații', 'Donations')],
+            ] as const).map(([key, label]) => (
+              <button
+                type="button"
+                key={key}
+                className={reportSplit === key ? 'center-period-btn active' : 'center-period-btn'}
+                onClick={() => setReportSplit(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="center-period-switch" role="group" aria-label={t('Selectează perioada', 'Select period')}>
+            {([
+              ['month', currentMonthLabel],
+              ['half', t('Ultimele 6 luni', 'Last 6 months')],
+              ['year', String(year)],
+            ] as const).map(([key, label]) => (
+              <button
+                type="button"
+                key={key}
+                className={period === key ? 'center-period-btn active' : 'center-period-btn'}
+                aria-pressed={period === key}
+                onClick={() => setPeriod(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button type="button" className="center-ghost-pill" onClick={() => exportCsv('adoptions')}>
+            ↓ {t('Export Adopții', 'Export Adoptions')}
+          </button>
+          <button type="button" className="center-ghost-pill" onClick={() => exportCsv('donations')}>
+            ↓ {t('Export Donații', 'Export Donations')}
+          </button>
         </div>
       </div>
 
@@ -1212,49 +1295,73 @@ export function CenterReports({ t, locale }: DataProps) {
       <Metrics
         variant="donations"
         items={[
-          [t('Adopții finalizate', 'Completed adoptions'), loading ? '…' : completedAdoptions],
-          [t('Rată aprobare', 'Approval rate'), loading ? '…' : approvalRate === null ? '—' : `${approvalRate}%`],
-          [t('Timp mediu adopție', 'Average time to adoption'), loading ? '…' : averageDays === null ? '—' : `${averageDays} ${t('zile', 'days')}`],
-          [t('Total donații', 'Total donations'), loading ? '…' : money(totalDonations, locale)],
+          ...(reportSplit !== 'donations'
+            ? [
+                [t('Adopții finalizate', 'Completed adoptions'), loading ? '…' : completedAdoptions] as [string, string | number],
+                [t('Rată aprobare', 'Approval rate'), loading ? '…' : approvalRate === null ? '—' : `${approvalRate}%`] as [string, string | number],
+                [t('Timp mediu adopție', 'Average time to adoption'), loading ? '…' : averageDays === null ? '—' : `${averageDays} ${t('zile', 'days')}`] as [string, string | number],
+              ]
+            : []),
+          ...(reportSplit !== 'adoptions'
+            ? [[t('Total donații', 'Total donations'), loading ? '…' : money(totalDonations, locale)] as [string, string | number]]
+            : []),
         ]}
       />
 
       <div className="center-columns center-report-charts">
-        <section className="center-panel center-report-card">
-          <div className="center-inline center-between center-report-card-head">
-            <h2>{t('Adopții pe perioadă', 'Adoptions over time')}</h2>
-            <span className="center-report-range-badge">{rangeSubtitle}</span>
-          </div>
+        {reportSplit !== 'donations' && (
+          <section className="center-panel center-report-card">
+            <div className="center-inline center-between center-report-card-head">
+              <h2>{t('Adopții pe perioadă', 'Adoptions over time')}</h2>
+              <span className="center-report-range-badge">{rangeSubtitle}</span>
+            </div>
 
-          <ul className={period === 'year' ? 'center-chart center-chart-year' : 'center-chart'}>
-            {buckets.map(({ key, label, total }) => (
-              <li key={key}>
-                <span className={total > 0 ? 'center-chart-val' : 'center-chart-val zero'}>{total}</span>
-                <div
-                  aria-hidden="true"
-                  className={total > 0 ? 'center-chart-fill' : 'center-chart-fill empty'}
-                  style={{ height: total > 0 ? `${Math.max(14, (total / highest) * 115)}px` : '6px' }}
-                />
-                <span className="center-chart-lbl">{label}</span>
-              </li>
-            ))}
-          </ul>
+            <ul className={period === 'year' ? 'center-chart center-chart-year' : 'center-chart'}>
+              {buckets.map(({ key, label, total }) => (
+                <li key={key}>
+                  <span className={total > 0 ? 'center-chart-val' : 'center-chart-val zero'}>{total}</span>
+                  <div
+                    aria-hidden="true"
+                    className={total > 0 ? 'center-chart-fill' : 'center-chart-fill empty'}
+                    style={{ height: total > 0 ? `${Math.max(14, (total / highest) * 115)}px` : '6px' }}
+                  />
+                  <span className="center-chart-lbl">{label}</span>
+                </li>
+              ))}
+            </ul>
 
-          {!loading && completedAdoptions === 0 && (
-            <p className="center-report-hint">
-              {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
-            </p>
-          )}
-        </section>
+            {!loading && completedAdoptions === 0 && (
+              <p className="center-report-hint">
+                {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="center-panel center-report-card">
           <div className="center-inline center-between center-report-card-head">
             <h2>{t('Distribuție pe specii', 'Breakdown by species')}</h2>
-            {totalAnimals > 0 && (
-              <span className="center-report-range-badge">
-                {totalAnimals} {t('animale', 'animals')}
-              </span>
-            )}
+            <div className="center-inline" style={{ gap: '6px' }}>
+              <button
+                type="button"
+                className={speciesTab === 'adoptions' ? 'center-filter-pill active' : 'center-filter-pill'}
+                onClick={() => setSpeciesTab('adoptions')}
+              >
+                {t('Adopții', 'Adoptions')}
+              </button>
+              <button
+                type="button"
+                className={speciesTab === 'donations' ? 'center-filter-pill active' : 'center-filter-pill'}
+                onClick={() => setSpeciesTab('donations')}
+              >
+                {t('Donații', 'Donations')}
+              </button>
+              {tabAnimalsCount > 0 && (
+                <span className="center-report-range-badge">
+                  {tabAnimalsCount} {t('animale', 'animals')}
+                </span>
+              )}
+            </div>
           </div>
 
           {speciesDistribution.length > 0 ? (

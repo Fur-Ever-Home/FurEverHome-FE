@@ -562,7 +562,20 @@ export const DetaliiCererePage: React.FC = () => {
               <button
                 type="button"
                 className="detalii-outline-btn"
-                onClick={() => setSelectedAnimalForModal(animalModalData)}
+                onClick={() => {
+                  if (window.innerWidth <= 768) {
+                    navigate(`/animal/${encodeURIComponent(String(animalModalData.id))}`, {
+                      state: {
+                        animal: animalModalData,
+                        from: 'cereri',
+                        fromRequest: true,
+                        hideScheduleVisit: true,
+                      },
+                    });
+                  } else {
+                    setSelectedAnimalForModal(animalModalData);
+                  }
+                }}
               >
                 {isEn ? 'View animal profile' : 'Vezi profilul animalului'}
               </button>
@@ -673,6 +686,8 @@ export const DetaliiCererePage: React.FC = () => {
         <AnimalModal
           animal={selectedAnimalForModal as any}
           onClose={() => setSelectedAnimalForModal(null)}
+          source="cereri"
+          hideScheduleVisit
         />
       )}
 

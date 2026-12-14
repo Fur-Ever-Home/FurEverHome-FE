@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-/*import Header from '../components/Header';*/
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
 import { API_BASE_URL } from '../config';
@@ -72,11 +71,11 @@ export default function Colaborari() {
     };
   }, [t]);
 
-  // Formular Voluntar
   const [volData, setVolData] = useState({
     nume: '',
     telefon: '',
     email: '',
+    judet: '',
     activitate: '',
     disponibilitate: '',
     despreTine: '',
@@ -84,7 +83,6 @@ export default function Colaborari() {
   });
   const [volSubmitted, setVolSubmitted] = useState(false);
 
-  // Formular Donează
   const [selectedAmount, setSelectedAmount] = useState<number | 'custom'>(50);
   const [customAmount, setCustomAmount] = useState<string>('');
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
@@ -116,6 +114,7 @@ export default function Colaborari() {
   interface CentruOption {
     id: number;
     nume: string;
+    imagine?: string;
   }
   const [centre, setCentre] = useState<CentruOption[]>([]);
 
@@ -131,6 +130,7 @@ export default function Colaborari() {
             .map((c: any) => ({
               id: Number(c.id ?? c.idCentru ?? c.id_centru),
               nume: String(c.name ?? c.nume ?? c.numeCentru ?? '').trim(),
+              imagine: String(c.logo || c.imageUrl || c.imagine || c.poza || '').trim(),
             }))
             .filter((c) => c.id > 0 && c.nume);
           setCentre(mapped);
@@ -198,6 +198,7 @@ export default function Colaborari() {
           numeComplet: volData.nume.trim(),
           telefon: volData.telefon.trim(),
           email: volData.email.trim(),
+          judet: volData.judet.trim(),
           activitateDorita: volData.activitate,
           disponibilitate: volData.disponibilitate,
           despreTine: volData.despreTine.trim(),
@@ -244,6 +245,7 @@ export default function Colaborari() {
         donorEmail: donData.email.trim(),
         shelterId: idCentruSelectat,
         shelterName: shelterMatch.nume,
+        shelterImage: shelterMatch.imagine || '',
         rawAdapostValue: donData.adapost,
       },
     });
@@ -302,10 +304,7 @@ export default function Colaborari() {
 
   return (
     <div className="colaborari-page">
-      {/*<Header />*/}
-
       <main className="colaborari-container">
-        {/* ================= HERO SECTION ================= */}
         <section className="colab-hero">
           <div className="colab-hero-left">
             <span className="colab-hero-tag">{t.heroTag}</span>
@@ -354,7 +353,6 @@ export default function Colaborari() {
           </div>
         </section>
 
-        {/* ================= PARTENERII NOSTRI ================= */}
         <section className="colab-section">
           <h2 className="colab-section-title">{t.partnersTitle}</h2>
           <p className="colab-section-desc">{t.partnersDesc}</p>
@@ -375,7 +373,6 @@ export default function Colaborari() {
           </div>
         </section>
 
-        {/* ================= SPONSORII NOSTRI ================= */}
         <section className="colab-section">
           <h2 className="colab-section-title">{t.sponsorsTitle}</h2>
           <p className="colab-section-desc">{t.sponsorsDesc}</p>
@@ -403,13 +400,11 @@ export default function Colaborari() {
           </div>
         </section>
 
-        {/* ================= IMPLICA-TE (FORMULARE) ================= */}
         <section className="colab-section" id="sectiune-implicare">
           <h2 className="colab-section-title">{t.getInvolvedTitle}</h2>
           <p className="colab-section-desc">{t.getInvolvedDesc}</p>
 
           <div className="colab-forms-grid">
-            {/* Formular Devino Voluntar */}
             <div className="colab-form-card" id="formular-voluntar">
               <h3 className="colab-form-title">{t.volFormTitle}</h3>
               <p className="colab-form-subtitle">{t.volFormDesc}</p>
@@ -463,25 +458,48 @@ export default function Colaborari() {
                     </div>
                   </div>
 
-                  <div className="colab-form-group">
-                    <label className="colab-form-label" htmlFor="vol-email">
-                      {t.labelEmail}
-                    </label>
-                    <input
-                      id="vol-email"
-                      type="email"
-                      maxLength={120}
-                      className="colab-input"
-                      placeholder={t.placeholderEmail}
-                      value={volData.email}
-                      onChange={(e) =>
-                        setVolData({
-                          ...volData,
-                          email: sanitizeEmail(e.target.value),
-                        })
-                      }
-                      required
-                    />
+                  <div className="colab-form-row-2col">
+                    <div className="colab-form-group">
+                      <label className="colab-form-label" htmlFor="vol-email">
+                        {t.labelEmail}
+                      </label>
+                      <input
+                        id="vol-email"
+                        type="email"
+                        maxLength={120}
+                        className="colab-input"
+                        placeholder={t.placeholderEmail}
+                        value={volData.email}
+                        onChange={(e) =>
+                          setVolData({
+                            ...volData,
+                            email: sanitizeEmail(e.target.value),
+                          })
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div className="colab-form-group">
+                      <label className="colab-form-label" htmlFor="vol-judet">
+                        {lang === 'en' ? 'County' : 'Județ'}
+                      </label>
+                      <input
+                        id="vol-judet"
+                        type="text"
+                        maxLength={80}
+                        className="colab-input"
+                        placeholder={lang === 'en' ? 'e.g. Iași, Cluj, București' : 'ex: Iași, Cluj, București'}
+                        value={volData.judet}
+                        onChange={(e) =>
+                          setVolData({
+                            ...volData,
+                            judet: sanitizePersonName(e.target.value),
+                          })
+                        }
+                        required
+                      />
+                    </div>
                   </div>
 
                   <div className="colab-form-group">
@@ -581,7 +599,6 @@ export default function Colaborari() {
               )}
             </div>
 
-            {/* Formular Doneaza */}
             <div className="colab-form-card" id="formular-doneaza">
               <h3 className="colab-form-title">{t.donFormTitle}</h3>
               <p className="colab-form-subtitle">{t.donFormDesc}</p>
@@ -774,7 +791,6 @@ export default function Colaborari() {
           </div>
         </section>
 
-        {/* ================= CALLOUT BANNER ================= */}
         <section className="colab-bottom-banner">
           <h2 className="colab-banner-title">
             {t.bannerTitlePrefix}

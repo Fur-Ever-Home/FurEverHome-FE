@@ -50,7 +50,7 @@ interface Animal {
   noAllergies?: boolean;
 }
 
-type ActiveSummaryTab = 'physical' | 'distance';
+type ActiveSummaryTab = 'physical' | 'distance' | 'adopted';
 
 interface DistanceDonationItem {
   id: string;
@@ -360,16 +360,16 @@ export default function PanoulMeu() {
   const en = lang === 'en';
   const t = (ro: string, english: string) => (en ? english : ro);
   const p = panoulMeuTranslations[lang as keyof typeof panoulMeuTranslations] || panoulMeuTranslations.ro;
-  const { user, csrfToken } = useAuthSession();
+  const { user } = useAuthSession();
 
-  const {
-    activeRequests: contextActiveRequests,
-    cancelRequest: cancelRequestFromContext,
-    refreshRequests,
-  } = useRequests();
+  const requestsHook = useRequests() as any;
+  const contextActiveRequests: FeatureAdoptionRequestItem[] = requestsHook?.activeRequests || [];
+  const contextHistoryRequests: FeatureAdoptionRequestItem[] = requestsHook?.historyRequests || [];
+  const cancelRequestFromContext = requestsHook?.cancelRequest;
+  const refreshRequests = requestsHook?.refreshRequests;
 
   useEffect(() => {
-    refreshRequests();
+    refreshRequests?.();
   }, [refreshRequests]);
 
   const [animals, setAnimals] = useState<Animal[]>([]);
@@ -410,6 +410,10 @@ export default function PanoulMeu() {
     (req) => !String(req.id).startsWith('intent-visit-')
   );
 
+  const adoptedRequests: FeatureAdoptionRequestItem[] = contextHistoryRequests.filter(
+    (req) => req.status === 'completed'
+  );
+
   const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
     readStoredDonations()
   );
@@ -437,9 +441,7 @@ export default function PanoulMeu() {
         const pct = calculateProfileCompletion(merged, user.email);
         setProfileCompletion(pct);
       })
-      .catch(() => {
-        // păstrăm valoarea calculată local
-      });
+      .catch(() => {});
 
     return () => controller.abort();
   }, [user]);
@@ -958,6 +960,15 @@ export default function PanoulMeu() {
                 </span>
                 <span className="summary-tab-count">{distanceCount}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('adopted')}
+                className={`summary-tab-btn ${activeTab === 'adopted' ? 'is-active' : ''}`}
+              >
+                <span>{t('Animale adoptate', 'Adopted animals')}</span>
+                <span className="summary-tab-count">{adoptedRequests.length}</span>
+              </button>
             </div>
 
             {cancelBannerMessage && (
@@ -995,7 +1006,46 @@ export default function PanoulMeu() {
               </div>
             )}
 
-            {activeTab === 'physical' ? (
+            {activeTab === 'adopted' ? (
+              adoptedRequests.length > 0 ? (
+                <div className="requests-list-stack">
+                  {adoptedRequests.map((reqItem) => (
+                    <RequestCard
+                      key={reqItem.id}
+                      request={reqItem}
+                      onOpenDetails={handleOpenRequestDetails}
+                      onContactShelter={(item) =>
+                        setContactTarget({
+                          shelterName: item.shelterName,
+                          animalName: item.animalName,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="request-tracker-card request-empty-state">
+                  <h3 className="request-animal-name">
+                    {t('Nu ai încă animale adoptate.', 'You have no adopted animals yet.')}
+                  </h3>
+                  <p className="request-shelter-name">
+                    {t(
+                      'După ce o cerere de adopție este aprobată și finalizată de adăpost, animalul adoptat va apărea aici.',
+                      'Once an adoption request is approved and completed by the shelter, your adopted pet will appear here.'
+                    )}
+                  </p>
+                  <div className="request-empty-actions">
+                    <button
+                      type="button"
+                      onClick={() => handleGoToCatalog('fizica')}
+                      className="request-cta-btn"
+                    >
+                      {t('Explorează animalele din catalog', 'Explore animals in catalog')}
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : activeTab === 'physical' ? (
               hasExistingRequests || visitIntents.length > 0 ? (
                 <div className="requests-list-stack">
                   {existingRequests.map((reqItem) => (
@@ -1472,10 +1522,17 @@ export default function PanoulMeu() {
           </section>
 
           <section className="recommendations-section">
-            <div className="recommendations-header">
+            <div className="recommendations-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2 className="section-heading">{p.recommendationsTitle(city)}</h2>
               </div>
+              <button
+                type="button"
+                className="request-secondary-btn"
+                onClick={() => handleGoToCatalog()}
+              >
+                {t('Toate →', 'All →')}
+              </button>
             </div>
 
             <div className="recommendations-carousel-wrapper">
@@ -1556,7 +1613,11 @@ export default function PanoulMeu() {
       </div>
 
       {selectedAnimal && (
-        <AnimalModal animal={selectedAnimal} onClose={() => setSelectedAnimal(null)} />
+        <AnimalModal
+          animal={selectedAnimal}
+          source="panou"
+          onClose={() => setSelectedAnimal(null)}
+        />
       )}
 
       <CancelRequestModal

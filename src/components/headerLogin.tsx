@@ -138,7 +138,12 @@ export default function HeaderLogin() {
       signal: controller.signal,
     }).then((list) => {
       if (!controller.signal.aborted) {
-        setNotifications(list);
+        const sorted = [...list].sort((a, b) => {
+          const tA = (a as any).timestamp ? new Date((a as any).timestamp).getTime() : Number(a.remoteId || 0);
+          const tB = (b as any).timestamp ? new Date((b as any).timestamp).getTime() : Number(b.remoteId || 0);
+          return tB - tA;
+        });
+        setNotifications(sorted);
       }
     });
 
@@ -186,10 +191,22 @@ export default function HeaderLogin() {
       }).catch(() => {});
     }
 
+    const isDistanceNotif =
+      /distan|donat|susțin|sustin/i.test(`${item.title} ${item.description}`) ||
+      Boolean((item as any).isDistance);
+
     if (item.actionPath) {
       setNotificationsOpen(false);
       navigate(item.actionPath, {
         state: { ...(item.actionState || {}), from: 'header-notifications' },
+      });
+      return;
+    }
+
+    if (isDistanceNotif) {
+      setNotificationsOpen(false);
+      navigate('/adoptii-distanta', {
+        state: { initialTab: 'animals', from: 'header-notifications' },
       });
       return;
     }
@@ -567,12 +584,7 @@ export default function HeaderLogin() {
                             key={item.id}
                             className="notification-entry"
                             onClick={() => handleMarkSingleAsRead(item)}
-                            style={{
-                              cursor:
-                                item.actionPath || item.animalData || item.animalId
-                                  ? 'pointer'
-                                  : 'default',
-                            }}
+                            style={{ cursor: 'pointer' }}
                           >
                             <span className={`notification-dot ${item.unread ? 'is-active' : 'is-read'}`} />
                             <div className="notification-content">

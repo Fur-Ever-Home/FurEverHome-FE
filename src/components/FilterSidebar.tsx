@@ -128,6 +128,74 @@ const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
   );
 };
 
+interface SingleSelectDropdownProps {
+  placeholder: string;
+  options: MultiOption[];
+  value: string;
+  onChange: (nextValue: string) => void;
+}
+
+const SingleSelectDropdown: React.FC<SingleSelectDropdownProps> = ({
+  placeholder,
+  options,
+  value,
+  onChange,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
+  const selectedOption = options.find((opt) => opt.value === value);
+  const buttonText = selectedOption ? selectedOption.label : placeholder;
+
+  return (
+    <div className="multi-select-wrap" ref={containerRef}>
+      <button
+        type="button"
+        className={`filter-select multi-select-trigger ${value ? 'has-selection' : ''} ${isOpen ? 'is-open' : ''}`}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
+      >
+        <span className="multi-select-text">{buttonText}</span>
+      </button>
+
+      {isOpen && (
+        <div className="multi-select-menu" role="listbox">
+          {options.map((opt) => {
+            const isSelected = value === opt.value;
+            return (
+              <button
+                type="button"
+                key={opt.value}
+                className={`multi-select-option single-select-btn ${isSelected ? 'is-checked' : ''}`}
+                onClick={() => {
+                  onChange(isSelected ? '' : opt.value);
+                  setIsOpen(false);
+                }}
+              >
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   filters,
   onFilterChange,
@@ -211,6 +279,25 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     { value: 'timid', label: t.shy || 'Timid' },
   ];
 
+  const healthStateOptions: MultiOption[] = [
+    { value: 'sanatos', label: t.healthy || 'Sănătos' },
+    { value: 'necesita_ingrijiri', label: t.needsCare || 'Necesită îngrijiri' },
+  ];
+
+  const locationTypeOptions: MultiOption[] = (
+    availableLocationTypes.length > 0
+      ? availableLocationTypes
+      : ['Shelter', 'Foster']
+  ).map((locType) => ({
+    value: locType,
+    label:
+      locType === 'Shelter'
+        ? lang === 'en'
+          ? 'Shelter'
+          : 'Centru / Adăpost (Shelter)'
+        : locType,
+  }));
+
   const colorKeys =
     availableColors.length > 0
       ? availableColors
@@ -247,7 +334,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
   const renderFilterContent = () => (
     <div className="filter-body">
-      {/* TIP ADOPȚIE */}
       <div className="filter-group">
         <label className="filter-group-title">{t.adoptionType || 'TIP ADOPȚIE'}</label>
         <div className="pill-group">
@@ -275,7 +361,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         )}
       </div>
 
-      {/* INFO DE BAZĂ */}
       <div className="filter-group">
         <label className="filter-group-title">{t.basicInfo || 'INFO DE BAZĂ'}</label>
 
@@ -348,7 +433,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         </div>
       </div>
 
-      {/* DETALII ANIMAL */}
       <div className="filter-group">
         <label className="filter-group-title">{t.animalDetails || 'DETALII ANIMAL'}</label>
 
@@ -366,15 +450,12 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           onChange={(vals) => handleMultiSelectChange('temperament', vals)}
         />
 
-        <select
-          className="filter-select"
+        <SingleSelectDropdown
+          placeholder={t.healthState || 'Stare de sănătate'}
+          options={healthStateOptions}
           value={filters.healthState}
-          onChange={(e) => handleSelectChange('healthState', e.target.value)}
-        >
-          <option value="">{t.healthState || 'Stare de sănătate'}</option>
-          <option value="sanatos">{t.healthy || 'Sănătos'}</option>
-          <option value="necesita_ingrijiri">{t.needsCare || 'Necesită îngrijiri'}</option>
-        </select>
+          onChange={(val) => handleSelectChange('healthState', val)}
+        />
 
         <MultiSelectDropdown
           placeholder={t.color || 'Culoare'}
@@ -384,7 +465,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         />
       </div>
 
-      {/* LOCAȚIE */}
       <div className="filter-group">
         <label className="filter-group-title">{t.locationLabel || 'LOCAȚIE'}</label>
 
@@ -402,28 +482,14 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           onChange={(vals) => handleMultiSelectChange('shelter', vals)}
         />
 
-        <select
-          className="filter-select"
+        <SingleSelectDropdown
+          placeholder={t.locationTypeLabel || 'Locația animalului'}
+          options={locationTypeOptions}
           value={filters.locationType}
-          onChange={(e) => handleSelectChange('locationType', e.target.value)}
-        >
-          <option value="">{t.locationTypeLabel || 'Locația animalului'}</option>
-          {(availableLocationTypes.length > 0
-            ? availableLocationTypes
-            : ['Shelter', 'Foster']
-          ).map((locType) => (
-            <option key={locType} value={locType}>
-              {locType === 'Shelter'
-                ? lang === 'en'
-                  ? 'Shelter'
-                  : 'Centru / Adăpost (Shelter)'
-                : locType}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => handleSelectChange('locationType', val)}
+        />
       </div>
 
-      {/* COMPATIBILITATE & SĂNĂTATE */}
       <div className="filter-group">
         <label className="filter-group-title">{t.compatibilityHealth || 'COMPATIBILITATE & SĂNĂTATE'}</label>
 
@@ -576,10 +642,17 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           padding: 8px 12px;
           border-radius: 10px;
           font-size: 13.5px;
+          font-family: inherit;
           color: #3F2C20;
           cursor: pointer;
           user-select: none;
           transition: background-color 0.15s ease;
+        }
+        .multi-select-option.single-select-btn {
+          width: 100%;
+          border: none;
+          background: transparent;
+          text-align: left;
         }
         .multi-select-option:hover {
           background-color: #F6EFE6;

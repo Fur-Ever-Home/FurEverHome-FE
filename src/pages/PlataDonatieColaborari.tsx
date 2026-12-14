@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
@@ -15,6 +15,7 @@ interface DonationCheckoutState {
   donorEmail?: string;
   shelterId?: number | null;
   shelterName?: string;
+  shelterImage?: string;
   rawAdapostValue?: string;
 }
 
@@ -59,7 +60,25 @@ export default function PlataDonatieColaborari() {
     (incoming.shelterName || '').trim() ||
     (isEn ? 'Any partner shelter' : 'Oricare adăpost partener');
 
-  // Calcule transparente identice cu Colaborari.tsx
+  const [shelterPhoto, setShelterPhoto] = useState<string>(() => (incoming.shelterImage || '').trim());
+
+  useEffect(() => {
+    if (shelterPhoto || !shelterId) return;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/shelters`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list) => {
+        if (controller.signal.aborted || !Array.isArray(list)) return;
+        const found = list.find((s: any) => Number(s.id ?? s.idCentru ?? s.id_centru) === Number(shelterId));
+        if (found) {
+          const img = String(found.logo || found.imageUrl || found.imagine || found.poza || '').trim();
+          if (img) setShelterPhoto(img);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [shelterId, shelterPhoto]);
+
   const netopiaFee =
     totalAmount > 0 ? Math.round((totalAmount * 0.0119 + 0.3) * 100) / 100 : 0;
   const platformFee =
@@ -226,7 +245,6 @@ export default function PlataDonatieColaborari() {
           </div>
         ) : (
           <div className="pdc-grid">
-            {/* Coloana stângă: Finalizează donația */}
             <section className="pdc-card">
               <h1 className="pdc-title">
                 {isEn ? 'Complete your donation' : 'Finalizează donația'}
@@ -462,7 +480,6 @@ export default function PlataDonatieColaborari() {
               </form>
             </section>
 
-            {/* Coloana dreaptă: Rezumatul donației */}
             <aside className="pdc-summary-card">
               <div className="pdc-summary-header">
                 <h2 className="pdc-summary-title">
@@ -478,9 +495,25 @@ export default function PlataDonatieColaborari() {
               </div>
 
               <div className="pdc-shelter-box">
-                <div className="pdc-shelter-icon" aria-hidden="true">
-                  🏠
-                </div>
+                {shelterPhoto ? (
+                  <img
+                    src={shelterPhoto}
+                    alt={shelterName}
+                    onError={() => setShelterPhoto('')}
+                    style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      flexShrink: 0,
+                      border: '1px solid #DFCEB8',
+                    }}
+                  />
+                ) : (
+                  <div className="pdc-shelter-icon" aria-hidden="true">
+                    🏠
+                  </div>
+                )}
                 <div>
                   <span className="pdc-shelter-eyebrow">
                     {isEn ? 'SUPPORTED SHELTER' : 'ADĂPOST SPRIJINIT'}
