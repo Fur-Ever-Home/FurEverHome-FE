@@ -24,9 +24,6 @@ export default function Footer() {
         </div>
 
         <div className="footer-links-column">
-          <Link to="/contact-centre" className="footer-link font-bold" onClick={() => window.scrollTo(0, 0)}>
-            {lang === 'en' ? 'Center & Shelter Contact' : 'Contact centre și adăposturi'}
-          </Link>
           <Link to="/informatii-legale" className="footer-link font-bold" onClick={() => window.scrollTo(0, 0)}>
             {t.footerLegalTitle}
           </Link>

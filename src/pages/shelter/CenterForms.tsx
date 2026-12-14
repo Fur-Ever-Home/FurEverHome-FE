@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimalCard } from '../../components/AnimalCard';
 import AnimalModal from '../../components/AnimalModal';
 import PhonePrefixSelect from '../../components/PhonePrefixSelect';
@@ -237,7 +238,6 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
 
   return (
     <div className="center-stack center-profile-form">
-      {/* Card 1: Identitate și locație */}
       <form className="center-panel center-profile-card" id="identitate" onSubmit={(e) => handleSectionSubmit(e, 'identity')}>
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Identitate și locație', 'Identity and location')}</h2>
@@ -292,7 +292,6 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
         )}
       </form>
 
-      {/* Card 2: Contact și descriere */}
       <form className="center-panel center-profile-card" id="contact" onSubmit={(e) => handleSectionSubmit(e, 'contact')}>
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Contact și descriere', 'Contact and description')}</h2>
@@ -408,7 +407,6 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
         )}
       </form>
 
-      {/* Card 3: Date bancare și donații */}
       <form className="center-panel center-profile-card" id="cont-bancar" onSubmit={(e) => handleSectionSubmit(e, 'bank')}>
         <div className="center-inline center-between center-profile-card-head">
           <h2>{t('Date bancare și donații', 'Bank details and donations')}</h2>
@@ -453,6 +451,7 @@ export function CenterProfileForm({ t, profile, startEditing, onSave }: {
     </div>
   );
 }
+
 export function CenterScheduleForm({ t, schedule, singleDay = false, saving = false, onSave, onCancel }: {
   t: Translate; schedule: CenterSchedule; singleDay?: boolean; saving?: boolean;
   onSave: (schedule: CenterSchedule) => void | Promise<void>; onCancel?: () => void;
@@ -479,7 +478,7 @@ export function CenterScheduleForm({ t, schedule, singleDay = false, saving = fa
         <input required type="number" disabled={saving} min={1} max={100} value={draft.limit || ''}
           onChange={(event) => setDraft({ ...draft, limit: event.target.valueAsNumber || 0 })} />
       </label>
-     <label>{t('Durata unei vizite', 'Visit duration')}
+      <label>{t('Durata unei vizite', 'Visit duration')}
         <select
           disabled={saving}
           value={draft.duration === 90 ? 90 : 60}
@@ -530,6 +529,8 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
   onReorderPhotos?: (photos: string[]) => Promise<boolean>;
   onPreviewChange?: (open: boolean) => void;
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [draft, setDraft] = useState<CenterAnimal>(() => animal ?? ({
     id: crypto.randomUUID(), name: '', species: '', age: '', size: '', gender: '',
     description: '', descriptionEn: '', status: 'available', vaccinated: false, dewormed: false,
@@ -893,7 +894,31 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
               isDistanceMode={draft.distance}
               showFavorite={false}
               detailsLabel={t('Vezi detalii', 'View details')}
-              onViewDetails={() => togglePreview(true)}
+              onViewDetails={() => {
+                if (window.innerWidth <= 768) {
+                  const cleanId = String(previewAnimal.id).replace(/^catalog-/, '');
+                  const editTarget = animal ? animal.id : 'nou';
+                  const exactReturnUrl = `/panou-centru/animale?edit=${encodeURIComponent(editTarget)}${defaultDistance ? '&distanta=da' : ''}`;
+                  navigate(`/animal/${encodeURIComponent(cleanId)}`, {
+                    state: {
+                      animal: {
+                        ...previewAnimal,
+                        id: cleanId,
+                        sex: previewAnimal.gender || 'Femelă',
+                        location: centerName,
+                        locationType: previewAnimal.housing === 'foster' ? 'Foster' : 'Centru',
+                      },
+                      isDistanceMode: draft.distance,
+                      from: 'centru-edit',
+                      returnTo: exactReturnUrl,
+                      isCenterView: true,
+                      hideScheduleVisit: true,
+                    },
+                  });
+                } else {
+                  togglePreview(true);
+                }
+              }}
             />
           </div>
         </aside>
@@ -902,6 +927,10 @@ export function CenterAnimalForm({ t, animal, centerName, defaultDistance = fals
       {previewModalOpen && (
         <AnimalModal
           animal={previewAnimal as any}
+          source="centru"
+          isCenterView
+          hideScheduleVisit
+          isDistanceMode={draft.distance}
           onClose={() => togglePreview(false)}
         />
       )}

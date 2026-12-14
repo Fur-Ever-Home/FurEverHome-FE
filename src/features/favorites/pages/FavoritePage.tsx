@@ -22,11 +22,14 @@ export const FavoritePage: React.FC = () => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
   const { user, isCheckingSession } = useAuthSession();
-  const { favoriteIds, favoriteAnimals, isLoadingFavorites } = useFavorites();
+  const { favoriteIds, favoriteAnimals, isLoadingFavorites, toggleFavorite } = useFavorites();
 
   const [catalogAnimals, setCatalogAnimals] = useState<FavoriteAnimal[]>([]);
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
-  const [removedToast, setRemovedToast] = useState<string | null>(null);
+  const [removedToast, setRemovedToast] = useState<{
+    message: string;
+    animal: FavoriteAnimal;
+  } | null>(null);
   const prevFavoritesRef = useRef<FavoriteAnimal[]>([]);
   const carouselTrackRef = useRef<HTMLDivElement>(null);
 
@@ -81,18 +84,34 @@ export const FavoritePage: React.FC = () => {
     if (prevList.length > resolvedFavorites.length) {
       const currentIds = new Set(resolvedFavorites.map((a) => resolveFavoriteAnimalId(a)));
       const removed = prevList.find((a) => !currentIds.has(resolveFavoriteAnimalId(a)));
-      const name = removed?.name || (isEn ? 'The animal' : 'Animalul');
-      setRemovedToast(
-        isEn
-          ? `${name} was removed from your favorites.`
-          : `${name} a fost scos de la favorite.`
-      );
-      const timer = window.setTimeout(() => setRemovedToast(null), 3500);
-      prevFavoritesRef.current = resolvedFavorites;
-      return () => window.clearTimeout(timer);
+      if (removed) {
+        const name = removed.name || (isEn ? 'The animal' : 'Animalul');
+        setRemovedToast({
+          message: isEn
+            ? `${name} was removed from your favorites.`
+            : `${name} a fost scos de la favorite.`,
+          animal: removed,
+        });
+      }
     }
     prevFavoritesRef.current = resolvedFavorites;
   }, [resolvedFavorites, isEn]);
+
+  useEffect(() => {
+    if (!removedToast) return;
+    const timer = window.setTimeout(() => setRemovedToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [removedToast]);
+
+  const handleUndoRemove = async () => {
+    if (!removedToast) return;
+    const target = removedToast.animal;
+    setRemovedToast(null);
+    await toggleFavorite({
+      ...target,
+      id: resolveFavoriteAnimalId(target),
+    });
+  };
 
   const handleCarouselScroll = (direction: 'left' | 'right') => {
     if (!carouselTrackRef.current) return;
@@ -169,7 +188,14 @@ export const FavoritePage: React.FC = () => {
 
           {removedToast && (
             <div className="favorite-removed-toast" role="status">
-              {removedToast}
+              <span>{removedToast.message}</span>
+              <button
+                type="button"
+                className="favorite-undo-btn"
+                onClick={handleUndoRemove}
+              >
+                {isEn ? 'Undo' : 'Anulează (Undo)'}
+              </button>
             </div>
           )}
 

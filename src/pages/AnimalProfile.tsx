@@ -26,16 +26,26 @@ export default function AnimalProfile() {
   const [loading, setLoading] = useState(!stateAnimal);
 
   const fromPage = location.state?.from;
-  const isFromRequest = Boolean(location.state?.fromRequest || fromPage === 'cereri' || fromPage === 'requests');
+  const returnToPath: string | undefined = location.state?.returnTo;
+  const isFromRequest = Boolean(location.state?.fromRequest || fromPage === 'cereri' || fromPage === 'cereri-adoptie' || fromPage === 'requests');
   const isCenterView = Boolean(
     location.state?.isCenterView ||
       fromPage === 'centru' ||
+      fromPage === 'panou-centru' ||
+      (returnToPath && returnToPath.startsWith('/panou-centru')) ||
       user?.role === 'shelter'
   );
   const hideScheduleVisit = Boolean(location.state?.hideScheduleVisit || isFromRequest || isCenterView);
 
   const getBackLabel = () => {
     const isEn = lang === 'en';
+    if (returnToPath) {
+      if (returnToPath.includes('edit=')) return isEn ? 'Back to editing' : 'Înapoi la editare';
+      if (returnToPath.startsWith('/panou-centru/cereri')) return isEn ? 'Back to Requests' : 'Înapoi la Cereri';
+      if (returnToPath.startsWith('/panou-centru/donatii')) return isEn ? 'Back to Donations' : 'Înapoi la Donații';
+      if (returnToPath.startsWith('/panou-centru/animale')) return isEn ? 'Back to Animals' : 'Înapoi la Animale';
+      if (returnToPath.startsWith('/panou-centru')) return isEn ? 'Back to Center' : 'Înapoi la Centru';
+    }
     switch (fromPage) {
       case 'home':
         return isEn ? 'Back to Home' : 'Înapoi Acasă';
@@ -44,6 +54,7 @@ export default function AnimalProfile() {
       case 'dashboard':
         return isEn ? 'Back to Dashboard' : 'Înapoi la Panoul meu';
       case 'cereri':
+      case 'cereri-adoptie':
       case 'requests':
         return isEn ? 'Back to Requests' : 'Înapoi la Cereri';
       case 'favorite':
@@ -51,12 +62,18 @@ export default function AnimalProfile() {
         return isEn ? 'Back to Favorites' : 'Înapoi la Favorite';
       case 'adoptii-distanta':
         return isEn ? 'Back to Donations' : 'Înapoi la Donații';
+      case 'adaposturi':
+      case 'shelters':
+        return isEn ? 'Back to Shelters' : 'Înapoi la Adăposturi';
       case 'centru':
+      case 'panou-centru':
       case 'shelter':
         return isEn ? 'Back to Center' : 'Înapoi la Centru';
       case 'catalog':
       default:
-        return isEn ? 'Back to animals' : 'Înapoi la animale';
+        return isCenterView
+          ? (isEn ? 'Back to Center' : 'Înapoi la Centru')
+          : (isEn ? 'Back to animals' : 'Înapoi la animale');
     }
   };
 
@@ -100,8 +117,8 @@ export default function AnimalProfile() {
   );
 
   const handleGoBack = () => {
-    if (location.state?.returnTo) {
-      navigate(location.state.returnTo);
+    if (returnToPath) {
+      navigate(returnToPath);
       return;
     }
     switch (fromPage) {
@@ -114,6 +131,7 @@ export default function AnimalProfile() {
         navigate('/panoul-meu');
         break;
       case 'cereri':
+      case 'cereri-adoptie':
       case 'requests':
         navigate('/cereri-adoptie');
         break;
@@ -124,12 +142,21 @@ export default function AnimalProfile() {
       case 'adoptii-distanta':
         navigate('/adoptii-distanta');
         break;
+      case 'adaposturi':
+      case 'shelters':
+        navigate('/adaposturi');
+        break;
       case 'centru':
+      case 'panou-centru':
       case 'shelter':
-        navigate('/centru');
+        navigate('/panou-centru');
         break;
       default:
-        navigate(isDistanceMode ? '/catalog?tip=la_distanta' : '/catalog');
+        if (isCenterView) {
+          navigate('/panou-centru');
+        } else {
+          navigate(isDistanceMode ? '/catalog?tip=la_distanta' : '/catalog');
+        }
     }
   };
 

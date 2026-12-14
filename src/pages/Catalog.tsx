@@ -5,6 +5,7 @@ import FloatingBtn from '../components/floating-btn';
 import { AnimalCard } from '../components/AnimalCard';
 import { AnimalModal } from '../components/AnimalModal';
 import { useLanguage } from '../useLanguage';
+import { useRequests } from '../features/requests/context/RequestsContext';
 import { translations } from '../translations';
 import { API_BASE_URL } from '../config';
 import dogIcon from '../assets/dog-icon.svg';
@@ -128,6 +129,18 @@ export default function Catalog() {
 
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
+  const { activeRequests } = useRequests();
+
+  const activeRequestedAnimalIds = new Set(
+    (activeRequests || [])
+      .map((r) => String(r.animalId ?? '').replace(/^catalog-/, '').trim())
+      .filter(Boolean)
+  );
+  const activeRequestedAnimalNames = new Set(
+    (activeRequests || [])
+      .map((r) => String(r.animalName ?? '').trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [allAnimals, setAllAnimals] = useState<Animal[]>([]);
@@ -277,6 +290,15 @@ export default function Catalog() {
       animal.adoptionType?.toLowerCase().includes('distanta');
     const statusLower = (animal.status || '').trim().toLowerCase();
     if (statusLower.includes('adopt')) return false;
+
+    const cleanId = String(animal.id ?? animal.id_animal ?? '').replace(/^catalog-/, '').trim();
+    const cleanName = (animal.name || '').trim().toLowerCase();
+    if (
+      (cleanId && activeRequestedAnimalIds.has(cleanId)) ||
+      (cleanName && activeRequestedAnimalNames.has(cleanName))
+    ) {
+      return false;
+    }
 
     const matchesAdoptionType = isDistanceMode
       ? esteAnimalDistanta

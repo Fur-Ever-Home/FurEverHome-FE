@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimalModal } from '../../components/AnimalModal';
 import { centerPath, dateKey, formatDate, requestStatuses, type CenterAnimal, type CenterData, type Translate } from './centerData';
 
@@ -14,6 +14,7 @@ const money = (amount: number, locale: string) =>
   new Intl.NumberFormat(locale, { style: 'currency', currency: 'RON' }).format(amount);
 
 export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
+  const navigate = useNavigate();
   const [selectedModalAnimal, setSelectedModalAnimal] = useState<any | null>(null);
 
   const today = dateKey(new Date());
@@ -33,7 +34,7 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
     const pct = Number((animal as any).calculatedFundingPercent ?? (animal as any).fundingPercent ?? 0);
     const shelterName = data.profile.name || 'FurEverHome';
 
-    setSelectedModalAnimal({
+    const payload = {
       ...animal,
       id: Number(animal.id.replace(/^catalog-/, '')) || animal.id,
       sex: animal.gender || 'Femelă',
@@ -52,7 +53,15 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
       fundingPercent: pct,
       calculatedFundingPercent: pct,
       monthlyDonationTarget: animal.monthlyGoal,
-    });
+    };
+
+    if (window.innerWidth <= 768) {
+      navigate(`/animal/${encodeURIComponent(String(payload.id))}`, {
+        state: { animal: payload, isDistanceMode: Boolean(payload.isDistanceAdoption), from: 'centru', isCenterView: true, hideScheduleVisit: true },
+      });
+    } else {
+      setSelectedModalAnimal(payload);
+    }
   };
 
   const renderClickableAvatar = (animal: CenterAnimal | undefined, fallbackName: string) => {
@@ -240,6 +249,9 @@ export default function CentruDateVechi({ t, data, locale, onReview }: Props) {
       {selectedModalAnimal && (
         <AnimalModal
           animal={selectedModalAnimal}
+          source="centru"
+          isCenterView
+          hideScheduleVisit
           isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
           onClose={() => setSelectedModalAnimal(null)}
         />
