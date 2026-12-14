@@ -15,6 +15,14 @@ import {
 import './Colaborari.css';
 import './Colaborari.mobile.css';
 
+const ROMANIA_COUNTIES = [
+  'Alba', 'Arad', 'Argeș', 'Bacău', 'Bihor', 'Bistrița-Năsăud', 'Botoșani', 'Brașov', 'Brăila',
+  'București', 'Buzău', 'Caraș-Severin', 'Călărași', 'Cluj', 'Constanța', 'Covasna',
+  'Dâmbovița', 'Dolj', 'Galați', 'Giurgiu', 'Gorj', 'Harghita', 'Hunedoara', 'Ialomița', 'Iași',
+  'Ilfov', 'Maramureș', 'Mehedinți', 'Mureș', 'Neamț', 'Olt', 'Prahova', 'Satu Mare',
+  'Sălaj', 'Sibiu', 'Suceava', 'Teleorman', 'Timiș', 'Tulcea', 'Vaslui', 'Vâlcea', 'Vrancea',
+];
+
 export default function Colaborari() {
   const { lang } = useLanguage();
   const t = colaborariTranslations[lang] || colaborariTranslations.ro;
@@ -484,21 +492,27 @@ export default function Colaborari() {
                       <label className="colab-form-label" htmlFor="vol-judet">
                         {lang === 'en' ? 'County' : 'Județ'}
                       </label>
-                      <input
+                      <select
                         id="vol-judet"
-                        type="text"
-                        maxLength={80}
-                        className="colab-input"
-                        placeholder={lang === 'en' ? 'e.g. Iași, Cluj, București' : 'ex: Iași, Cluj, București'}
+                        className="colab-select"
                         value={volData.judet}
                         onChange={(e) =>
                           setVolData({
                             ...volData,
-                            judet: sanitizePersonName(e.target.value),
+                            judet: e.target.value,
                           })
                         }
                         required
-                      />
+                      >
+                        <option value="" disabled>
+                          {lang === 'en' ? 'Select a county' : 'Alege județul'}
+                        </option>
+                        {ROMANIA_COUNTIES.map((county) => (
+                          <option key={county} value={county}>
+                            {county}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 

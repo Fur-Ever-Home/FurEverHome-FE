@@ -619,8 +619,19 @@ function ProfileForm({
     }
   }
 
-  // Filtrează speciile de interes să arate doar Câini, Pisici și Altele
+  // Păstrează valoarea veche de județ dacă există și filtrează speciile de interes
   function normalizeFieldOptions(field: Field): Field {
+    if (field.key === 'cityCounty' && field.options) {
+      const currentVal = (draft.cityCounty || '').trim();
+      if (currentVal && !field.options.some(([val]) => val === currentVal)) {
+        return {
+          ...field,
+          options: [[currentVal, currentVal, currentVal], ...field.options],
+        };
+      }
+      return field;
+    }
+
     if (field.key !== 'speciesInterest' || !field.options) return field;
     const filtered = field.options.filter(([val]) =>
       [
