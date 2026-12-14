@@ -154,7 +154,7 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
     catalogReload.current = controller;
     void fetchCenterCatalog(user, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
       .then((catalog) => { if (!controller.signal.aborted) setAnimals(catalog.animals); })
-      .catch(() => { /* Keep the last catalog read while the user is in the portal. */ });
+      .catch(() => {});
     return () => controller.abort();
   }, [slug, user]);
 
@@ -223,7 +223,7 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
         headers: csrfToken ? { [CSRF_HEADER]: csrfToken } : {},
       });
       if (!result.ok && result.status !== 401) throw new Error();
-      try { localStorage.removeItem('fureverhome_auth_user_cache'); } catch { /* storage disabled */ }
+      try { localStorage.removeItem('fureverhome_auth_user_cache'); } catch {}
       await refreshSession();
       navigate('/', { replace: true });
     } catch {
@@ -491,7 +491,7 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
             onUpdate={(id) => setParams({ noutate: id })}
           />
         )}
-        {slug === 'rapoarte' && <CenterReports {...sectionProps} />}
+        {slug === 'rapoarte' && <CenterReports {...sectionProps} centerId={catalog.centerId} />}
         {slug === 'setari' && <>
           <div className="center-page-head">
             <div>
@@ -506,8 +506,14 @@ function CenterWorkspace({ user, catalog, catalogFailed, onRetry }: {
           )}
         </>}
       </main>
-      <footer className="center-footer"><span>FurEverHome · {t('Portal centru de adopție', 'Adoption center portal')}</span>
-        {data.profile.county && <span>{data.profile.county}</span>}
+      <footer className="center-footer">
+        <span>FurEverHome · {t('Portal centru de adopție', 'Adoption center portal')}</span>
+        <div className="center-inline" style={{ gap: '16px' }}>
+          <Link to="/contact-centre" style={{ color: '#8b5a28', fontWeight: 700, textDecoration: 'none' }}>
+            {t('Contact suport centre', 'Center support contact')}
+          </Link>
+          {data.profile.county && <span>{data.profile.county}</span>}
+        </div>
       </footer>
       <FloatingBtn />
       {confirmation && <CenterDialog title={confirmation.title} closeLabel={t('Închide', 'Close')} onClose={() => {

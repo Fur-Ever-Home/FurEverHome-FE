@@ -214,6 +214,16 @@
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(159, 45, 35, .25);
 }
+html, body, #root {
+  overflow-x: clip !important;
+}
+
+.site-header,
+.center-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
+}
 
 @media (max-width: 960px) {
   .center-header-inner {

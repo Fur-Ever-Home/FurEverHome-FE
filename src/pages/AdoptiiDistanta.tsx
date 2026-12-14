@@ -420,6 +420,7 @@ export default function AdoptiiDistanta() {
   const [detailDonation, setDetailDonation] = useState<DistanceDonationItem | null>(null);
   const [modalAnimal, setModalAnimal] = useState<any | null>(null);
   const [cardToDelete, setCardToDelete] = useState<SavedCardItem | null>(null);
+  const [recurringCardModalOpen, setRecurringCardModalOpen] = useState(false);
 
   const [stopTarget, setStopTarget] = useState<
     | { kind: 'donation'; item: DistanceDonationItem }
@@ -643,12 +644,7 @@ export default function AdoptiiDistanta() {
     setCardError('');
     setCardSuccess('');
     if (hasActiveRecurringDonations && (card.isPrimary || savedCards.length === 1)) {
-      setCardError(
-        t(
-          'Nu poți șterge acest card deoarece ai cel puțin o donație recurentă activă. Oprește mai întâi donația recurentă sau setează alt card ca principal.',
-          'You cannot delete this card while you have an active recurring donation. Stop the recurring donation first or set another card as primary.'
-        )
-      );
+      setRecurringCardModalOpen(true);
       return;
     }
     setCardToDelete(card);
@@ -1501,6 +1497,58 @@ export default function AdoptiiDistanta() {
           </div>
         );
       })()}
+
+      {recurringCardModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setRecurringCardModalOpen(false)}
+          className="ad-modal-backdrop"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="ad-modal-card">
+            <h3 className="ad-modal-title">
+              {t('Card asociat unei donații recurente', 'Card linked to a recurring donation')}
+            </h3>
+            <p className="ad-modal-desc">
+              {t(
+                'Ai o adopție la distanță / donație lunară activă pe acest card. Pentru a-l șterge, trebuie fie să oprești susținerea recurentă, fie să adaugi mai întâi un alt card principal.',
+                'You have an active monthly donation on this card. To delete it, either stop the recurring support or add another primary card first.'
+              )}
+            </p>
+            <div className="ad-modal-actions" style={{ flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="ad-secondary-pill-btn"
+                onClick={() => setRecurringCardModalOpen(false)}
+              >
+                {t('Închide', 'Close')}
+              </button>
+              <button
+                type="button"
+                className="ad-secondary-pill-btn"
+                onClick={() => {
+                  setRecurringCardModalOpen(false);
+                  const input = document.querySelector<HTMLInputElement>('.ad-card-inputs input');
+                  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  input?.focus();
+                }}
+              >
+                {t('+ Adaugă alt card', '+ Add another card')}
+              </button>
+              <button
+                type="button"
+                className="ad-gold-btn"
+                onClick={() => {
+                  setRecurringCardModalOpen(false);
+                  setActiveTab('animals');
+                }}
+              >
+                {t('Mergi la animale susținute', 'Go to supported animals')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {cardToDelete && (
         <div

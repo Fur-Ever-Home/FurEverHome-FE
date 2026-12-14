@@ -18,6 +18,7 @@ export interface UnifiedNotificationItem {
   animalData?: any;
   isRemote?: boolean;
   remoteId?: string;
+  sortTs?: number;
 }
 
 const READ_NOTIFS_KEY = 'fureverhome_read_notifications';
@@ -89,7 +90,70 @@ export async function fetchAllUserNotifications(options: {
   const animalsList = Array.isArray(allAnimals) ? allAnimals : [];
   const merged: UnifiedNotificationItem[] = [];
 
-  // 1. Cereri adopție fizică (în analiză / aprobată / respinsă-anulată / finalizată)
+  // 1. Notificări din backend (/api/notifications) — cele mai noi primele
+  if (Array.isArray(remoteNotifs)) {
+    for (const n of remoteNotifs) {
+      const remoteId = String(n.id);
+      const notifId = `api-${remoteId}`;
+      const rawAnimalId = n.animalId ?? n.animal_id;
+      const matchedAnimal =
+        rawAnimalId !== undefined && rawAnimalId !== null
+          ? animalsList.find(
+              (a) => String(a?.id ?? a?.id_animal ?? '') === String(rawAnimalId)
+            )
+          : null;
+
+      const titleLower = String(n.titlu ?? '').toLowerCase();
+      const category: NotificationCategory =
+        n.sursa === 'notificari_animale'
+          ? 'favorites'
+          : titleLower.includes('noutate') || titleLower.includes('dona')
+            ? 'distance'
+            : 'physical';
+
+      const statusTag =
+        category === 'favorites'
+          ? isEn ? 'Favorite' : 'Favorit'
+          : category === 'distance'
+            ? isEn ? 'Donor update' : 'Noutate donator'
+            : isEn ? 'Adoption' : 'Adopție';
+
+      const parsedTs = n.createdAt ? new Date(n.createdAt).getTime() : Number(remoteId) || 0;
+
+      merged.push({
+        id: notifId,
+        category,
+        title: n.titlu || (isEn ? 'Notification' : 'Notificare'),
+        description: n.mesaj || '',
+        timeLabel: n.createdAt ? String(n.createdAt).slice(0, 10) : (isEn ? 'Recent' : 'Recent'),
+        statusTag,
+        unread: !n.citita,
+        actionLabel:
+          matchedAnimal || rawAnimalId
+            ? (isEn ? 'View animal' : 'Vezi animal')
+            : category === 'distance'
+              ? (isEn ? 'View remote adoptions' : 'Vezi adopții la distanță')
+              : (isEn ? 'View requests' : 'Vezi cereri'),
+        actionPath:
+          matchedAnimal || rawAnimalId
+            ? undefined
+            : category === 'distance'
+              ? '/adoptii-distanta'
+              : '/cereri-adoptie',
+        actionState:
+          category === 'distance' && !matchedAnimal && !rawAnimalId
+            ? { initialTab: 'animals' }
+            : undefined,
+        animalId: rawAnimalId,
+        animalData: matchedAnimal,
+        isRemote: true,
+        remoteId,
+        sortTs: Number.isFinite(parsedTs) ? parsedTs : 0,
+      });
+    }
+  }
+
+  // 2. Cereri adopție fizică (în analiză / aprobată / respinsă-anulată / finalizată)
   if (Array.isArray(adoptionRequests)) {
     for (const req of adoptionRequests) {
       const reqId = String(req.id ?? req.idCerere ?? '');
@@ -114,6 +178,7 @@ export async function fetchAllUserNotifications(options: {
         '';
 
       const notifId = `req-${reqId}-${rawStatus}`;
+      const numReqId = Number(reqId) || 0;
 
       if (rawStatus === 'approved' || rawStatus === 'aprobat' || rawStatus === 'aprobata') {
         merged.push({
@@ -132,6 +197,7 @@ export async function fetchAllUserNotifications(options: {
           unread: !readIds.has(notifId),
           actionLabel: isEn ? 'View details' : 'Vezi detalii',
           actionPath: `/detalii-cerere/${encodeURIComponent(reqId)}`,
+          sortTs: numReqId,
         });
       } else if (
         rawStatus === 'rejected' ||
@@ -171,22 +237,39 @@ export async function fetchAllUserNotifications(options: {
           unread: !readIds.has(notifId),
           actionLabel: isEn ? 'View details' : 'Vezi detalii',
           actionPath: `/detalii-cerere/${encodeURIComponent(reqId)}`,
+          sortTs: numReqId,
         });
       } else if (rawStatus === 'completed' || rawStatus === 'finalizata') {
+        const isNotAdopted = /neadopt|fără adopție|fara adoptie|not adopted/i.test(reviewNote);
         merged.push({
           id: notifId,
           category: 'physical',
-          title: isEn
-            ? `Adoption completed — ${animalName}`
-            : `Adopție finalizată — ${animalName}`,
-          description: isEn
-            ? `Congratulations! The adoption process for ${animalName} (${shelterName}) is complete.`
-            : `Felicitări! Procesul de adopție pentru ${animalName} (${shelterName}) a fost finalizat.`,
+          title: isNotAdopted
+            ? isEn
+              ? `Completed - Not adopted — ${animalName}`
+              : `Finalizată - Neadoptat — ${animalName}`
+            : isEn
+              ? `Completed - Adopted — ${animalName}`
+              : `Finalizată - Adoptat — ${animalName}`,
+          description: isNotAdopted
+            ? isEn
+              ? `The adoption process for ${animalName} (${shelterName}) ended without adoption.`
+              : `Procesul de adopție pentru ${animalName} (${shelterName}) s-a încheiat fără adopție.`
+            : isEn
+              ? `Congratulations! The adoption process for ${animalName} (${shelterName}) is complete.`
+              : `Felicitări! Procesul de adopție pentru ${animalName} (${shelterName}) a fost finalizat.`,
           timeLabel: submittedDate || (isEn ? 'Completed' : 'Finalizată'),
-          statusTag: isEn ? 'Completed' : 'Finalizată',
+          statusTag: isNotAdopted
+            ? isEn
+              ? 'Completed - Not adopted'
+              : 'Finalizată - Neadoptat'
+            : isEn
+              ? 'Completed - Adopted'
+              : 'Finalizată - Adoptat',
           unread: !readIds.has(notifId),
           actionLabel: isEn ? 'View details' : 'Vezi detalii',
           actionPath: `/detalii-cerere/${encodeURIComponent(reqId)}`,
+          sortTs: numReqId,
         });
       } else {
         merged.push({
@@ -205,12 +288,13 @@ export async function fetchAllUserNotifications(options: {
           unread: !readIds.has(notifId),
           actionLabel: isEn ? 'View details' : 'Vezi detalii',
           actionPath: `/detalii-cerere/${encodeURIComponent(reqId)}`,
+          sortTs: numReqId,
         });
       }
     }
   }
 
-  // 2. Donații & adopții la distanță (confirmate, pe pauză, oprite sau nefinalizate)
+  // 3. Donații & adopții la distanță (toate duc la /adoptii-distanta)
   const completedDonations = readStoredDonations();
   for (const don of completedDonations) {
     const donId = String(don.id || don.receiptNumber || '');
@@ -238,6 +322,7 @@ export async function fetchAllUserNotifications(options: {
         unread: !readIds.has(notifId),
         actionLabel: isEn ? 'View history' : 'Vezi istoric',
         actionPath: '/adoptii-distanta',
+        actionState: { initialTab: 'history' },
       });
     } else if (status === 'paused') {
       merged.push({
@@ -253,7 +338,8 @@ export async function fetchAllUserNotifications(options: {
         statusTag: isEn ? 'Paused' : 'În pauză',
         unread: !readIds.has(notifId),
         actionLabel: isEn ? 'Manage' : 'Gestionează',
-        actionPath: '/detalii-donatie',
+        actionPath: '/adoptii-distanta',
+        actionState: { initialTab: 'animals' },
       });
     } else {
       merged.push({
@@ -277,7 +363,8 @@ export async function fetchAllUserNotifications(options: {
         statusTag: isEn ? 'Confirmed' : 'Confirmată',
         unread: !readIds.has(notifId),
         actionLabel: isEn ? 'View details' : 'Vezi detalii',
-        actionPath: '/detalii-donatie',
+        actionPath: '/adoptii-distanta',
+        actionState: { initialTab: 'animals' },
       });
     }
   }
@@ -308,62 +395,6 @@ export async function fetchAllUserNotifications(options: {
       },
     });
   });
-
-  // 3. Notificări din backend (/api/notifications)
-  if (Array.isArray(remoteNotifs)) {
-    for (const n of remoteNotifs) {
-      const remoteId = String(n.id);
-      const notifId = `api-${remoteId}`;
-      const rawAnimalId = n.animalId ?? n.animal_id;
-      const matchedAnimal =
-        rawAnimalId !== undefined && rawAnimalId !== null
-          ? animalsList.find(
-              (a) => String(a?.id ?? a?.id_animal ?? '') === String(rawAnimalId)
-            )
-          : null;
-
-      const titleLower = String(n.titlu ?? '').toLowerCase();
-      const category: NotificationCategory =
-        n.sursa === 'notificari_animale'
-          ? 'favorites'
-          : titleLower.includes('noutate') || titleLower.includes('dona')
-            ? 'distance'
-            : 'physical';
-
-      const statusTag =
-        category === 'favorites'
-          ? isEn ? 'Favorite' : 'Favorit'
-          : category === 'distance'
-            ? isEn ? 'Donor update' : 'Noutate donator'
-            : isEn ? 'Adoption' : 'Adopție';
-
-      merged.push({
-        id: notifId,
-        category,
-        title: n.titlu || (isEn ? 'Notification' : 'Notificare'),
-        description: n.mesaj || '',
-        timeLabel: n.createdAt ? String(n.createdAt).slice(0, 10) : (isEn ? 'Recent' : 'Recent'),
-        statusTag,
-        unread: !n.citita,
-        actionLabel:
-          matchedAnimal || rawAnimalId
-            ? (isEn ? 'View animal' : 'Vezi animal')
-            : category === 'distance'
-              ? (isEn ? 'View donations' : 'Vezi adopții la distanță')
-              : (isEn ? 'View requests' : 'Vezi cereri'),
-        actionPath:
-          matchedAnimal || rawAnimalId
-            ? undefined
-            : category === 'distance'
-              ? '/adoptii-distanta'
-              : '/cereri-adoptie',
-        animalId: rawAnimalId,
-        animalData: matchedAnimal,
-        isRemote: true,
-        remoteId,
-      });
-    }
-  }
 
   // 4. Verificare live: animale din Favorite care au status Rezervat / Adoptat
   const favIdSet = new Set(favoriteIds.filter(Boolean));
@@ -420,5 +451,5 @@ export async function fetchAllUserNotifications(options: {
     }
   }
 
-  return merged;
+  return merged.sort((a, b) => (b.sortTs ?? 0) - (a.sortTs ?? 0));
 }

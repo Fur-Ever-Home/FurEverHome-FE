@@ -1549,56 +1549,61 @@ export default function PanoulMeu() {
                 {loading ? (
                   <p>{t('Se încarcă...', 'Loading...')}</p>
                 ) : (
-                  animals.map((animal) => {
-                    const animalDataForModal = {
-                      ...animal,
-                      breed: animal.breed || 'Rasă comună',
-                      sex: animal.gender || 'Femelă',
-                      age: animal.age || '1 an',
-                      size: animal.size || 'Medie',
-                      temperament: animal.temperament || 'Jucăuș',
-                      color: animal.color || 'Portocaliu',
-                      location: animal.shelter || 'Centrul Casa lui Azor',
-                      locationType: 'Centru',
-                      status: animal.status || 'Disponibil',
-                      images:
-                        animal.images && animal.images.length > 0
-                          ? animal.images
-                          : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
-                      microchipped: animal.microchipped ?? true,
-                      petFriendly: animal.petFriendly ?? true,
-                      childFriendly: animal.childFriendly ?? false,
-                      noAllergies: animal.noAllergies ?? true,
-                    };
+                  animals
+                    .filter(
+                      (a) =>
+                        !submittedAnimalIds.has(String(a.id)) &&
+                        !submittedAnimalNames.has(String(a.name || '').trim().toLowerCase())
+                    )
+                    .map((animal) => {
+                      const animalDataForModal = {
+                        ...animal,
+                        breed: animal.breed || 'Rasă comună',
+                        sex: animal.gender || 'Femelă',
+                        age: animal.age || '1 an',
+                        size: animal.size || 'Medie',
+                        temperament: animal.temperament || 'Jucăuș',
+                        color: animal.color || 'Portocaliu',
+                        location: animal.shelter || 'Centrul Casa lui Azor',
+                        locationType: 'Centru',
+                        status: animal.status || 'Disponibil',
+                        images:
+                          animal.images && animal.images.length > 0
+                            ? animal.images
+                            : [animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon],
+                        microchipped: animal.microchipped ?? true,
+                        petFriendly: animal.petFriendly ?? true,
+                        childFriendly: animal.childFriendly ?? false,
+                        noAllergies: animal.noAllergies ?? true,
+                      };
 
-                    return (
-                      <div
-                        key={animal.id}
-                        className="rec-card-item"
-                        onClick={() => handleCardClick(animal.id, animalDataForModal)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <AnimalCard
-                          animal={
-                            {
-                              ...animal,
-                              imageUrl:
-                                animal.imageUrl && animal.imageUrl.trim() !== ''
-                                  ? animal.imageUrl
-                                  : dogIcon,
-                              image:
-                                animal.imageUrl && animal.imageUrl.trim() !== ''
-                                  ? animal.imageUrl
-                                  : dogIcon,
-                            } as any
-                          }
-                        />
-                      </div>
-                    );
-                  })
+                      return (
+                        <div
+                          key={animal.id}
+                          className="rec-card-item"
+                          onClick={() => handleCardClick(animal.id, animalDataForModal)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <AnimalCard
+                            animal={
+                              {
+                                ...animal,
+                                imageUrl:
+                                  animal.imageUrl && animal.imageUrl.trim() !== ''
+                                    ? animal.imageUrl
+                                    : dogIcon,
+                                image:
+                                  animal.imageUrl && animal.imageUrl.trim() !== ''
+                                    ? animal.imageUrl
+                                    : dogIcon,
+                              } as any
+                            }
+                          />
+                        </div>
+                      );
+                    })
                 )}
               </div>
-
               <button
                 type="button"
                 className="rec-arrow-btn rec-arrow-right dark"

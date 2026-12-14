@@ -119,18 +119,37 @@ export default function Notificari() {
     }
   };
 
+  const openAnimal = (rawAnimal: any) => {
+    const formatted = formatAnimalForModal(rawAnimal);
+    if (window.innerWidth <= 768 && formatted.id) {
+      navigate(`/animal/${encodeURIComponent(String(formatted.id))}`, {
+        state: { animal: formatted, from: 'notificari' },
+      });
+    } else {
+      setSelectedAnimalModal(formatted);
+    }
+  };
+
   const handleOpenNotification = (notif: UnifiedNotificationItem) => {
     markSingleRead(notif);
 
     if (notif.actionPath) {
-      navigate(notif.actionPath, {
-        state: { ...(notif.actionState || {}), from: 'notificari' },
+      const targetPath =
+        notif.actionPath === '/detalii-donatie' ? '/adoptii-distanta' : notif.actionPath;
+      navigate(targetPath, {
+        state: {
+          ...(notif.actionState || {}),
+          ...(targetPath === '/adoptii-distanta' && !notif.actionState?.initialTab
+            ? { initialTab: 'animals' }
+            : {}),
+          from: 'notificari',
+        },
       });
       return;
     }
 
     if (notif.animalData) {
-      setSelectedAnimalModal(formatAnimalForModal(notif.animalData));
+      openAnimal(notif.animalData);
       return;
     }
 
@@ -138,7 +157,7 @@ export default function Notificari() {
       fetch(`${API_BASE_URL}/api/animals/${encodeURIComponent(String(notif.animalId))}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data) setSelectedAnimalModal(formatAnimalForModal(data));
+          if (data) openAnimal(data);
         })
         .catch(() => {});
     }

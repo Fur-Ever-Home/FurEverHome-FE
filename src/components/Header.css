@@ -10,7 +10,8 @@
   border-bottom: 1px solid #e5dfd3;
   width: 100%;
   box-sizing: border-box;
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 1000;
 }
 
@@ -254,6 +255,16 @@
   height: 2px;
   background-color: #3F2C20;
   border-radius: 2px;
+}
+html, body, #root {
+  overflow-x: clip !important;
+}
+
+.site-header,
+.center-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
 }
 
 /* ========================================== */

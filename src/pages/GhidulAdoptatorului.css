@@ -1,3 +1,7 @@
+:root {
+  interpolate-size: allow-keywords;
+}
+
 .adopter-guide-page {
   background-color: #f9f5ee;
   color: #3b281e;
@@ -9,6 +13,15 @@
 .adopter-guide-container {
   max-width: 1120px;
   margin: 0 auto;
+}
+
+/* BUTTON ANIMATION DOWN */
+.adopter-guide-page button {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.adopter-guide-page button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* BREADCRUMB */
@@ -112,7 +125,6 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .ag-pill-btn--primary {
@@ -309,7 +321,6 @@
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease;
 }
 
 .ag-btn-dark:hover {
@@ -327,7 +338,6 @@
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .ag-btn-outline-wide:hover {
@@ -361,7 +371,6 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .ag-switch-btn.is-active {
@@ -466,7 +475,7 @@
 }
 
 .ag-dot-list li::before {
-  content: '?';
+  content: '•';
   position: absolute;
   left: 0;
   color: #c88a4b;
@@ -492,14 +501,13 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease;
 }
 
 .ag-btn-gold:hover {
   background-color: #b5793c;
 }
 
-/* 4. FAQ */
+/* 4. FAQ — SMOOTH HEIGHT AUTO (interpolate-size: allow-keywords) */
 .ag-faq-layout {
   display: grid;
   grid-template-columns: 0.85fr 1.25fr;
@@ -543,11 +551,13 @@
   background-color: #ffffff;
   border: 1px solid #ece3d5;
   border-radius: 16px;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  overflow: hidden;
 }
 
 .ag-faq-item.is-open {
   border-color: #d59d63;
+  box-shadow: 0 6px 20px rgba(59, 40, 30, 0.05);
 }
 
 .ag-faq-question {
@@ -566,6 +576,10 @@
   cursor: pointer;
 }
 
+.ag-faq-question:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
 .ag-faq-chevron {
   width: 30px;
   height: 30px;
@@ -576,6 +590,28 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease;
+}
+
+.ag-faq-item.is-open .ag-faq-chevron {
+  transform: rotate(180deg);
+  background-color: #3b281e;
+  color: #ffffff;
+}
+
+.ag-faq-answer-wrap {
+  interpolate-size: allow-keywords;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    height 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+}
+
+.ag-faq-answer-wrap.is-open {
+  height: auto;
+  opacity: 1;
 }
 
 .ag-faq-answer {
@@ -610,7 +646,6 @@
   color: #3b281e;
   border: 1px solid #e4d9c8;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .ag-species-btn.is-active {
@@ -777,6 +812,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
+  will-change: transform;
 }
 
 .ag-brand-card {

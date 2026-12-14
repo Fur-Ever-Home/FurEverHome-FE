@@ -86,7 +86,10 @@ const GhidulAdoptatorului: React.FC = () => {
   }, [userEmail]);
 
   const brandsCarouselRef = useRef<HTMLDivElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
   const [brandScrollProgress, setBrandScrollProgress] = useState(28);
+  const [rubberOffset, setRubberOffset] = useState(0);
+  const [isRubberRebounding, setIsRubberRebounding] = useState(false);
 
   const scrollToSection = (id: string, mode?: AdoptionMode) => {
     if (mode) {
@@ -141,6 +144,41 @@ const GhidulAdoptatorului: React.FC = () => {
     }
     const pct = 25 + (el.scrollLeft / maxScroll) * 75;
     setBrandScrollProgress(Math.min(100, Math.max(25, pct)));
+  };
+
+  const handleBrandsTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    setIsRubberRebounding(false);
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleBrandsTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const el = brandsCarouselRef.current;
+    const startX = touchStartXRef.current;
+    if (!el || startX === null) return;
+
+    const currentX = e.touches[0]?.clientX ?? startX;
+    const deltaX = currentX - startX;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+
+    const atStart = el.scrollLeft <= 1 && deltaX > 0;
+    const atEnd = el.scrollLeft >= maxScroll - 1 && deltaX < 0;
+
+    if (atStart || atEnd) {
+      // Rezistență rubber-band logaritmică (maxim ~42px)
+      const sign = deltaX > 0 ? 1 : -1;
+      const damped = sign * Math.min(42, Math.pow(Math.abs(deltaX), 0.65) * 1.4);
+      setRubberOffset(damped);
+    } else if (rubberOffset !== 0) {
+      setRubberOffset(0);
+    }
+  };
+
+  const handleBrandsTouchEnd = () => {
+    touchStartXRef.current = null;
+    if (rubberOffset !== 0) {
+      setIsRubberRebounding(true);
+      setRubberOffset(0);
+    }
   };
 
   const renderCategoryIcon = (icon: 'bag' | 'home' | 'calendar') => {
@@ -483,7 +521,7 @@ const GhidulAdoptatorului: React.FC = () => {
             )}
           </section>
 
-          {/* 4. ÎNTREBĂRI FRECVENTE (FAQ) */}
+          {/* 4. ÎNTREBĂRI FRECVENTE (FAQ) — SMOOTH HEIGHT AUTO */}
           <section id="intrebari-frecvente" className="ag-section ag-faq-layout">
             <div className="ag-faq-left">
               <span className="ag-kicker">{t.faqKicker}</span>
@@ -526,15 +564,16 @@ const GhidulAdoptatorului: React.FC = () => {
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         >
-                          {isOpen ? (
-                            <polyline points="18 15 12 9 6 15" />
-                          ) : (
-                            <polyline points="6 9 12 15 18 9" />
-                          )}
+                          <polyline points="6 9 12 15 18 9" />
                         </svg>
                       </span>
                     </button>
-                    {isOpen && <p className="ag-faq-answer">{item.answer}</p>}
+                    <div
+                      className={`ag-faq-answer-wrap ${isOpen ? 'is-open' : ''}`}
+                      aria-hidden={!isOpen}
+                    >
+                      <p className="ag-faq-answer">{item.answer}</p>
+                    </div>
                   </div>
                 );
               })}
@@ -629,7 +668,7 @@ const GhidulAdoptatorului: React.FC = () => {
             </div>
           </section>
 
-          {/* 6. BRANDURI PE CARE LE RECOMANDĂM */}
+          {/* 6. BRANDURI PE CARE LE RECOMANDĂM (RUBBER-BAND RESISTANCE) */}
           <section className="ag-section">
             <div className="ag-section-header">
               <h2 className="ag-brands-title">{t.brandsTitle}</h2>
@@ -640,6 +679,15 @@ const GhidulAdoptatorului: React.FC = () => {
               className="ag-brands-grid"
               ref={brandsCarouselRef}
               onScroll={handleBrandsScroll}
+              onTouchStart={handleBrandsTouchStart}
+              onTouchMove={handleBrandsTouchMove}
+              onTouchEnd={handleBrandsTouchEnd}
+              style={{
+                transform: rubberOffset !== 0 ? `translateX(${rubberOffset}px)` : undefined,
+                transition: isRubberRebounding
+                  ? 'transform 0.42s cubic-bezier(0.22, 1.35, 0.36, 1)'
+                  : 'none',
+              }}
             >
               {t.brandsList.map((brand: BrandItem) => (
                 <div key={brand.name} className="ag-brand-card">

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../../config';
 import { centerPath, dateKey, formatDate, getVisitHours, requestStatuses, type CenterAnimal, type CenterData, type CenterRequest, type Translate } from './centerData';
 import { CenterScheduleForm } from './CenterForms';
@@ -31,6 +31,8 @@ export function CenterEmpty({ title, detail, action, to }: {
 function RequestRows({ t, data, requests, locale, onReview }: {
   t: Translate; data: CenterData; requests: CenterRequest[]; locale: string; onReview: (id: string) => void;
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [selectedModalAnimal, setSelectedModalAnimal] = useState<any | null>(null);
 
   if (!requests.length) {
@@ -42,7 +44,21 @@ function RequestRows({ t, data, requests, locale, onReview }: {
   const openAnimalFromRequest = (matchedAnimal: CenterAnimal) => {
     const meta = matchedAnimal as CenterAnimalWithMeta;
     const pct = Number((meta as any).calculatedFundingPercent ?? (meta as any).fundingPercent ?? 0);
-    setSelectedModalAnimal(buildAnimalModalPayload(meta, data.profile.name || 'FurEverHome', pct));
+    const payload = buildAnimalModalPayload(meta, data.profile.name || 'FurEverHome', pct);
+    if (window.innerWidth <= 768) {
+      navigate(`/animal/${encodeURIComponent(String(payload.id))}`, {
+        state: {
+          animal: payload,
+          isDistanceMode: Boolean(payload.isDistanceAdoption),
+          from: 'centru',
+          returnTo: `${location.pathname}${location.search}`,
+          isCenterView: true,
+          hideScheduleVisit: true,
+        },
+      });
+    } else {
+      setSelectedModalAnimal(payload);
+    }
   };
 
   return <>
@@ -98,6 +114,9 @@ function RequestRows({ t, data, requests, locale, onReview }: {
     {selectedModalAnimal && (
       <AnimalModal
         animal={selectedModalAnimal}
+        source="centru"
+        isCenterView
+        hideScheduleVisit
         isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
         onClose={() => setSelectedModalAnimal(null)}
       />
@@ -125,7 +144,7 @@ export function CenterDashboard({ t, data, locale, finishVisit, confirm, onRevie
   return <>
     <section className="center-hero">
       {data.profile.county && <p>{data.profile.county} · {data.profile.city}</p>}
-      <h1>{active ? `${t('Bine ai revenit', 'Welcome back')}${data.profile.name ? ', ' + data.profile.name : ''}!` : t('Bine ai venit pe FurEverHome!', 'Welcome to FurEverHome!')}</h1>
+      <h1>{active ? `${t('Bine ai revenit', 'Welcome back')}${data.profile.name ? ', ' + data.profile.name : ''}!` : t('Bine ai revenit pe FurEverHome!', 'Welcome to FurEverHome!')}</h1>
       <Metrics items={[
         [t('Cereri în așteptare', 'Pending requests'), pending.length, '/cereri'],
         [t('Vizite azi', 'Visits today'), visits.filter((v) => v.visitStatus === 'confirmed').length, '/calendar'],
@@ -728,6 +747,8 @@ export function CenterDonations({
   centerId?: number;
   onUpdate: (id: string) => void;
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [filter, setFilter] = useState('all');
   const [stats, setStats] = useState<CenterDonationStats | null>(null);
   const [history, setHistory] = useState<CenterDonationHistory[]>([]);
@@ -809,7 +830,21 @@ export function CenterDonations({
 
   const openAnimalPopup = (animal: CenterAnimalWithMeta) => {
     const pct = getAnimalCoverage(animal);
-    setSelectedModalAnimal(buildAnimalModalPayload(animal, data.profile.name || 'FurEverHome', pct));
+    const payload = buildAnimalModalPayload(animal, data.profile.name || 'FurEverHome', pct);
+    if (window.innerWidth <= 768) {
+      navigate(`/animal/${encodeURIComponent(String(payload.id))}`, {
+        state: {
+          animal: payload,
+          isDistanceMode: Boolean(payload.isDistanceAdoption),
+          from: 'centru',
+          returnTo: `${location.pathname}${location.search}`,
+          isCenterView: true,
+          hideScheduleVisit: true,
+        },
+      });
+    } else {
+      setSelectedModalAnimal(payload);
+    }
   };
 
   return (
@@ -1064,6 +1099,9 @@ export function CenterDonations({
       {selectedModalAnimal && (
         <AnimalModal
           animal={selectedModalAnimal}
+          source="centru"
+          isCenterView
+          hideScheduleVisit
           isDistanceMode={Boolean(selectedModalAnimal.isDistanceAdoption)}
           onClose={() => setSelectedModalAnimal(null)}
         />
@@ -1098,11 +1136,12 @@ type ShelterReportResponse = {
   speciesDistribution: ShelterReportSpecies[];
 };
 
-export function CenterReports({ t, data, locale }: DataProps) {
+export function CenterReports({ t, data, locale, centerId }: DataProps & { centerId?: number }) {
   const [period, setPeriod] = useState<'month' | 'half' | 'year'>('half');
-  const [reportSplit, setReportSplit] = useState<'all' | 'adoptions' | 'donations'>('all');
+  const [chartTab, setChartTab] = useState<'adoptions' | 'donations'>('adoptions');
   const [speciesTab, setSpeciesTab] = useState<'adoptions' | 'donations'>('adoptions');
   const [report, setReport] = useState<ShelterReportResponse | null>(null);
+  const [apiDonations, setApiDonations] = useState<CenterDonationHistory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -1116,18 +1155,30 @@ export function CenterReports({ t, data, locale }: DataProps) {
     setLoading(true);
     setError(false);
 
-    fetch(`${API_BASE_URL}/api/shelter/me/reports?period=${period}`, {
+    const reportReq = fetch(`${API_BASE_URL}/api/shelter/me/reports?period=${period}`, {
       credentials: 'include',
       signal: controller.signal,
       cache: 'no-store',
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((payload: ShelterReportResponse) => {
+    }).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
+
+    const donationsReq = centerId
+      ? fetch(`${API_BASE_URL}/api/donatii/centru/${centerId}/istoric`, {
+          credentials: 'include',
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .catch(() => [])
+      : Promise.resolve([]);
+
+    Promise.all([reportReq, donationsReq])
+      .then(([payload, donationsList]: [ShelterReportResponse, CenterDonationHistory[]]) => {
         if (!controller.signal.aborted) {
           setReport(payload);
+          setApiDonations(Array.isArray(donationsList) ? donationsList : []);
           setLoading(false);
         }
       })
@@ -1139,19 +1190,51 @@ export function CenterReports({ t, data, locale }: DataProps) {
       });
 
     return () => controller.abort();
-  }, [period]);
+  }, [period, centerId]);
 
-  const buckets = (report?.buckets ?? []).map((b) => {
-    if (period === 'month' && b.startDay != null && b.endDay != null) {
-      return { key: b.key, label: `${b.startDay}–${b.endDay}`, total: b.total };
+  const effectiveDonations: CenterDonationHistory[] =
+    apiDonations.length > 0
+      ? apiDonations
+      : data.donations.map((d) => ({
+          id: d.id,
+          animalId: d.animalId || null,
+          donor: d.donor,
+          date: d.date,
+          destination: d.animalId || 'General',
+          amount: d.amount,
+          recurring: false,
+        }));
+
+  const rawBuckets = report?.buckets ?? [];
+  const buckets = rawBuckets.map((b) => {
+    const label =
+      period === 'month' && b.startDay != null && b.endDay != null
+        ? `${b.startDay}–${b.endDay}`
+        : (() => {
+            const d = new Date(b.year, b.month - 1, 1);
+            const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
+            return shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1);
+          })();
+
+    if (chartTab === 'adoptions') {
+      return { key: b.key, label, total: b.total };
     }
-    const d = new Date(b.year, b.month - 1, 1);
-    const shortMonth = d.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '');
-    return {
-      key: b.key,
-      label: shortMonth.charAt(0).toLocaleUpperCase(locale) + shortMonth.slice(1),
-      total: b.total,
-    };
+
+    const bucketDonationSum = effectiveDonations
+      .filter((don) => {
+        if (!don.date) return false;
+        const dYear = Number(don.date.slice(0, 4));
+        const dMonth = Number(don.date.slice(5, 7));
+        const dDay = Number(don.date.slice(8, 10));
+        if (dYear !== b.year || dMonth !== b.month) return false;
+        if (period === 'month' && b.startDay != null && b.endDay != null) {
+          return dDay >= b.startDay && dDay <= b.endDay;
+        }
+        return true;
+      })
+      .reduce((sum, don) => sum + (Number(don.amount) || 0), 0);
+
+    return { key: b.key, label, total: Math.round(bucketDonationSum) };
   });
 
   const highest = Math.max(1, ...buckets.map(({ total }) => total));
@@ -1204,9 +1287,30 @@ export function CenterReports({ t, data, locale }: DataProps) {
   const speciesDistribution = computeSpeciesBreakdown(speciesTab);
   const tabAnimalsCount = data.animals.filter((a) => (speciesTab === 'donations' ? a.distance : !a.distance)).length;
 
+  const completedRequests = data.requests.filter((r) => r.status === 'completed');
+
+  const computedAverageDays = (() => {
+    const diffs = completedRequests
+      .map((r) => {
+        const matchedAnimal = data.animals.find((a) => a.id === r.animalId || a.name === r.animalName);
+        const startRaw = r.submittedOn;
+        const endRaw = matchedAnimal?.adoptedOn || r.reviewedOn;
+        if (!startRaw || !endRaw) return null;
+        const startMs = new Date(startRaw).setHours(0, 0, 0, 0);
+        const endMs = new Date(endRaw).setHours(0, 0, 0, 0);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+        return Math.max(0, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+      })
+      .filter((v): v is number => v !== null);
+
+    if (diffs.length === 0) return report?.averageDaysToAdoption ?? null;
+    const sum = diffs.reduce((acc, d) => acc + d, 0);
+    return Math.round(sum / diffs.length);
+  })();
+
   const completedAdoptions = report?.completedAdoptions ?? 0;
   const approvalRate = report?.approvalRate ?? null;
-  const averageDays = report?.averageDaysToAdoption ?? null;
+  const averageDays = computedAverageDays;
   const totalDonations = Number(report?.totalDonations ?? 0);
 
   const exportCsv = (type: 'adoptions' | 'donations') => {
@@ -1217,8 +1321,8 @@ export function CenterReports({ t, data, locale }: DataProps) {
             ...data.requests.map((r) => [r.id, r.applicant, r.animalName, r.date, r.time, r.status]),
           ]
         : [
-            ['ID', 'Donator', 'Animal/Destinatie', 'Data', 'Suma (RON)'],
-            ...data.donations.map((d) => [d.id, d.donor, d.animalId || 'General', d.date, String(d.amount)]),
+            ['ID', 'Donator', 'Destinatie', 'Data', 'Suma (RON)'],
+            ...effectiveDonations.map((d) => [d.id, d.donor, d.destination, d.date.slice(0, 10), String(d.amount)]),
           ];
     const csvContent = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1232,6 +1336,18 @@ export function CenterReports({ t, data, locale }: DataProps) {
     URL.revokeObjectURL(url);
   };
 
+  const activeToggleStyle = {
+    backgroundColor: '#3a2618',
+    color: '#ffffff',
+    borderColor: '#3a2618',
+  };
+
+  const inactiveToggleStyle = {
+    backgroundColor: '#ffffff',
+    color: '#5c493b',
+    borderColor: '#e2d8c8',
+  };
+
   return (
     <section className="center-reports-page center-stack">
       <div className="center-page-head">
@@ -1241,48 +1357,22 @@ export function CenterReports({ t, data, locale }: DataProps) {
           <p>{t('Evoluția adopțiilor, rata de aprobare și structura animalelor din centru.', 'Adoption trends, approval rate and center catalog breakdown.')}</p>
         </div>
 
-        <div className="center-inline" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <div className="center-period-switch" role="group" aria-label={t('Split raport', 'Report split')}>
-            {([
-              ['all', t('Toate', 'All')],
-              ['adoptions', t('Adopții', 'Adoptions')],
-              ['donations', t('Donații', 'Donations')],
-            ] as const).map(([key, label]) => (
-              <button
-                type="button"
-                key={key}
-                className={reportSplit === key ? 'center-period-btn active' : 'center-period-btn'}
-                onClick={() => setReportSplit(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="center-period-switch" role="group" aria-label={t('Selectează perioada', 'Select period')}>
-            {([
-              ['month', currentMonthLabel],
-              ['half', t('Ultimele 6 luni', 'Last 6 months')],
-              ['year', String(year)],
-            ] as const).map(([key, label]) => (
-              <button
-                type="button"
-                key={key}
-                className={period === key ? 'center-period-btn active' : 'center-period-btn'}
-                aria-pressed={period === key}
-                onClick={() => setPeriod(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <button type="button" className="center-ghost-pill" onClick={() => exportCsv('adoptions')}>
-            ↓ {t('Export Adopții', 'Export Adoptions')}
-          </button>
-          <button type="button" className="center-ghost-pill" onClick={() => exportCsv('donations')}>
-            ↓ {t('Export Donații', 'Export Donations')}
-          </button>
+        <div className="center-period-switch" role="group" aria-label={t('Selectează perioada', 'Select period')}>
+          {([
+            ['month', currentMonthLabel],
+            ['half', t('Ultimele 6 luni', 'Last 6 months')],
+            ['year', String(year)],
+          ] as const).map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              className={period === key ? 'center-period-btn active' : 'center-period-btn'}
+              aria-pressed={period === key}
+              onClick={() => setPeriod(key)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -1295,48 +1385,85 @@ export function CenterReports({ t, data, locale }: DataProps) {
       <Metrics
         variant="donations"
         items={[
-          ...(reportSplit !== 'donations'
-            ? [
-                [t('Adopții finalizate', 'Completed adoptions'), loading ? '…' : completedAdoptions] as [string, string | number],
-                [t('Rată aprobare', 'Approval rate'), loading ? '…' : approvalRate === null ? '—' : `${approvalRate}%`] as [string, string | number],
-                [t('Timp mediu adopție', 'Average time to adoption'), loading ? '…' : averageDays === null ? '—' : `${averageDays} ${t('zile', 'days')}`] as [string, string | number],
-              ]
-            : []),
-          ...(reportSplit !== 'adoptions'
-            ? [[t('Total donații', 'Total donations'), loading ? '…' : money(totalDonations, locale)] as [string, string | number]]
-            : []),
+          [t('Adopții finalizate', 'Completed adoptions'), loading ? '…' : completedAdoptions],
+          [t('Rată aprobare', 'Approval rate'), loading ? '…' : approvalRate === null ? '—' : `${approvalRate}%`],
+          [t('Timp mediu adopție', 'Average time to adoption'), loading ? '…' : averageDays === null ? '—' : `${averageDays} ${t('zile', 'days')}`],
+          [t('Total donații', 'Total donations'), loading ? '…' : money(totalDonations, locale)],
         ]}
       />
 
       <div className="center-columns center-report-charts">
-        {reportSplit !== 'donations' && (
-          <section className="center-panel center-report-card">
-            <div className="center-inline center-between center-report-card-head">
-              <h2>{t('Adopții pe perioadă', 'Adoptions over time')}</h2>
-              <span className="center-report-range-badge">{rangeSubtitle}</span>
+        <section className="center-panel center-report-card">
+          <div className="center-inline center-between center-report-card-head">
+            <div className="center-inline" style={{ gap: '6px' }}>
+              <button
+                type="button"
+                className={chartTab === 'adoptions' ? 'center-filter-pill active' : 'center-filter-pill'}
+                style={chartTab === 'adoptions' ? activeToggleStyle : inactiveToggleStyle}
+                onClick={() => setChartTab('adoptions')}
+              >
+                {t('Adopții pe perioadă', 'Adoptions over time')}
+              </button>
+              <button
+                type="button"
+                className={chartTab === 'donations' ? 'center-filter-pill active' : 'center-filter-pill'}
+                style={chartTab === 'donations' ? activeToggleStyle : inactiveToggleStyle}
+                onClick={() => setChartTab('donations')}
+              >
+                {t('Donații pe perioadă', 'Donations over time')}
+              </button>
             </div>
 
-            <ul className={period === 'year' ? 'center-chart center-chart-year' : 'center-chart'}>
-              {buckets.map(({ key, label, total }) => (
-                <li key={key}>
-                  <span className={total > 0 ? 'center-chart-val' : 'center-chart-val zero'}>{total}</span>
-                  <div
-                    aria-hidden="true"
-                    className={total > 0 ? 'center-chart-fill' : 'center-chart-fill empty'}
-                    style={{ height: total > 0 ? `${Math.max(14, (total / highest) * 115)}px` : '6px' }}
-                  />
-                  <span className="center-chart-lbl">{label}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="center-inline" style={{ gap: '6px' }}>
+              <span className="center-report-range-badge">{rangeSubtitle}</span>
+              <button
+                type="button"
+                onClick={() => exportCsv(chartTab)}
+                title={chartTab === 'adoptions' ? t('Exportă adopțiile (CSV)', 'Export adoptions (CSV)') : t('Exportă donațiile (CSV)', 'Export donations (CSV)')}
+                aria-label={chartTab === 'adoptions' ? t('Exportă adopțiile', 'Export adoptions') : t('Exportă donațiile', 'Export donations')}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  padding: 0,
+                  borderRadius: '50%',
+                  border: '1px solid #ead1ad',
+                  backgroundColor: '#faeedc',
+                  color: '#a9671e',
+                  fontSize: '13px',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                ↓
+              </button>
+            </div>
+          </div>
 
-            {!loading && completedAdoptions === 0 && (
-              <p className="center-report-hint">
-                {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
-              </p>
-            )}
-          </section>
-        )}
+          <ul className={period === 'year' ? 'center-chart center-chart-year' : 'center-chart'}>
+            {buckets.map(({ key, label, total }) => (
+              <li key={key}>
+                <span className={total > 0 ? 'center-chart-val' : 'center-chart-val zero'}>
+                  {chartTab === 'donations' && total > 0 ? `${total}` : total}
+                </span>
+                <div
+                  aria-hidden="true"
+                  className={total > 0 ? 'center-chart-fill' : 'center-chart-fill empty'}
+                  style={{ height: total > 0 ? `${Math.max(14, (total / highest) * 115)}px` : '6px' }}
+                />
+                <span className="center-chart-lbl">{label}</span>
+              </li>
+            ))}
+          </ul>
+
+          {!loading && chartTab === 'adoptions' && completedAdoptions === 0 && (
+            <p className="center-report-hint">
+              {t('Nu există adopții finalizate în intervalul selectat.', 'There are no completed adoptions in the selected period.')}
+            </p>
+          )}
+        </section>
 
         <section className="center-panel center-report-card">
           <div className="center-inline center-between center-report-card-head">
@@ -1345,6 +1472,7 @@ export function CenterReports({ t, data, locale }: DataProps) {
               <button
                 type="button"
                 className={speciesTab === 'adoptions' ? 'center-filter-pill active' : 'center-filter-pill'}
+                style={speciesTab === 'adoptions' ? activeToggleStyle : inactiveToggleStyle}
                 onClick={() => setSpeciesTab('adoptions')}
               >
                 {t('Adopții', 'Adoptions')}
@@ -1352,6 +1480,7 @@ export function CenterReports({ t, data, locale }: DataProps) {
               <button
                 type="button"
                 className={speciesTab === 'donations' ? 'center-filter-pill active' : 'center-filter-pill'}
+                style={speciesTab === 'donations' ? activeToggleStyle : inactiveToggleStyle}
                 onClick={() => setSpeciesTab('donations')}
               >
                 {t('Donații', 'Donations')}
