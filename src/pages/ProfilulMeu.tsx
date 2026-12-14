@@ -46,7 +46,7 @@ const HOURS_ALONE_OPTIONS: { value: string; label: Localized }[] = [
   { value: '9', label: ['Peste 8 ore', 'Over 8 hours'] },
 ];
 
-const DAYS_PER_WEEK_OPTIONS = ['0', '1', '2', '3', '4', '5', '6', '7'] as const;
+const DAYS_PER_WEEK_OPTIONS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 
 function normalize(profile: AdopterProfile): AdopterProfile {
   const submitted = { ...profile };

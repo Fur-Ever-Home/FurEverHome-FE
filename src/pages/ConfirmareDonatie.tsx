@@ -65,78 +65,63 @@ export default function ConfirmareDonatie() {
       receiptNumber,
     };
   }, [location.state]);
+
   const hasSavedDonationRef = useRef(false);
+
   useEffect(() => {
-  if (!user) return;
+    if (!user) return;
+    const state = (location.state as ConfirmationState) || {};
+    if (!state.saveCard) return;
+    if (
+      !state.last4 ||
+      !/^\d{4}$/.test(state.last4) ||
+      !state.cardHolder ||
+      !state.expiryDate
+    ) return;
 
-  const state = (location.state as ConfirmationState) || {};
+    const storageKey = "fureverhome_saved_cards_list";
 
-  if (!state.saveCard) return;
+    try {
+      const raw = localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      const existingCards = Array.isArray(parsed) ? parsed : [];
 
-  if (
-    !state.last4 ||
-    !/^\d{4}$/.test(state.last4) ||
-    !state.cardHolder ||
-    !state.expiryDate
-  ) return;
+      const brand =
+        state.cardBrand?.toUpperCase() === "VISA"
+          ? "Visa"
+          : state.cardBrand?.toUpperCase() === "MASTERCARD"
+            ? "Mastercard"
+            : "Card";
 
-  const storageKey = "fureverhome_saved_cards_list";
+      const existingCard = existingCards.find(
+        (card: any) =>
+          card.last4 === state.last4 &&
+          card.brand === brand &&
+          card.expiry === state.expiryDate &&
+          card.holder === state.cardHolder
+      );
 
-  try {
-    const raw = localStorage.getItem(storageKey)
-      || sessionStorage.getItem(storageKey);
+      const newCard = {
+        id: existingCard?.id || crypto.randomUUID(),
+        brand,
+        last4: state.last4,
+        holder: state.cardHolder.trim().toUpperCase(),
+        expiry: state.expiryDate,
+        isDefault: existingCard?.isDefault ?? (existingCards.length === 0),
+      };
 
-    const parsed = raw ? JSON.parse(raw) : [];
-    const existingCards = Array.isArray(parsed) ? parsed : [];
+      const updatedCards = [
+        ...existingCards.filter((card: any) => card.id !== newCard.id),
+        newCard,
+      ];
 
-    const brand =
-      state.cardBrand?.toUpperCase() === "VISA"
-        ? "Visa"
-        : state.cardBrand?.toUpperCase() === "MASTERCARD"
-          ? "Mastercard"
-          : "Card";
-
-    const existingCard = existingCards.find(
-      (card: any) =>
-        card.last4 === state.last4 &&
-        card.brand === brand &&
-        card.expiry === state.expiryDate &&
-        card.holder === state.cardHolder
-    );
-
-    const newCard = {
-      id: existingCard?.id || crypto.randomUUID(),
-      brand,
-      last4: state.last4,
-      holder: state.cardHolder.trim().toUpperCase(),
-      expiry: state.expiryDate,
-      isDefault: existingCard?.isDefault
-        ?? (existingCards.length === 0),
-    };
-
-    const updatedCards = [
-      ...existingCards.filter(
-        (card: any) => card.id !== newCard.id
-      ),
-      newCard,
-    ];
-
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(updatedCards)
-    );
-
-    sessionStorage.setItem(
-      storageKey,
-      JSON.stringify(updatedCards)
-    );
-
-    window.dispatchEvent(new Event("storage"));
-
-  } catch (error) {
-    console.error("Eroare la salvarea cardului:", error);
-  }
-}, [user, location.state]);
+      localStorage.setItem(storageKey, JSON.stringify(updatedCards));
+      sessionStorage.setItem(storageKey, JSON.stringify(updatedCards));
+      window.dispatchEvent(new Event("storage"));
+    } catch (error) {
+      console.error("Eroare la salvarea cardului:", error);
+    }
+  }, [user, location.state]);
 
   useEffect(() => {
     if (!user || hasSavedDonationRef.current) return;
@@ -180,7 +165,7 @@ export default function ConfirmareDonatie() {
       .catch(() => {
         hasSavedDonationRef.current = false;
       });
-  }, [user, location.state, summary, userName]); 
+  }, [user, location.state, summary, userName]);
 
   if (!user) {
     return null;
@@ -203,9 +188,10 @@ export default function ConfirmareDonatie() {
   });
 
   const handleGoToDonationDetails = () => {
-    navigate("/detalii-donatie", {
+    navigate("/adoptii-distanta", {
       state: {
         from: "confirmare-donatie",
+        initialTab: "animals",
         latestDonation: buildDonationPayload(),
       },
     });

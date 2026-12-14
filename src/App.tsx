@@ -6,6 +6,7 @@ import Header from './components/Header';
 import HeaderLogin from './components/headerLogin.tsx';
 import './components/Header.css';
 import './components/headerLogin.css';
+import ContactCentre from './pages/ContactCentre';
 
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -104,6 +105,7 @@ export default function App() {
           <Route path="/plata-card/:id" element={<PlataCard />} />
           <Route path="/plata-donatie" element={<PlataDonatieColaborari />} />
           <Route path="/confirmare-donatie" element={<ConfirmareDonatie />} />
+          <Route path="/contact-centre" element={<ContactCentre/>} />
 
           {/* Rutele pentru paginile legale */}
           <Route path="/informatii-legale" element={<InformatiiLegale />} />

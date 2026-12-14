@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../config";
-/*Agnes*/
-/*import React, { useState } from "react";*/
 import { createPortal } from "react-dom";
 import { useLanguage } from "../useLanguage";
 import { useAuthSession } from "../useAuthSession";
@@ -14,7 +12,6 @@ import "./AnimalModal.css";
 import AuthRequiredModal from "./AuthRequiredModal";
 import dogIcon from "../assets/dog-icon.svg";
 
-// Importuri pentru iconițele din folderul assets
 import chipIcon from "../assets/chip.png";
 import clockIcon from "../assets/clock.png";
 import deparazitatIcon from "../assets/pill.png";
@@ -53,26 +50,33 @@ interface AnimalModalProps {
     petFriendly?: boolean;
     childFriendly?: boolean;
     noAllergies?: boolean;
-    /*Agnes*/
     descriptionRo?: string;
     descriptionEn?: string;
   };
   onClose: () => void;
   isDistanceMode?: boolean;
+  source?: "catalog" | "home" | "cereri" | "panou" | "favorite" | "centru" | "adoptii-distanta";
+  hideScheduleVisit?: boolean;
+  isCenterView?: boolean;
 }
 
-export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal, onClose, isDistanceMode }) => {
+export const AnimalModal: React.FC<AnimalModalProps> = ({
+  animal: initialAnimal,
+  onClose,
+  isDistanceMode,
+  source,
+  hideScheduleVisit: hideScheduleProp,
+  isCenterView: isCenterProp,
+}) => {
   const navigate = useNavigate();
   const { lang } = useLanguage();
   const t = translations[lang as keyof typeof translations] || translations.ro;
 
-  // [Agnes] Pastram numele "animal" pentru datele complete aduse din backend
   const [animal, setAnimal] = useState(initialAnimal);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
 
-  // [Agnes] La deschiderea pop-up-ului, aducem toate pozele, fisa medicala si descrierile RO/EN
   useEffect(() => {
     setAnimal(initialAnimal);
     setCurrentImageIndex(0);
@@ -95,9 +99,18 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
   const { user } = useAuthSession();
   const isLoggedIn = Boolean(user);
 
+  const isCenterMode = Boolean(
+    isCenterProp ||
+      source === "centru" ||
+      user?.role === "shelter"
+  );
+
+  const shouldHideSchedule = Boolean(
+    hideScheduleProp || source === "cereri" || isCenterMode
+  );
+
   if (!animal) return null;
 
-  // Preluăm lista de imagini (cu fallback la imageUrl/image dacă arrays lipsește)
   const imagesList: string[] =
     animal.images && animal.images.length > 0
       ? animal.images
@@ -138,7 +151,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
     setCurrentImageIndex((prev) => (prev - 1 + imagesList.length) % imagesList.length);
   };
 
-  // Funcție ajutătoare pentru traducerea speciei venite din baza de date
   const translateSpecies = (species: string) => {
     if (!species) return t.speciesOther || "Altele";
     const lower = species.toLowerCase();
@@ -249,7 +261,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
     onClose();
     navigate("/plata-card", {
       state: {
-        from: "catalog",
+        from: source || "catalog",
         animalId,
         animalName: animal.name,
         shelterName,
@@ -291,11 +303,13 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
     });
   };
 
+  const statusLower = (animal.status || "").toLowerCase();
+  const isReserved = statusLower.includes("rezerv") || statusLower.includes("reserv");
+  const isAdopted = statusLower.includes("adopt");
+
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-
-        {/* Buton X pentru MOBIL (Stânga sus) */}
         <button
           type="button"
           className="modal-close-btn mobile-only-left-close"
@@ -305,7 +319,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
           ✕
         </button>
 
-        {/* Buton X pentru DESKTOP (Dreapta sus) */}
         <button
           type="button"
           className="modal-close-btn desktop-only-close"
@@ -316,19 +329,19 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
         </button>
 
         <div className="modal-body-grid">
-          {/* COLOANA STÂNGA: Galeria foto */}
           <div className="modal-gallery-section">
             <div className="main-image-container">
-              {/* Inimioara de Favorite integrată peste poză */}
-              <div className="gallery-favorite-wrapper">
-                <FavoriteBtn
-                  animal={{
-                    ...animal,
-                    id: animal.id ?? (animal as { id_animal?: number | string }).id_animal ?? "",
-                  }}
-                  isLoggedIn={isLoggedIn}
-                />
-              </div>
+              {!isCenterMode && (
+                <div className="gallery-favorite-wrapper">
+                  <FavoriteBtn
+                    animal={{
+                      ...animal,
+                      id: animal.id ?? (animal as { id_animal?: number | string }).id_animal ?? "",
+                    }}
+                    isLoggedIn={isLoggedIn}
+                  />
+                </div>
+              )}
 
               {imagesList.length > 1 && (
                 <>
@@ -375,18 +388,28 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
             </div>
           </div>
 
-          {/* COLOANA DREAPTA: Detalii animăluț */}
           <div className="modal-details-section">
-
-            {/* Zona cu scroll pentru informații */}
             <div className="modal-details-scrollable">
               <h2 className="animal-name">{animal.name}</h2>
 
               {!isDistanceMode && (
-                <span className="status-badge available">
+                <span
+                  className={`status-badge ${isReserved ? "reserved" : isAdopted ? "adopted" : "available"}`}
+                  style={
+                    isReserved
+                      ? { backgroundColor: "#E67E22", color: "#fff" }
+                      : isAdopted
+                      ? { backgroundColor: "#7F8C8D", color: "#fff" }
+                      : undefined
+                  }
+                >
                   {lang?.toLowerCase() === "en"
-                    ? (animal.status?.toLowerCase().includes("rezerv") ? "Reserved" : animal.status?.toLowerCase().includes("adopt") ? "Adopted" : "Available")
-                    : (animal.status || "Disponibil")}
+                    ? isReserved
+                      ? "Reserved"
+                      : isAdopted
+                      ? "Adopted"
+                      : "Available"
+                    : animal.status || "Disponibil"}
                 </span>
               )}
 
@@ -398,7 +421,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
               </p>
 
               <div className="details-columns-container">
-                {/* Detalii cheie */}
                 <div className="details-group">
                   <h3>{t.keyDetails || "Detalii cheie"}</h3>
                   <ul>
@@ -429,7 +451,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
                   </ul>
                 </div>
 
-                {/* Sănătate & Compatibilitate */}
                 <div className="details-group">
                   <h3>{t.healthAndCompatibility || "Sănătate & Compatibilitate"}</h3>
                   <ul>
@@ -465,7 +486,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
                 </div>
               </div>
 
-              {/* SECȚIUNE NOUĂ: Descriere și informații extra pentru scroll */}
               <div className="animal-description-section" style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #e8e2d8" }}>
                 <h3 style={{ fontSize: "1.05rem", color: "#3F2C20", marginBottom: "8px" }}>
                   {lang?.toLowerCase() === "en" ? `${animal.name}'s Story` : `Povestea lui ${animal.name}`}
@@ -489,9 +509,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
               </div>
             </div>
 
-            {/* Secțiunea de butoane (fixă jos) */}
             <div className="modal-actions-container">
-
               {isDistanceMode ? (
                 <button
                   type="button"
@@ -509,7 +527,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
                   <span style={{ fontSize: "14px", lineHeight: 1 }}>🤍</span>
                   {lang === "en" ? "Donate" : "Donează"}
                 </button>
-              ) : (
+              ) : !shouldHideSchedule ? (
                 <button
                   type="button"
                   className="btn-schedule"
@@ -517,7 +535,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({ animal: initialAnimal,
                 >
                   {t.scheduleVisit || (lang === "en" ? "Schedule a visit" : "Programează o vizită")}
                 </button>
-              )}
+              ) : null}
 
               <button
                 type="button"

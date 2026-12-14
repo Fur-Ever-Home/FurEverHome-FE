@@ -346,7 +346,6 @@ export default function PlataCard() {
 
   const [dbAnimal, setDbAnimal] = useState<Record<string, any> | null>(null);
 
-  // Preluăm animalul din baza de date pentru necesarul lunar real, imagine și tip nevoie
   useEffect(() => {
     const controller = new AbortController();
     const numericId = String(initialAnimalInfo.id ?? "").trim();
@@ -492,14 +491,13 @@ export default function PlataCard() {
     ? selectedAccountCard.brand
     : detectCardBrand(cardNumber);
 
-  // Calcul progres necesar lunar (întotdeauna afișat cu suma exactă)
   const displayGoal = animalInfo.monthlyGoal > 0 ? animalInfo.monthlyGoal : 500;
-  const effectiveRaised =
-    animalInfo.monthlyRaised + (frequency === "monthly" ? activeAmount : 0);
+  const effectiveRaised = animalInfo.monthlyRaised + activeAmount;
   const goalPercentage = Math.min(
     100,
     Math.max(0, Math.round((effectiveRaised / displayGoal) * 100))
   );
+  const monthlyCommitmentDelta = frequency === "monthly" ? activeAmount : 0;
 
   const handleApplySavedCard = (card: AccountSavedCard) => {
     const prefix =
@@ -613,9 +611,7 @@ export default function PlataCard() {
         </header>
 
         <form className="plata-card-grid" onSubmit={handleConfirmPayment} noValidate>
-          {/* Coloana stângă: pașii 1, 2 și 3 */}
           <div className="plata-card-left">
-            {/* 1. Alege frecvența donației */}
             <section className="checkout-card-box">
               <h2 className="checkout-step-heading">1. Alege frecvența donației</h2>
 
@@ -654,7 +650,6 @@ export default function PlataCard() {
               </div>
             </section>
 
-            {/* 2. Alege suma */}
             <section className="checkout-card-box">
               <h2 className="checkout-step-heading">2. Alege suma</h2>
 
@@ -700,7 +695,6 @@ export default function PlataCard() {
               </div>
             </section>
 
-            {/* 3. Introduceți datele cardului bancar */}
             <section className="checkout-card-box">
               <div className="card-section-header">
                 <div>
@@ -740,7 +734,6 @@ export default function PlataCard() {
                 </button>
               </div>
 
-              {/* Lista de carduri salvate în cont dacă utilizatorul are mai multe */}
               {isCardPickerOpen && savedAccountCards.length > 0 && (
                 <div
                   style={{
@@ -937,7 +930,6 @@ export default function PlataCard() {
             </button>
           </div>
 
-          {/* Coloana dreaptă: cardul animalului și sumarul transparent */}
           <aside className="plata-card-right">
             <div className="animal-summary-card">
               <div className="animal-summary-photo-wrap">
@@ -957,7 +949,6 @@ export default function PlataCard() {
                 <h2 className="animal-summary-name">{animalInfo.name}</h2>
                 <p className="animal-summary-meta">{animalInfo.detailsLine}</p>
 
-                {/* Necesarul lunar întotdeauna vizibil */}
                 <div className="animal-goal-block">
                   <div className="animal-goal-labels">
                     <span>{goalPercentage}% din necesarul lunar</span>
@@ -991,6 +982,15 @@ export default function PlataCard() {
                   <span>Frecvență:</span>
                   <strong>
                     {frequency === "monthly" ? "Lunar (recurent)" : "O singură dată"}
+                  </strong>
+                </div>
+
+                <div className="summary-line-row">
+                  <span>Total lunar nou adăugat:</span>
+                  <strong>
+                    {monthlyCommitmentDelta > 0
+                      ? `+${monthlyCommitmentDelta} RON / lună`
+                      : "0 RON / lună (plată unică)"}
                   </strong>
                 </div>
 

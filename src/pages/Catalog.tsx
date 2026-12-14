@@ -275,6 +275,8 @@ export default function Catalog() {
     const esteAnimalDistanta =
       Boolean(animal.isDistanceAdoption) ||
       animal.adoptionType?.toLowerCase().includes('distanta');
+    const statusLower = (animal.status || '').trim().toLowerCase();
+    if (statusLower.includes('adopt')) return false;
 
     const matchesAdoptionType = isDistanceMode
       ? esteAnimalDistanta
@@ -430,18 +432,41 @@ export default function Catalog() {
           .catalog-header-row {
             display: none !important;
           }
+          .mobile-carousel-wrapper {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            position: relative !important;
+          }
           .mobile-arrow-btn {
-            display: none !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex-shrink: 0 !important;
+            width: 36px !important;
+            height: 36px !important;
+            border-radius: 50% !important;
+            border: 1px solid #DFCEB8 !important;
+            background: #FFFDF8 !important;
+            color: #3F2C20 !important;
+            font-size: 22px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+            z-index: 3 !important;
           }
           .mobile-cards-track {
             display: flex !important;
-            flex-direction: column !important;
-            gap: 20px !important;
-            overflow: visible !important;
+            flex-direction: row !important;
+            gap: 16px !important;
+            overflow-x: auto !important;
+            scroll-snap-type: x mandatory !important;
+            width: 100% !important;
+            padding: 4px 2px 12px !important;
           }
           .mobile-card-slide {
-            width: 100% !important;
-            max-width: 100% !important;
+            flex: 0 0 84% !important;
+            max-width: 320px !important;
+            scroll-snap-align: center !important;
           }
         }
 
@@ -573,12 +598,10 @@ export default function Catalog() {
               </button>
 
               <select
+                className="catalog-sort-select"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
-                style={{
-                  padding: '7px 14px', borderRadius: '20px', border: '1px solid #DFCEB8',
-                  backgroundColor: '#FFFDF8', color: '#3F2C20', fontSize: '12px', fontWeight: '500', cursor: 'pointer',
-                }}
+                style={{ fontSize: '12px' }}
               >
                 <option value="noi">{lang === 'en' ? 'Newest' : 'Cele mai noi'}</option>
                 <option value="vechi">{lang === 'en' ? 'Oldest' : 'Cele mai vechi'}</option>

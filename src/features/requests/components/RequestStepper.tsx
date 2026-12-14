@@ -3,17 +3,20 @@ import { useLanguage } from '../../../useLanguage';
 import type { RequestStageKey } from '../types/request.types';
 
 interface RequestStepperProps {
-  stage: RequestStageKey;
+  stage: RequestStageKey | 'completed';
+  status?: string;
 }
 
-export const RequestStepper: React.FC<RequestStepperProps> = ({ stage }) => {
+export const RequestStepper: React.FC<RequestStepperProps> = ({ stage, status }) => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
 
+  const isCompleted = status === 'completed' || stage === 'completed';
   const step1Done = true;
-  const step2Done = stage === 'approved';
-  const step2Current = stage === 'review';
-  const step3Done = stage === 'approved';
+  const step2Done = stage === 'approved' || isCompleted;
+  const step2Current = stage === 'review' && !isCompleted;
+  const step3Done = stage === 'approved' || isCompleted;
+  const step4Done = isCompleted;
 
   return (
     <div className="req-stepper">
@@ -51,6 +54,17 @@ export const RequestStepper: React.FC<RequestStepperProps> = ({ stage }) => {
         </span>
         <span className={`req-step-label ${step3Done ? 'is-active' : ''}`}>
           {isEn ? 'Approved' : 'Aprobat'}
+        </span>
+      </div>
+
+      <div className={`req-step-connector ${step4Done ? 'is-green' : ''}`} />
+
+      <div className="req-step-item">
+        <span className={`req-step-dot ${step4Done ? 'is-green' : ''}`}>
+          {step4Done ? '✓' : '4'}
+        </span>
+        <span className={`req-step-label ${step4Done ? 'is-active' : ''}`}>
+          {isEn ? 'Completed' : 'Finalizat'}
         </span>
       </div>
     </div>

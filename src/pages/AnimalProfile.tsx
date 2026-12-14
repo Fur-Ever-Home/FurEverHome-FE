@@ -26,8 +26,39 @@ export default function AnimalProfile() {
   const [loading, setLoading] = useState(!stateAnimal);
 
   const fromPage = location.state?.from;
-  const textInapoiRo = fromPage === 'home' ? 'Înapoi Acasă' : 'Înapoi la animale';
-  const textInapoiEn = fromPage === 'home' ? 'Back to Home' : 'Back to animals';
+  const isFromRequest = Boolean(location.state?.fromRequest || fromPage === 'cereri' || fromPage === 'requests');
+  const isCenterView = Boolean(
+    location.state?.isCenterView ||
+      fromPage === 'centru' ||
+      user?.role === 'shelter'
+  );
+  const hideScheduleVisit = Boolean(location.state?.hideScheduleVisit || isFromRequest || isCenterView);
+
+  const getBackLabel = () => {
+    const isEn = lang === 'en';
+    switch (fromPage) {
+      case 'home':
+        return isEn ? 'Back to Home' : 'Înapoi Acasă';
+      case 'panou':
+      case 'panoul-meu':
+      case 'dashboard':
+        return isEn ? 'Back to Dashboard' : 'Înapoi la Panoul meu';
+      case 'cereri':
+      case 'requests':
+        return isEn ? 'Back to Requests' : 'Înapoi la Cereri';
+      case 'favorite':
+      case 'favorites':
+        return isEn ? 'Back to Favorites' : 'Înapoi la Favorite';
+      case 'adoptii-distanta':
+        return isEn ? 'Back to Donations' : 'Înapoi la Donații';
+      case 'centru':
+      case 'shelter':
+        return isEn ? 'Back to Center' : 'Înapoi la Centru';
+      case 'catalog':
+      default:
+        return isEn ? 'Back to animals' : 'Înapoi la animale';
+    }
+  };
 
   useEffect(() => {
     setCurrentImageIndex(0);
@@ -69,10 +100,36 @@ export default function AnimalProfile() {
   );
 
   const handleGoBack = () => {
-    if (fromPage === 'home') {
-      navigate('/');
-    } else {
-      navigate(isDistanceMode ? '/catalog?tip=la_distanta' : '/catalog');
+    if (location.state?.returnTo) {
+      navigate(location.state.returnTo);
+      return;
+    }
+    switch (fromPage) {
+      case 'home':
+        navigate('/');
+        break;
+      case 'panou':
+      case 'panoul-meu':
+      case 'dashboard':
+        navigate('/panoul-meu');
+        break;
+      case 'cereri':
+      case 'requests':
+        navigate('/cereri-adoptie');
+        break;
+      case 'favorite':
+      case 'favorites':
+        navigate('/favorite');
+        break;
+      case 'adoptii-distanta':
+        navigate('/adoptii-distanta');
+        break;
+      case 'centru':
+      case 'shelter':
+        navigate('/centru');
+        break;
+      default:
+        navigate(isDistanceMode ? '/catalog?tip=la_distanta' : '/catalog');
     }
   };
 
@@ -283,6 +340,11 @@ export default function AnimalProfile() {
     });
   };
 
+  const statusLower = (rawAnimal.status || '').toLowerCase();
+  const isReserved = statusLower.includes('rezerv') || statusLower.includes('reserv');
+  const isAdopted = statusLower.includes('adopt');
+  const statusBadgeBg = isReserved ? '#E67E22' : isAdopted ? '#7F8C8D' : '#5c7d53';
+
   return (
     <div style={{ backgroundColor: '#FAF6F0', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <div style={{ maxWidth: '500px', margin: '0 auto', padding: '20px', width: '100%', boxSizing: 'border-box' }}>
@@ -299,7 +361,7 @@ export default function AnimalProfile() {
             padding: 0,
           }}
         >
-          ← {lang === 'en' ? textInapoiEn : textInapoiRo}
+          ← {getBackLabel()}
         </button>
 
         {loading && !animalName ? (
@@ -308,7 +370,6 @@ export default function AnimalProfile() {
           </p>
         ) : (
           <>
-            {/* Galerie Foto Principală */}
             <div
               style={{
                 position: 'relative',
@@ -325,17 +386,19 @@ export default function AnimalProfile() {
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
 
-              <div style={{ position: 'absolute', top: '12px', right: '12px', zIndex: 10 }}>
-                <FavoriteBtn
-                  animal={{
-                    ...rawAnimal,
-                    id: rawAnimal.id ?? rawAnimal.id_animal ?? id ?? '',
-                    name: animalName,
-                    imageUrl: getResolvedAnimalImage(),
-                  }}
-                  isLoggedIn={isLoggedIn}
-                />
-              </div>
+              {!isCenterView && (
+                <div style={{ position: 'absolute', top: '12px', right: '12px', zIndex: 10 }}>
+                  <FavoriteBtn
+                    animal={{
+                      ...rawAnimal,
+                      id: rawAnimal.id ?? rawAnimal.id_animal ?? id ?? '',
+                      name: animalName,
+                      imageUrl: getResolvedAnimalImage(),
+                    }}
+                    isLoggedIn={isLoggedIn}
+                  />
+                </div>
+              )}
 
               {imagesList.length > 1 && (
                 <>
@@ -413,7 +476,6 @@ export default function AnimalProfile() {
               )}
             </div>
 
-            {/* Miniaturile din baza de date */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', overflowX: 'auto' }}>
               {imagesList.map((imgUrl, idx) => (
                 <img
@@ -435,7 +497,6 @@ export default function AnimalProfile() {
               ))}
             </div>
 
-            {/* Nume și Status */}
             <h1
               style={{
                 fontSize: '32px',
@@ -451,7 +512,7 @@ export default function AnimalProfile() {
               <span
                 style={{
                   display: 'inline-block',
-                  backgroundColor: '#5c7d53',
+                  backgroundColor: statusBadgeBg,
                   color: '#fff',
                   padding: '4px 14px',
                   borderRadius: '16px',
@@ -461,9 +522,9 @@ export default function AnimalProfile() {
                 }}
               >
                 {lang?.toLowerCase() === 'en'
-                  ? rawAnimal.status?.toLowerCase().includes('rezerv')
+                  ? isReserved
                     ? 'Reserved'
-                    : rawAnimal.status?.toLowerCase().includes('adopt')
+                    : isAdopted
                     ? 'Adopted'
                     : 'Available'
                   : rawAnimal.status || 'Disponibil'}
@@ -477,7 +538,6 @@ export default function AnimalProfile() {
               <strong>{lang === 'en' ? 'Location type' : 'Tip locație'}:</strong> {shelterTypeDisplay}
             </p>
 
-            {/* Card Detalii cheie */}
             <div
               style={{
                 backgroundColor: '#FFFDF8',
@@ -539,7 +599,6 @@ export default function AnimalProfile() {
               </div>
             </div>
 
-            {/* Card Sănătate & Compatibilitate */}
             <div
               style={{
                 backgroundColor: '#FFFDF8',
@@ -593,7 +652,6 @@ export default function AnimalProfile() {
               </div>
             </div>
 
-            {/* Card Descriere */}
             <div
               style={{
                 backgroundColor: '#FFFDF8',
@@ -653,7 +711,6 @@ export default function AnimalProfile() {
               )}
             </div>
 
-            {/* Butoane de Jos */}
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '30px' }}>
               {isDistanceMode ? (
                 <button
@@ -679,7 +736,7 @@ export default function AnimalProfile() {
                   <span style={{ fontSize: '14px', lineHeight: 1 }}>🤍</span>
                   {lang === 'en' ? 'Donate' : 'Donează'}
                 </button>
-              ) : (
+              ) : !hideScheduleVisit ? (
                 <button
                   type="button"
                   onClick={handleProgrameazaVizitaClick}
@@ -702,7 +759,7 @@ export default function AnimalProfile() {
                 >
                   {lang === 'en' ? 'Schedule a visit' : 'Programează o vizită'}
                 </button>
-              )}
+              ) : null}
 
               <button
                 type="button"

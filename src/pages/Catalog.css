@@ -126,15 +126,20 @@
 }
 
 .catalog-sort-select {
-  padding: 8px 14px;
-  border-radius: 12px;
-  border: 1px solid #c89551;
-  background: #ffffff;
+  padding: 8px 34px 8px 14px;
+  border-radius: 20px;
+  border: 1px solid #DFCEB8;
+  background-color: #FFFDF8;
   cursor: pointer;
-  color: #333333;
+  color: #3F2C20;
   font-weight: 600;
   font-size: 0.9rem;
   outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233F2C20' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
   transition: border-color 0.2s;
 }
 

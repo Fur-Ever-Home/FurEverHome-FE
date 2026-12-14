@@ -150,7 +150,7 @@ export const FavoriteBtn: React.FC<FavoriteBtnProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               padding: '16px',
-              zIndex: 1300,
+              zIndex: 2147483647,
             }}
           >
             <div
