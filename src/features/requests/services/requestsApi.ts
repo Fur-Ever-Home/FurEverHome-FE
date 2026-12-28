@@ -308,9 +308,8 @@ export async function fetchShelterContactByName(
     };
   } catch {
     return fallback;
-  } 
+  }
 }
-
 
 export interface CreateAdoptionRequestPayload {
   animalId: string | number;
@@ -333,7 +332,13 @@ export interface CreateAdoptionRequestPayload {
 export async function createAdoptionRequestOnApi(
   payload: CreateAdoptionRequestPayload,
   csrfToken?: string | null
-): Promise<{ ok: boolean; item?: AdoptionRequestItem; status?: number }> {
+): Promise<{
+  ok: boolean;
+  item?: AdoptionRequestItem;
+  status?: number;
+  message?: string;
+  error?: string;
+}> {
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -349,9 +354,27 @@ export async function createAdoptionRequestOnApi(
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json().catch(() => null);
+    const rawText = await response.text().catch(() => '');
+    let data: any = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
+    }
+
     if (!response.ok) {
-      return { ok: false, status: response.status };
+      const serverMsg =
+        typeof data?.message === 'string'
+          ? data.message
+          : typeof data?.error === 'string'
+            ? data.error
+            : rawText;
+      return {
+        ok: false,
+        status: response.status,
+        message: serverMsg,
+        error: serverMsg,
+      };
     }
 
     return {

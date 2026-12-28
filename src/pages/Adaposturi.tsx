@@ -44,6 +44,7 @@ function locationOptions(shelters: Shelter[], field: 'county' | 'city'): string[
 function normalizeSearch(value: string): string {
   return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }
+
 function buildWhatsAppLink(phone: string | null): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, '');
@@ -58,7 +59,6 @@ export default function Adaposturi() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [totalAnimals, setTotalAnimals] = useState<number | 'loading' | 'error'>('loading');
 
   // Stări pentru filtre și căutare
   const [searchTerm, setSearchTerm] = useState('');
@@ -97,35 +97,19 @@ export default function Adaposturi() {
         if (!controller.signal.aborted) setLoading(false);
       });
 
-    fetch(`${API_BASE_URL}/api/animals/count`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data: { total?: unknown } | null = await response.json();
-        const total = data?.total;
-        if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) {
-          throw new Error('Totalul animalelor nu are un format valid.');
-        }
-        if (!controller.signal.aborted) setTotalAnimals(total);
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        console.error('Eroare la preluarea numărului total de animale:', error);
-        setTotalAnimals('error');
-      });
-
     return () => controller.abort();
   }, []);
 
   const toggleAnimalType = (type: AnimalCountKey) => {
     setSelectedAnimalTypes((prev) =>
-      prev.includes(type) 
-        ? prev.filter((item) => item !== type) 
-        : [...prev, type] 
+      prev.includes(type)
+        ? prev.filter((item) => item !== type)
+        : [...prev, type]
     );
   };
 
   const handleFlipCard = (shelterId: number) => {
-    setFlippedCards((prev) => 
+    setFlippedCards((prev) =>
       prev.includes(shelterId) ? prev.filter(id => id !== shelterId) : [...prev, shelterId]
     );
   };
@@ -152,6 +136,11 @@ export default function Adaposturi() {
       return matchesSearch && matchesCity && matchesAnimal;
     });
   }, [countyShelters, searchTerm, selectedCity, selectedAnimalTypes]);
+
+  const totalAnimals = useMemo(
+    () => shelters.reduce((total, shelter) => total + shelter.animalsCount, 0),
+    [shelters],
+  );
 
   const getAnimalCount = (shelter: Shelter) => selectedAnimalTypes.length === 0
     ? shelter.animalsCount
@@ -217,8 +206,8 @@ export default function Adaposturi() {
   return (
     <>
       <div className="adaposturi-page">
-       {/* <Header />*/}
-        
+        {/* <Header />*/}
+
         {/* Prima secțiune: Antet, Căutare, Filtre și Contor */}
         <section className="adaposturi-hero-section">
           <div className="adaposturi-header-text">
@@ -227,15 +216,15 @@ export default function Adaposturi() {
 
           <div className="adaposturi-filters-container">
             <div className="adaposturi-filters-top">
-              
+
               {/* Input căutare după nume */}
               <div className="adaposturi-search-wrapper">
-                <img 
-                  src={searchIconImg} 
+                <img
+                  src={searchIconImg}
                   alt=""
-                  className="search-icon-img" 
+                  className="search-icon-img"
                 />
-                <input 
+                <input
                   type="text"
                   placeholder={t.searchShelterPlaceholder}
                   aria-label={t.searchShelterPlaceholder}
@@ -245,7 +234,7 @@ export default function Adaposturi() {
               </div>
 
               {/* Dropdown Județ */}
-              <select 
+              <select
                 value={selectedCounty}
                 onChange={(e) => handleCountyChange(e.target.value)}
                 aria-label={t.filterCounty}
@@ -256,7 +245,7 @@ export default function Adaposturi() {
               </select>
 
               {/* Dropdown Oraș */}
-              <select 
+              <select
                 value={selectedCity}
                 onChange={(e) => setSelectedCity(e.target.value)}
                 aria-label={t.filterCity}
@@ -293,12 +282,14 @@ export default function Adaposturi() {
               </div>
 
               <div className="adaposturi-counter" role="status">
-                {typeof totalAnimals === 'number' ? (
+                {loading ? (
+                  <span>{t.totalAnimalsLoading}</span>
+                ) : loadError ? (
+                  <span>{t.totalAnimalsUnavailable}</span>
+                ) : (
                   <span className="adaposturi-total">
                     {t.totalAnimalsLabel} <strong>{totalAnimals.toLocaleString(lang === 'en' ? 'en' : 'ro')}</strong>
                   </span>
-                ) : (
-                  <span>{totalAnimals === 'loading' ? t.totalAnimalsLoading : t.totalAnimalsUnavailable}</span>
                 )}
                 {hasActiveFilters && !loading && !loadError && (
                   <span>{getCountText(t.animalsFoundCount, totalAnimalsFiltered)}</span>
@@ -310,7 +301,7 @@ export default function Adaposturi() {
 
         {/* Secțiunea Principală: Hartă + Carduri */}
         <section className="adaposturi-main-layout">
-          
+
           {loading || loadError ? mapPlaceholder : (
             <Suspense fallback={mapPlaceholder}>
               <ShelterMap shelters={filteredShelters} lang={lang} onShowShelter={showShelterCard} />
@@ -329,7 +320,7 @@ export default function Adaposturi() {
               filteredShelters.map((shelter) => {
                 const firstLetter = shelter.name ? shelter.name.charAt(0) : 'A';
                 const isFlipped = flippedCards.includes(shelter.id);
-                
+
                 const animalsText = animalTypes
                   .filter(({ key }) => shelter[key] > 0 &&
                     (selectedAnimalTypes.length === 0 || selectedAnimalTypes.includes(key)))
@@ -342,13 +333,13 @@ export default function Adaposturi() {
                   shelter: shelter.name,
                 });
                 const catalogUrl = `/catalog?${params}`;
-const whatsappUrl = buildWhatsAppLink(shelter.phone);
+                const whatsappUrl = buildWhatsAppLink(shelter.phone);
 
-const socialLinks = [
-  { key: 'instagram', icon: 'IG', label: t.instagramBtn, url: shelter.socialLinks.instagram },
-  { key: 'facebook', icon: 'f', label: t.facebookBtn, url: shelter.socialLinks.facebook },
-  { key: 'whatsapp', icon: 'WA', label: 'WhatsApp', url: whatsappUrl },
-].filter(({ url }) => url && /^https?:\/\//i.test(url));
+                const socialLinks = [
+                  { key: 'instagram', icon: 'IG', label: t.instagramBtn, url: shelter.socialLinks.instagram },
+                  { key: 'facebook', icon: 'f', label: t.facebookBtn, url: shelter.socialLinks.facebook },
+                  { key: 'whatsapp', icon: 'WA', label: 'WhatsApp', url: whatsappUrl },
+                ].filter(({ url }) => url && /^https?:\/\//i.test(url));
 
                 return (
                   <div
@@ -358,7 +349,7 @@ const socialLinks = [
                     tabIndex={-1}
                   >
                     <div className="shelter-card-inner">
-                      
+
                       {/* FAȚA CARDULUI */}
                       <div className="shelter-card shelter-card-front" inert={isFlipped}>
                         <div className="shelter-card-header">
@@ -401,7 +392,7 @@ const socialLinks = [
                           >
                             {t.viewAnimalsBtn}
                           </Link>
-                          <button 
+                          <button
                             className="btn-detalii"
                             onClick={() => handleFlipCard(shelter.id)}
                           >
@@ -417,7 +408,7 @@ const socialLinks = [
                           <div className="shelter-titles">
                             <h3>{shelter.name}</h3>
                           </div>
-                          <button 
+                          <button
                             className="btn-inapoi"
                             onClick={() => handleFlipCard(shelter.id)}
                           >
