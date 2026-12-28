@@ -112,8 +112,28 @@ function getAnimalAgeCategory(ageRaw?: string | number): string {
 export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const categorieParam = normalizeCategoryParam(searchParams.get('categorie'));
-  const tipParam = searchParams.get('tip');
+  const parseListParam = (...keys: string[]): string[] => {
+    for (const key of keys) {
+      const val = searchParams.get(key);
+      if (val && val.trim()) {
+        return val
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+    }
+    return [];
+  };
+
+  const parseBoolParam = (key: string): boolean => {
+    const val = (searchParams.get(key) || '').trim().toLowerCase();
+    return val === 'true' || val === '1' || val === 'da';
+  };
+
+  const rawSpeciesList = parseListParam('categorie', 'species', 'specie')
+    .map((s) => normalizeCategoryParam(s))
+    .filter(Boolean);
+  const tipParam = searchParams.get('tip') || searchParams.get('adoptionType');
   const stateAdoptionType = (location.state as { adoptionType?: string } | null)?.adoptionType;
   const rawAdoptionType = stateAdoptionType || tipParam || '';
   const initialAdoptionType =
@@ -122,6 +142,28 @@ export default function Catalog() {
       : rawAdoptionType === 'fizica'
         ? 'fizica'
         : '';
+
+  const buildFiltersFromUrl = (): FilterState => ({
+    ...initialFilterState,
+    adoptionType: initialAdoptionType,
+    species: rawSpeciesList,
+    gender: parseListParam('gender', 'sex'),
+    size: parseListParam('size', 'talie'),
+    ageGroup: parseListParam('ageGroup', 'varsta'),
+    temperament: parseListParam('temperament'),
+    healthState: searchParams.get('healthState')?.trim() || '',
+    color: parseListParam('color', 'culoare'),
+    county: parseListParam('county', 'judet', 'oras'),
+    shelter: parseListParam('shelter', 'adapost'),
+    locationType: searchParams.get('locationType')?.trim() || searchParams.get('locatie')?.trim() || '',
+    petFriendly: parseBoolParam('petFriendly'),
+    childFriendly: parseBoolParam('childFriendly'),
+    noAllergies: parseBoolParam('noAllergies'),
+    microchipped: parseBoolParam('microchipped'),
+    vaccinated: parseBoolParam('vaccinated'),
+    sterilized: parseBoolParam('sterilized'),
+    dewormed: parseBoolParam('dewormed'),
+  });
 
   const shelterIdParam = searchParams.get('shelterId');
   const shelterId = shelterIdParam && /^[1-9]\d*$/.test(shelterIdParam) ? shelterIdParam : '';
@@ -149,11 +191,7 @@ export default function Catalog() {
   const [sortOrder, setSortOrder] = useState('noi');
   const [requestVersion, setRequestVersion] = useState(0);
 
-  const [filters, setFilters] = useState<FilterState>({
-    ...initialFilterState,
-    adoptionType: initialAdoptionType,
-    species: categorieParam ? [categorieParam] : [],
-  });
+  const [filters, setFilters] = useState<FilterState>(() => buildFiltersFromUrl());
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
   const mobileTrackRef = useRef<HTMLDivElement>(null);
@@ -164,16 +202,8 @@ export default function Catalog() {
 
     const queryParams = new URLSearchParams();
     if (filters.adoptionType) queryParams.append('adoptionType', filters.adoptionType);
-    if (filters.species.length === 1) queryParams.append('species', filters.species[0]);
-    if (filters.gender.length === 1) queryParams.append('gender', filters.gender[0]);
-    if (filters.size.length === 1) queryParams.append('size', filters.size[0]);
-    if (filters.ageGroup.length === 1) queryParams.append('ageGroup', filters.ageGroup[0]);
-    if (filters.temperament.length === 1) queryParams.append('temperament', filters.temperament[0]);
-    if (filters.color.length === 1) queryParams.append('color', filters.color[0]);
     if (shelterId) {
       queryParams.append('shelterId', shelterId);
-    } else if (filters.shelter.length === 1) {
-      queryParams.append('shelter', filters.shelter[0]);
     }
     if (filters.locationType) queryParams.append('locationType', filters.locationType);
     if (filters.petFriendly) queryParams.append('petFriendly', 'true');
@@ -181,7 +211,7 @@ export default function Catalog() {
     if (filters.vaccinated) queryParams.append('vaccinated', 'true');
     if (filters.sterilized) queryParams.append('sterilized', 'true');
     if (filters.dewormed) queryParams.append('dewormed', 'true');
-    if (filters.county.length === 1) queryParams.append('county', filters.county[0]);
+    // Filtrarea pe județ/oraș se face client-side cu normalizeToken (ignoră diacriticele)
 
     const queryString = queryParams.toString();
     const url = `${API_BASE_URL}/api/animals${queryString ? `?${queryString}` : ''}`;
@@ -209,12 +239,8 @@ export default function Catalog() {
   }, [filters, shelterId, requestVersion]);
 
   useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
-      species: categorieParam ? [categorieParam] : [],
-      adoptionType: initialAdoptionType || prev.adoptionType,
-    }));
-  }, [categorieParam, initialAdoptionType]);
+    setFilters(buildFiltersFromUrl());
+  }, [searchParams, initialAdoptionType]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/animals`)
@@ -263,12 +289,7 @@ export default function Catalog() {
   };
 
   const handleResetFilters = () => {
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete('shelterId');
-    nextParams.delete('shelter');
-    nextParams.delete('categorie');
-    nextParams.delete('tip');
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams({}, { replace: true });
     setFilters(initialFilterState);
   };
 
@@ -328,21 +349,30 @@ export default function Catalog() {
     const matchesCounty =
       filters.county.length === 0 ||
       filters.county.some((c) =>
-        normalizeText(animal.county).includes(normalizeText(c))
+        normalizeToken(animal.county).includes(normalizeToken(c))
       );
 
     const matchesShelter = shelterId
       ? animal.shelterId === selectedShelterId
       : filters.shelter.length === 0 ||
         filters.shelter.some((s) =>
-          normalizeText(animal.shelter).includes(normalizeText(s))
+          normalizeToken(animal.shelter).includes(normalizeToken(s))
         );
 
     const matchesLocationType =
       !filters.locationType ||
-      normalizeText(animal.locationType).includes(
-        normalizeText(filters.locationType)
+      normalizeToken(animal.locationType).includes(
+        normalizeToken(filters.locationType)
       );
+
+    const matchesBooleans =
+      (!filters.petFriendly || Boolean(animal.petFriendly)) &&
+      (!filters.childFriendly || Boolean(animal.childFriendly)) &&
+      (!filters.noAllergies || Boolean(animal.noAllergies)) &&
+      (!filters.microchipped || Boolean(animal.microchipped)) &&
+      (!filters.vaccinated || Boolean(animal.vaccinated)) &&
+      (!filters.sterilized || Boolean(animal.sterilized)) &&
+      (!filters.dewormed || Boolean(animal.dewormed));
 
     const matchesAge =
       filters.ageGroup.length === 0 ||
@@ -370,7 +400,8 @@ export default function Catalog() {
       matchesLocationType &&
       matchesAge &&
       matchesTemperament &&
-      matchesColor
+      matchesColor &&
+      matchesBooleans
     );
   });
 
