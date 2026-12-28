@@ -23,6 +23,62 @@ const ROMANIA_COUNTIES = [
   'Sălaj', 'Sibiu', 'Suceava', 'Teleorman', 'Timiș', 'Tulcea', 'Vaslui', 'Vâlcea', 'Vrancea',
 ];
 
+interface ColaborareApiItem {
+  id: string;
+  nume: string;
+  tipEntitate: string;
+  categorieGhid?: string | null;
+  descriereScurta: string;
+  produseRecomandate?: string | null;
+  beneficiuGhid?: string | null;
+  logoUrl?: string | null;
+  websiteUrl?: string | null;
+  showInGuide?: boolean;
+  ordine?: number;
+}
+
+function getInitials(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('') || 'FH'
+  );
+}
+
+function formatEntityType(tip: string, lang: string): string {
+  const isEn = lang === 'en';
+  switch ((tip || '').toLowerCase()) {
+    case 'adapost':
+      return isEn ? 'Shelter' : 'Adăpost';
+    case 'clinica':
+      return isEn ? 'Vet clinic' : 'Clinică veterinară';
+    case 'magazin':
+      return isEn ? 'Pet shop' : 'Magazin pet';
+    case 'ong':
+      return isEn ? 'NGO' : 'ONG';
+    case 'scoala':
+      return isEn ? 'Training' : 'Dresaj';
+    case 'institutie':
+      return isEn ? 'Local institution' : 'Instituție locală';
+    default:
+      return tip || (isEn ? 'Partner' : 'Partener');
+  }
+}
+
+function isShelterEntity(item: ColaborareApiItem): boolean {
+  const tip = (item.tipEntitate || '').toLowerCase();
+  return (
+    tip === 'adapost' ||
+    tip.includes('adapost') ||
+    tip.includes('adăpost') ||
+    tip.includes('centru') ||
+    tip.includes('shelter')
+  );
+}
+
 export default function Colaborari() {
   const { lang } = useLanguage();
   const t = colaborariTranslations[lang] || colaborariTranslations.ro;
@@ -78,6 +134,25 @@ export default function Colaborari() {
       controller.abort();
     };
   }, [t]);
+
+  const [dbPartners, setDbPartners] = useState<ColaborareApiItem[]>([]);
+  const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/colaborari`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data)) {
+          setDbPartners(data);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const shelterPartners = dbPartners.filter(isShelterEntity);
+  const brandSponsors = dbPartners.filter((item) => !isShelterEntity(item));
 
   const [volData, setVolData] = useState({
     nume: '',
@@ -310,6 +385,57 @@ export default function Colaborari() {
     { name: t.sponsor6Name, label: t.sponsorRegularLabel },
   ];
 
+  const renderCard = (
+    partner: {
+      id: string;
+      initials: string;
+      name: string;
+      category: string;
+      desc: string;
+      logoUrl: string;
+      websiteUrl: string;
+    },
+    isPhoto = false
+  ) => (
+    <article key={partner.id} className="colab-partner-card">
+      <div className="colab-partner-header">
+        {partner.logoUrl && !failedLogos[partner.id] ? (
+          <div
+            className={`colab-partner-badge colab-partner-badge--img ${
+              isPhoto ? 'colab-partner-badge--photo' : ''
+            }`}
+          >
+            <img
+              src={partner.logoUrl}
+              alt={partner.name}
+              className="colab-partner-logo"
+              onError={() =>
+                setFailedLogos((prev) => ({ ...prev, [partner.id]: true }))
+              }
+            />
+          </div>
+        ) : (
+          <div className="colab-partner-badge">{partner.initials}</div>
+        )}
+        <div className="colab-partner-info">
+          <h3 className="colab-partner-name">{partner.name}</h3>
+          <span className="colab-partner-category">{partner.category}</span>
+        </div>
+      </div>
+      <p className="colab-partner-desc">{partner.desc}</p>
+      {partner.websiteUrl && (
+        <a
+          href={partner.websiteUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="colab-partner-link"
+        >
+          {lang === 'en' ? 'Visit website →' : 'Vezi site →'}
+        </a>
+      )}
+    </article>
+  );
+
   return (
     <div className="colaborari-page">
       <main className="colaborari-container">
@@ -366,18 +492,23 @@ export default function Colaborari() {
           <p className="colab-section-desc">{t.partnersDesc}</p>
 
           <div className="colab-partners-grid">
-            {partners.map((partner, index) => (
-              <article key={index} className="colab-partner-card">
-                <div className="colab-partner-header">
-                  <div className="colab-partner-badge">{partner.initials}</div>
-                  <div className="colab-partner-info">
-                    <h3 className="colab-partner-name">{partner.name}</h3>
-                    <span className="colab-partner-category">{partner.category}</span>
-                  </div>
-                </div>
-                <p className="colab-partner-desc">{partner.desc}</p>
-              </article>
-            ))}
+            {(shelterPartners.length > 0
+              ? shelterPartners.map((item) => ({
+                  id: item.id,
+                  initials: getInitials(item.nume),
+                  name: item.nume,
+                  category: formatEntityType(item.tipEntitate, lang),
+                  desc: item.descriereScurta,
+                  logoUrl: item.logoUrl || '',
+                  websiteUrl: item.websiteUrl || '',
+                }))
+              : partners.map((p, i) => ({
+                  id: `fallback-${i}`,
+                  ...p,
+                  logoUrl: '',
+                  websiteUrl: '',
+                }))
+            ).map((item) => renderCard(item, true))}
           </div>
         </section>
 
@@ -385,27 +516,45 @@ export default function Colaborari() {
           <h2 className="colab-section-title">{t.sponsorsTitle}</h2>
           <p className="colab-section-desc">{t.sponsorsDesc}</p>
 
-          <h3 className="colab-sponsors-group-title">{t.sponsorsMainTitle}</h3>
-          <div className="colab-sponsors-main-grid">
-            {mainSponsors.map((sponsor, index) => (
-              <div key={index} className="colab-sponsor-card">
-                <div className="colab-sponsor-logo-box main">LOGO</div>
-                <h4 className="colab-sponsor-name">{sponsor.name}</h4>
-                <p className="colab-sponsor-label">{sponsor.label}</p>
+          {brandSponsors.length > 0 ? (
+            <div className="colab-partners-grid">
+              {brandSponsors
+                .map((item) => ({
+                  id: item.id,
+                  initials: getInitials(item.nume),
+                  name: item.nume,
+                  category: formatEntityType(item.tipEntitate, lang),
+                  desc: item.descriereScurta,
+                  logoUrl: item.logoUrl || '',
+                  websiteUrl: item.websiteUrl || '',
+                }))
+                .map((item) => renderCard(item, false))}
+            </div>
+          ) : (
+            <>
+              <h3 className="colab-sponsors-group-title">{t.sponsorsMainTitle}</h3>
+              <div className="colab-sponsors-main-grid">
+                {mainSponsors.map((sponsor, index) => (
+                  <div key={index} className="colab-sponsor-card">
+                    <div className="colab-sponsor-logo-box main">LOGO</div>
+                    <h4 className="colab-sponsor-name">{sponsor.name}</h4>
+                    <p className="colab-sponsor-label">{sponsor.label}</p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          <h3 className="colab-sponsors-group-title">{t.sponsorsRegularTitle}</h3>
-          <div className="colab-sponsors-regular-grid">
-            {regularSponsors.map((sponsor, index) => (
-              <div key={index} className="colab-sponsor-card">
-                <div className="colab-sponsor-logo-box regular">LOGO</div>
-                <h4 className="colab-sponsor-name">{sponsor.name}</h4>
-                <p className="colab-sponsor-label">{sponsor.label}</p>
+              <h3 className="colab-sponsors-group-title">{t.sponsorsRegularTitle}</h3>
+              <div className="colab-sponsors-regular-grid">
+                {regularSponsors.map((sponsor, index) => (
+                  <div key={index} className="colab-sponsor-card">
+                    <div className="colab-sponsor-logo-box regular">LOGO</div>
+                    <h4 className="colab-sponsor-name">{sponsor.name}</h4>
+                    <p className="colab-sponsor-label">{sponsor.label}</p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </section>
 
         <section className="colab-section" id="sectiune-implicare">

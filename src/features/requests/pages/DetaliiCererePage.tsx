@@ -554,7 +554,10 @@ export const DetaliiCererePage: React.FC = () => {
 
             {request.status !== 'cancelled' && request.status !== 'rejected' && (
               <div className="detalii-stepper-wrap">
-                <RequestStepper stage={request.stage} />
+                <RequestStepper
+  stage={request.status === 'completed' ? 'completed' : request.stage}
+  status={request.status}
+/>
               </div>
             )}
 

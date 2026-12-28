@@ -22,8 +22,6 @@
   box-sizing: border-box;
 }
 
-
-
 /* ==========================================================================
    CONTAINER PRINCIPAL
    ========================================================================== */
@@ -264,6 +262,28 @@
   letter-spacing: 0.5px;
 }
 
+.colab-partner-badge--img {
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.colab-partner-badge--photo {
+  padding: 0;
+}
+
+.colab-partner-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.colab-partner-badge--photo .colab-partner-logo {
+  object-fit: cover;
+}
+
 .colab-partner-info {
   display: flex;
   flex-direction: column;
@@ -288,6 +308,19 @@
   font-size: 0.88rem;
   line-height: 1.55;
   margin: 0;
+}
+
+.colab-partner-link {
+  margin-top: auto;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #ba8648;
+  text-decoration: none;
+  align-self: flex-start;
+}
+
+.colab-partner-link:hover {
+  text-decoration: underline;
 }
 
 /* ==========================================================================
@@ -720,4 +753,367 @@
   background-color: #a77439;
   transform: translateY(-1px);
   box-shadow: 0 5px 14px rgba(186, 134, 72, 0.4);
+}
+
+/* ==========================================================================
+   COLABORARI - STILURI DEDICATE PENTRU MOBIL
+   ========================================================================== */
+@media (max-width: 768px) {
+  .colaborari-page {
+    width: 100%;
+    overflow-x: hidden;
+  }
+
+  .colaborari-page .colaborari-container {
+    padding: 16px 16px 60px 16px;
+    max-width: 100%;
+  }
+
+  .colaborari-page .nav-menu.open .btn-auth-mobile:hover,
+  .colaborari-page .nav-menu.open .btn-auth-mobile.active {
+    background-color: #3f2c20 !important;
+    color: #ffffff !important;
+    border-color: #3f2c20 !important;
+  }
+
+  .colaborari-page .colab-breadcrumbs {
+    margin-bottom: 20px;
+    font-size: 0.78rem;
+  }
+
+  .colaborari-page .colab-hero {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    margin-bottom: 48px;
+  }
+
+  .colaborari-page .colab-hero-tag {
+    font-size: 0.72rem;
+    margin-bottom: 8px;
+  }
+
+  .colaborari-page .colab-hero-title {
+    font-size: 2.1rem;
+    line-height: 1.2;
+    margin-bottom: 14px;
+  }
+
+  .colaborari-page .colab-hero-desc {
+    font-size: 0.9rem;
+    line-height: 1.6;
+    margin-bottom: 20px;
+  }
+
+  .colaborari-page .colab-hero-cta-group {
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .colaborari-page .colab-btn-primary,
+  .colaborari-page .colab-btn-secondary {
+    flex: 1;
+    padding: 11px 16px;
+    font-size: 0.85rem;
+    text-align: center;
+  }
+
+  .colaborari-page .colab-stats-card {
+    padding: 24px 20px;
+    gap: 16px;
+    border-radius: 16px;
+  }
+
+  .colaborari-page .colab-stat-row {
+    gap: 18px;
+  }
+
+  .colaborari-page .colab-stat-number {
+    font-size: 2.1rem;
+    min-width: 75px;
+  }
+
+  .colaborari-page .colab-stat-label {
+    font-size: 0.88rem;
+  }
+
+  .colaborari-page .colab-section {
+    margin-bottom: 48px;
+  }
+
+  .colaborari-page .colab-section-title {
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+  }
+
+  .colaborari-page .colab-section-desc {
+    font-size: 0.88rem;
+    margin-bottom: 22px;
+  }
+
+  .colaborari-page .colab-partners-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .colaborari-page .colab-partner-card {
+    padding: 20px;
+    border-radius: 14px;
+  }
+
+  .colaborari-page .colab-sponsors-group-title {
+    font-size: 0.95rem;
+    margin-bottom: 14px;
+  }
+
+  .colaborari-page .colab-sponsors-main-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+
+  .colaborari-page .colab-sponsors-regular-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .colaborari-page .colab-sponsor-card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .colaborari-page .colab-sponsor-logo-box.main {
+    height: 85px;
+  }
+
+  .colaborari-page .colab-sponsor-logo-box.regular {
+    height: 70px;
+  }
+
+  .colaborari-page .colab-sponsor-name {
+    font-size: 0.92rem;
+  }
+
+  .colaborari-page .colab-forms-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .colaborari-page .colab-form-card {
+    padding: 24px 20px;
+    border-radius: 18px;
+  }
+
+  .colaborari-page .colab-form-title {
+    font-family: 'Libertinus Sans', Georgia, -apple-system, sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 120%;
+    letter-spacing: 0%;
+  }
+
+  .colaborari-page .colab-form-row-2col {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .colaborari-page .colab-form-row-2col .colab-form-group {
+    margin-bottom: 14px;
+  }
+
+  .colaborari-page .colab-input,
+  .colaborari-page .colab-select,
+  .colaborari-page .colab-textarea {
+    font-size: 16px !important;
+    padding: 11px 14px;
+    border-radius: 12px;
+  }
+
+  .colaborari-page .colab-chips-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .colaborari-page .colab-chip {
+    text-align: center;
+    padding: 11px 14px;
+    font-size: 0.88rem;
+  }
+
+  .colaborari-page .colab-custom-amount-input {
+    margin-bottom: 14px;
+  }
+
+  .colaborari-page .colab-checkbox-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 12px 0 14px 0 !important;
+    cursor: pointer;
+  }
+
+  .colaborari-page .colab-checkbox {
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px;
+    min-height: 18px;
+    margin-top: 2px;
+    accent-color: #ba8648;
+    flex-shrink: 0;
+  }
+
+  .colaborari-page .colab-checkbox-text {
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: #5c4e43;
+  }
+
+  .colaborari-page .colab-transparency-box {
+    background-color: #faf6f0;
+    border: 1px solid #eadecf;
+    border-radius: 14px;
+    padding: 14px 14px;
+    margin: 6px 0 16px 0;
+  }
+
+  .colaborari-page .colab-transparency-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #3f2c20;
+    margin-bottom: 10px;
+    line-height: 1.35;
+    flex-wrap: wrap;
+  }
+
+  .colaborari-page .colab-transparency-icon {
+    color: #ba8648;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .colaborari-page .colab-transparency-total {
+    color: #ba8648;
+    font-weight: 700;
+  }
+
+  .colaborari-page .colab-transparency-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+
+  .colaborari-page .colab-transparency-pill {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    box-sizing: border-box;
+  }
+
+  .colaborari-page .colab-transparency-pill.shelter {
+    background-color: #efe4d3;
+    color: #7a4f21;
+  }
+
+  .colaborari-page .colab-transparency-pill.platform {
+    background-color: #f0e9dc;
+    color: #5c4e43;
+  }
+
+  .colaborari-page .colab-transparency-pill.fee {
+    background-color: #f0e9dc;
+    color: #8c7e73;
+  }
+
+  .colaborari-page .colab-pill-pct {
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.07);
+    font-size: 0.74rem;
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+
+  .colaborari-page .colab-pill-label {
+    font-weight: 600;
+    opacity: 0.95;
+    flex: 1;
+  }
+
+  .colaborari-page .colab-pill-amount {
+    font-weight: 700;
+    margin-left: auto;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    padding-left: 8px;
+  }
+
+  .colaborari-page .colab-transparency-desc {
+    font-size: 0.78rem;
+    color: #695b50;
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .colaborari-page .colab-security-note {
+    font-size: 0.76rem;
+    line-height: 1.45;
+    margin: 6px 0 16px 0;
+  }
+
+  .colaborari-page .colab-btn-submit-vol,
+  .colaborari-page .colab-btn-submit-don {
+    width: 100%;
+    padding: 13px 20px;
+    font-size: 0.95rem;
+    border-radius: 9999px;
+  }
+
+  .colaborari-page .colab-bottom-banner {
+    margin-top: 48px;
+    padding: 28px 20px;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+    gap: 18px;
+    border-radius: 18px;
+  }
+
+  .colaborari-page .colab-banner-title {
+    font-size: 1.35rem;
+    line-height: 1.3;
+  }
+
+  .colaborari-page .colab-btn-banner {
+    width: 100%;
+    text-align: center;
+    padding: 13px 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .colaborari-page .colab-hero-cta-group {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .colaborari-page .colab-btn-primary,
+  .colaborari-page .colab-btn-secondary {
+    width: 100%;
+  }
+
+  .colaborari-page .colab-banner-title {
+    font-size: 1.22rem;
+  }
 }

@@ -38,6 +38,8 @@ interface AnimalModalProps {
     location?: string;
     shelter?: string;
     locationType?: string;
+    adoptionType?: string;
+    isDistanceOnly?: boolean;
     status?: string;
     description?: string;
     images?: string[];
@@ -105,8 +107,21 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
       user?.role === "shelter"
   );
 
+  const adoptionTypeLower = String(animal?.adoptionType || "").toLowerCase();
+  const locationTypeLower = String(animal?.locationType || "").toLowerCase();
+  const statusLower = String(animal?.status || "").toLowerCase();
+  const distanceOnly = Boolean(
+    isDistanceMode ||
+      source === "adoptii-distanta" ||
+      animal?.isDistanceOnly === true ||
+      adoptionTypeLower.includes("dist") ||
+      locationTypeLower.includes("dist") ||
+      statusLower.includes("doar la distan") ||
+      statusLower.includes("distance")
+  );
+
   const shouldHideSchedule = Boolean(
-    hideScheduleProp || source === "cereri" || isCenterMode
+    distanceOnly || hideScheduleProp || source === "cereri" || isCenterMode
   );
 
   if (!animal) return null;
@@ -248,7 +263,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
       description:
         storyText ||
         "Senior blând cu afecțiune cardiacă cronică — tratament zilnic și cazare încălzită.",
-      badgeLabel: isDistanceMode ? "Cazare permanentă" : "Donație",
+      badgeLabel: distanceOnly ? "Cazare permanentă" : "Donație",
       amount: 50,
       currency: "RON",
       frequency: "monthly" as const,
@@ -275,6 +290,8 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
   };
 
   const handleProgrameazaVizitaClick = () => {
+    if (distanceOnly) return;
+
     const animalId = animal.id ?? animal.name;
     const shelterName = animal.location || animal.shelter || "Adăpostul Lăbuțe din Copou";
     const resolvedImage = getResolvedAnimalImage();
@@ -303,7 +320,6 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
     });
   };
 
-  const statusLower = (animal.status || "").toLowerCase();
   const isReserved = statusLower.includes("rezerv") || statusLower.includes("reserv");
   const isAdopted = statusLower.includes("adopt");
 
@@ -392,7 +408,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
             <div className="modal-details-scrollable">
               <h2 className="animal-name">{animal.name}</h2>
 
-              {!isDistanceMode && (
+              {!distanceOnly && (
                 <span
                   className={`status-badge ${isReserved ? "reserved" : isAdopted ? "adopted" : "available"}`}
                   style={
@@ -410,6 +426,15 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
                       ? "Adopted"
                       : "Available"
                     : animal.status || "Disponibil"}
+                </span>
+              )}
+
+              {distanceOnly && (
+                <span
+                  className="status-badge"
+                  style={{ backgroundColor: "#8C5A2B", color: "#fff" }}
+                >
+                  {lang?.toLowerCase() === "en" ? "Remote adoption only" : "Doar adopție la distanță"}
                 </span>
               )}
 
@@ -490,13 +515,13 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
                 <h3 style={{ fontSize: "1.05rem", color: "#3F2C20", marginBottom: "8px" }}>
                   {lang?.toLowerCase() === "en" ? `${animal.name}'s Story` : `Povestea lui ${animal.name}`}
                 </h3>
-                <p style={{ fontSize: "0.92rem", lineHeight: "1.6", color: "#5d534a", marginBottom: isDistanceMode ? "0" : "14px", whiteSpace: "pre-line" }}>
+                <p style={{ fontSize: "0.92rem", lineHeight: "1.6", color: "#5d534a", marginBottom: distanceOnly ? "0" : "14px", whiteSpace: "pre-line" }}>
                   {lang?.toLowerCase() === "en"
                     ? (animal.descriptionEn || animal.description || `${animal.name} is a gentle and lively soul eagerly waiting for a loving family.`)
                     : (animal.descriptionRo || animal.description || `${animal.name} este un suflet blând și plin de viață care așteaptă cu nerăbdare o familie iubitoare.`)}
                 </p>
 
-                {!isDistanceMode && (
+                {!distanceOnly && (
                   <div style={{ backgroundColor: "#f7f3ed", padding: "12px 14px", borderRadius: "10px", fontSize: "0.88rem", color: "#5d534a" }}>
                     <strong style={{ color: "#3F2C20", display: "block", marginBottom: "4px" }}>
                       🐾 {lang?.toLowerCase() === "en" ? "Adoption process:" : "Procesul de adopție:"}
@@ -510,7 +535,7 @@ export const AnimalModal: React.FC<AnimalModalProps> = ({
             </div>
 
             <div className="modal-actions-container">
-              {isDistanceMode ? (
+              {distanceOnly ? (
                 <button
                   type="button"
                   className="btn-schedule"

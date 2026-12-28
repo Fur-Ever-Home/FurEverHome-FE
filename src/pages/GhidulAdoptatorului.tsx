@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-/*import Header from '../components/Header';*/
+import { useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
 import FloatingBtn from '../components/floating-btn';
+import { API_BASE_URL } from '../config';
 import './GhidulAdoptatorului.css';
 import { useLanguage } from '../useLanguage';
 import { useAuthSession } from '../useAuthSession';
@@ -19,12 +19,14 @@ interface ChecklistCategory {
 }
 
 interface BrandItem {
+  id?: string;
   initials: string;
   name: string;
   category: string;
   description: string;
   highlight: string;
   url: string;
+  logoUrl?: string;
 }
 
 const CHECKLIST_STORAGE_PREFIX = 'fureverhome_guide_checklist_';
@@ -61,6 +63,24 @@ function writeUserChecklist(
   }
 }
 
+function formatGuideCategory(cat: string | null | undefined, lang: string): string {
+  const isEn = lang === 'en';
+  switch ((cat || '').toLowerCase()) {
+    case 'hrana':
+      return isEn ? 'Food' : 'Hrană';
+    case 'jucarii':
+      return isEn ? 'Toys' : 'Jucării';
+    case 'accesorii':
+      return isEn ? 'Accessories' : 'Accesorii';
+    case 'cabinet':
+      return isEn ? 'Vet clinic' : 'Cabinet';
+    case 'transport':
+      return isEn ? 'Transport & rest' : 'Transport și odihnă';
+    default:
+      return cat || (isEn ? 'Pet shop' : 'Magazin');
+  }
+}
+
 const GhidulAdoptatorului: React.FC = () => {
   const navigate = useNavigate();
   const { lang } = useLanguage();
@@ -76,7 +96,9 @@ const GhidulAdoptatorului: React.FC = () => {
     () => (userEmail ? readUserChecklist(userEmail) : {})
   );
 
-  // Sincronizează bifele la autentificare / delogare
+  const [dbBrands, setDbBrands] = useState<BrandItem[]>([]);
+  const [failedBrandLogos, setFailedBrandLogos] = useState<Record<string, boolean>>({});
+
   useEffect(() => {
     if (userEmail) {
       setCheckedItems(readUserChecklist(userEmail));
@@ -84,6 +106,36 @@ const GhidulAdoptatorului: React.FC = () => {
       setCheckedItems({});
     }
   }, [userEmail]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/ghid-adoptator/recomandari`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data) && data.length > 0) {
+          const mapped: BrandItem[] = data.map((item: any) => ({
+            id: String(item.id),
+            initials: String(item.nume || 'FH')
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((w: string) => w[0]?.toUpperCase() || '')
+              .join(''),
+            name: item.nume || '',
+            category: formatGuideCategory(item.categorieGhid, lang),
+            description: item.produseRecomandate || item.descriereScurta || '',
+            highlight: item.beneficiuGhid || item.descriereScurta || '',
+            url: item.websiteUrl || '#',
+            logoUrl: item.logoUrl || '',
+          }));
+          setDbBrands(mapped);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [lang]);
+
+  const displayedBrands: BrandItem[] = dbBrands.length > 0 ? dbBrands : t.brandsList;
 
   const brandsCarouselRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -164,7 +216,6 @@ const GhidulAdoptatorului: React.FC = () => {
     const atEnd = el.scrollLeft >= maxScroll - 1 && deltaX < 0;
 
     if (atStart || atEnd) {
-      // Rezistență rubber-band logaritmică (maxim ~42px)
       const sign = deltaX > 0 ? 1 : -1;
       const damped = sign * Math.min(42, Math.pow(Math.abs(deltaX), 0.65) * 1.4);
       setRubberOffset(damped);
@@ -221,10 +272,8 @@ const GhidulAdoptatorului: React.FC = () => {
 
   return (
     <>
-       { /* <Header /> */}
       <div className="adopter-guide-page">
         <div className="adopter-guide-container">
-          
           {/* 1. HERO SECTION */}
           <section className="ag-hero">
             <div className="ag-hero-left">
@@ -282,7 +331,6 @@ const GhidulAdoptatorului: React.FC = () => {
             </div>
 
             <div className="ag-compare-grid">
-              {/* Card Adopție fizică */}
               <div className="ag-compare-card ag-compare-card--featured">
                 <div className="ag-compare-top">
                   <div className="ag-compare-identity">
@@ -321,7 +369,6 @@ const GhidulAdoptatorului: React.FC = () => {
                 </button>
               </div>
 
-              {/* Card Adopție la distanță */}
               <div className="ag-compare-card">
                 <div className="ag-compare-top">
                   <div className="ag-compare-identity">
@@ -359,7 +406,7 @@ const GhidulAdoptatorului: React.FC = () => {
             </div>
           </section>
 
-          {/* 3. PAȘII ADOPȚIEI (CU COMUTATOR) */}
+          {/* 3. PAȘII ADOPȚIEI */}
           <section id="pasii-adoptiei" className="ag-section">
             <div className="ag-steps-header">
               <div>
@@ -521,7 +568,7 @@ const GhidulAdoptatorului: React.FC = () => {
             )}
           </section>
 
-          {/* 4. ÎNTREBĂRI FRECVENTE (FAQ) — SMOOTH HEIGHT AUTO */}
+          {/* 4. ÎNTREBĂRI FRECVENTE (FAQ) */}
           <section id="intrebari-frecvente" className="ag-section ag-faq-layout">
             <div className="ag-faq-left">
               <span className="ag-kicker">{t.faqKicker}</span>
@@ -605,7 +652,6 @@ const GhidulAdoptatorului: React.FC = () => {
               </div>
             </div>
 
-            {/* Progress Banner */}
             <div className="ag-progress-banner">
               <div className="ag-progress-info">
                 <h3>{currentSpeciesData.bannerTitle}</h3>
@@ -622,7 +668,6 @@ const GhidulAdoptatorului: React.FC = () => {
               </div>
             </div>
 
-            {/* 3 Checklist Columns */}
             <div className="ag-checklist-grid">
               {currentSpeciesData.categories.map((cat) => {
                 const catCheckedCount = cat.items.filter(
@@ -668,7 +713,7 @@ const GhidulAdoptatorului: React.FC = () => {
             </div>
           </section>
 
-          {/* 6. BRANDURI PE CARE LE RECOMANDĂM (RUBBER-BAND RESISTANCE) */}
+          {/* 6. BRANDURI PE CARE LE RECOMANDĂM */}
           <section className="ag-section">
             <div className="ag-section-header">
               <h2 className="ag-brands-title">{t.brandsTitle}</h2>
@@ -689,36 +734,55 @@ const GhidulAdoptatorului: React.FC = () => {
                   : 'none',
               }}
             >
-              {t.brandsList.map((brand: BrandItem) => (
-                <div key={brand.name} className="ag-brand-card">
-                  <div className="ag-brand-top">
-                    <span className="ag-brand-avatar">{brand.initials}</span>
-                    <div>
-                      <h3>{brand.name}</h3>
-                      <span className="ag-brand-category">{brand.category}</span>
+              {displayedBrands.map((brand: BrandItem) => {
+                const logoKey = brand.id || brand.name;
+                return (
+                  <div key={logoKey} className="ag-brand-card">
+                    <div className="ag-brand-top">
+                      {brand.logoUrl && !failedBrandLogos[logoKey] ? (
+                        <span className="ag-brand-avatar ag-brand-avatar--img">
+                          <img
+                            src={brand.logoUrl}
+                            alt={brand.name}
+                            className="ag-brand-logo"
+                            onError={() =>
+                              setFailedBrandLogos((prev) => ({ ...prev, [logoKey]: true }))
+                            }
+                          />
+                        </span>
+                      ) : (
+                        <span className="ag-brand-avatar">{brand.initials}</span>
+                      )}
+                      <div>
+                        <h3>{brand.name}</h3>
+                        <span className="ag-brand-category">{brand.category}</span>
+                      </div>
                     </div>
+
+                    <p className="ag-brand-desc">{brand.description}</p>
+
+                    {brand.highlight && (
+                      <div className="ag-brand-highlight">
+                        <span aria-hidden="true">✓</span>
+                        <span>{brand.highlight}</span>
+                      </div>
+                    )}
+
+                    {brand.url && brand.url !== '#' && (
+                      <a
+                        href={brand.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ag-brand-link"
+                      >
+                        {t.brandsLinkText}
+                      </a>
+                    )}
                   </div>
-
-                  <p className="ag-brand-desc">{brand.description}</p>
-
-                  <div className="ag-brand-highlight">
-                    <span aria-hidden="true">✓</span>
-                    <span>{brand.highlight}</span>
-                  </div>
-
-                  <a
-                    href={brand.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ag-brand-link"
-                  >
-                    {t.brandsLinkText}
-                  </a>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {/* Mobile horizontal scroll indicator */}
             <div className="ag-mobile-scroll-bar" aria-hidden="true">
               <div
                 className="ag-mobile-scroll-thumb"
