@@ -507,7 +507,7 @@
   background-color: #b5793c;
 }
 
-/* 4. FAQ — SMOOTH HEIGHT AUTO (interpolate-size: allow-keywords) */
+/* 4. FAQ */
 .ag-faq-layout {
   display: grid;
   grid-template-columns: 0.85fr 1.25fr;
@@ -845,6 +845,23 @@
   flex-shrink: 0;
 }
 
+.ag-brand-avatar--img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: 1px solid #ece3d5;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.ag-brand-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
 .ag-brand-top h3 {
   font-size: 15px;
   font-weight: 700;
@@ -975,7 +992,7 @@
   color: #c88a4b;
 }
 
-/* MOBILE RESPONSIVE (MATCHING MOBILE MOCKUPS) */
+/* MOBILE RESPONSIVE */
 @media (max-width: 960px) {
   .ag-hero,
   .ag-compare-grid,
@@ -1030,7 +1047,6 @@
     gap: 3px;
   }
 
-  /* Horizontal swipeable brands on mobile */
   .ag-brands-grid {
     display: flex;
     overflow-x: auto;
