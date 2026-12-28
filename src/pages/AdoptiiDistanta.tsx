@@ -6,7 +6,7 @@ import { AnimalModal } from '../components/AnimalModal';
 import dogIcon from '../assets/dog-icon.svg';
 import { API_BASE_URL } from '../config';
 import { useLanguage } from '../useLanguage';
-import { clearDonationIntent, PendingIntent } from '../pendingIntent';
+import { clearDonationIntent, getPendingIntents, PendingIntent } from '../pendingIntent';
 import './AdoptiiDistanta.css';
 
 interface SavedCardItem {
@@ -281,6 +281,17 @@ function formatExpiryInput(value: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
 
+function isValidFutureExpiry(value: string): boolean {
+  const match = value.trim().match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const year = 2000 + Number(match[2]);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  return year > currentYear || (year === currentYear && month >= currentMonth);
+}
+
 function normalizeMediaSrc(src: unknown): string {
   if (typeof src !== 'string') return '';
   const trimmed = src.trim();
@@ -342,7 +353,9 @@ export default function AdoptiiDistanta() {
 
   const [donations, setDonations] = useState<DistanceDonationItem[]>([]);
   const [donationsError, setDonationsError] = useState(false);
-  const [donationIntents, setDonationIntents] = useState<PendingIntent[]>([]);
+  const [donationIntents, setDonationIntents] = useState<PendingIntent[]>(() =>
+    getPendingIntents().filter((i) => i.type === 'donation')
+  );
   const [savedCards, setSavedCards] = useState<SavedCardItem[]>(() => readSavedCards());
   const [dbAnimalsById, setDbAnimalsById] = useState<Record<string, any>>({});
 
@@ -437,13 +450,15 @@ export default function AdoptiiDistanta() {
   const [isPrimaryCard, setIsPrimaryCard] = useState(true);
   const [cardError, setCardError] = useState('');
   const [cardSuccess, setCardSuccess] = useState('');
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
 
   useEffect(() => {
     const requestedTab = (location.state as any)?.initialTab;
     if (requestedTab === 'animals' || requestedTab === 'cards' || requestedTab === 'history') {
       setActiveTab(requestedTab);
     }
-  }, [location.state]);
+    setDonationIntents(getPendingIntents().filter((i) => i.type === 'donation'));
+  }, [location.state, location.key]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -496,6 +511,7 @@ export default function AdoptiiDistanta() {
   useEffect(() => {
     const syncAll = () => {
       setSavedCards(readSavedCards());
+      setDonationIntents(getPendingIntents().filter((i) => i.type === 'donation'));
       const stoppedIds = new Set(readStoppedDonationIds());
       setDonations((prev) =>
         prev.map((d) =>
@@ -560,17 +576,54 @@ export default function AdoptiiDistanta() {
     setTimeout(() => URL.revokeObjectURL(url), 15000);
   };
 
+  const handleStartEditCard = (card: SavedCardItem) => {
+    setEditingCardId(card.id);
+    setCardNumber('');
+    setHolderName(card.holderName);
+    setExpiry(card.expiry);
+    setCvv('');
+    setBillingAddress(card.billingAddress || '');
+    setIsPrimaryCard(card.isPrimary);
+    setCardError('');
+    setCardSuccess('');
+    const formEl = document.querySelector<HTMLElement>('.ad-card-form-panel');
+    formEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const handleCancelEditCard = () => {
+    setEditingCardId(null);
+    setCardNumber('');
+    setHolderName('');
+    setExpiry('');
+    setCvv('');
+    setBillingAddress('');
+    setIsPrimaryCard(true);
+    setCardError('');
+    setCardSuccess('');
+  };
+
   const handleSaveCard = (e: React.FormEvent) => {
     e.preventDefault();
     setCardError('');
     setCardSuccess('');
 
     const digits = cardNumber.replace(/\D/g, '');
-    if (digits.length < 13) {
+    const isEditing = Boolean(editingCardId);
+
+    if (!isEditing && digits.length < 13) {
       setCardError(
         t(
           'Introdu un număr de card valid (minim 13 cifre).',
           'Enter a valid card number (at least 13 digits).'
+        )
+      );
+      return;
+    }
+    if (isEditing && digits.length > 0 && digits.length < 13) {
+      setCardError(
+        t(
+          'Dacă modifici numărul cardului, introdu minim 13 cifre.',
+          'If updating the card number, enter at least 13 digits.'
         )
       );
       return;
@@ -584,21 +637,54 @@ export default function AdoptiiDistanta() {
       );
       return;
     }
-    if (!/^\d{2}\/\d{2}$/.test(expiry)) {
+    if (!isValidFutureExpiry(expiry)) {
       setCardError(
         t(
-          'Introdu data expirării în formatul LL/AA.',
-          'Enter the expiry date in MM/YY format.'
+          'Introdu o dată de expirare validă din prezent sau viitor (LL/AA).',
+          'Enter a valid current or future expiry date (MM/YY).'
         )
       );
       return;
     }
-    if (cvv.replace(/\D/g, '').length < 3) {
+    if (!isEditing && cvv.replace(/\D/g, '').length < 3) {
       setCardError(
         t(
           'Introdu codul CVV/CVC de pe spatele cardului.',
           'Enter the CVV/CVC security code from the back of the card.'
         )
+      );
+      return;
+    }
+
+    if (isEditing && editingCardId) {
+      let nextCards = savedCards.map((c) => {
+        if (c.id !== editingCardId) {
+          return isPrimaryCard ? { ...c, isPrimary: false } : c;
+        }
+        return {
+          ...c,
+          brand: digits.length >= 13 ? detectBrand(digits) : c.brand,
+          last4: digits.length >= 13 ? digits.slice(-4) : c.last4,
+          holderName: holderName.trim().toUpperCase(),
+          expiry,
+          billingAddress: billingAddress.trim(),
+          isPrimary: savedCards.length === 1 ? true : isPrimaryCard,
+        };
+      });
+      if (nextCards.length > 0 && !nextCards.some((c) => c.isPrimary)) {
+        nextCards = nextCards.map((c, idx) => (idx === 0 ? { ...c, isPrimary: true } : c));
+      }
+
+      setSavedCards(nextCards);
+      writeSavedCards(nextCards);
+      setEditingCardId(null);
+      setCardNumber('');
+      setHolderName('');
+      setExpiry('');
+      setCvv('');
+      setBillingAddress('');
+      setCardSuccess(
+        t('Datele cardului au fost actualizate.', 'Card details have been updated.')
       );
       return;
     }
@@ -1041,8 +1127,8 @@ export default function AdoptiiDistanta() {
                   </h3>
                   <p>
                     {t(
-                      'Adaugă un card bancar pentru a susține rapid animalele prin donații unice sau recurente. Poți șterge sau modifica cardul oricând.',
-                      'Add a bank card to quickly support animals through one-time or recurring donations. You can edit or remove it anytime.'
+                      'Adaugă un card bancar pentru a susține rapid animalele prin donații unice sau recurente. Poți șterge cardul și adăuga unul nou oricând.',
+                      'Add a bank card to quickly support animals through one-time or recurring donations. You can remove the card and add a new one anytime.'
                     )}
                   </p>
                 </div>
@@ -1080,6 +1166,13 @@ export default function AdoptiiDistanta() {
                       )}
                       <button
                         type="button"
+                        className="ad-secondary-pill-btn"
+                        onClick={() => handleStartEditCard(card)}
+                      >
+                        {t('Editează', 'Edit')}
+                      </button>
+                      <button
+                        type="button"
                         className="ad-outline-danger-btn"
                         onClick={() => requestDeleteCard(card)}
                       >
@@ -1095,9 +1188,11 @@ export default function AdoptiiDistanta() {
               <div className="ad-card-form-header">
                 <div>
                   <h2>
-                    {savedCards.length === 0
-                      ? t('Adaugă primul tău card', 'Add your first card')
-                      : t('Adaugă un card nou', 'Add a new card')}
+                    {editingCardId
+                      ? t('Editează cardul selectat', 'Edit selected card')
+                      : savedCards.length === 0
+                        ? t('Adaugă primul tău card', 'Add your first card')
+                        : t('Adaugă un card nou', 'Add a new card')}
                   </h2>
                   <p>
                     {t(
@@ -1210,9 +1305,22 @@ export default function AdoptiiDistanta() {
                   {cardError && <p className="ad-form-error">{cardError}</p>}
                   {cardSuccess && <p className="ad-form-success">{cardSuccess}</p>}
 
-                  <button type="submit" className="ad-dark-submit-btn">
-                    {t('Salvează cardul', 'Save card')}
-                  </button>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <button type="submit" className="ad-dark-submit-btn">
+                      {editingCardId
+                        ? t('Salvează modificările', 'Save changes')
+                        : t('Salvează cardul', 'Save card')}
+                    </button>
+                    {editingCardId && (
+                      <button
+                        type="button"
+                        className="ad-secondary-pill-btn"
+                        onClick={handleCancelEditCard}
+                      >
+                        {t('Renunță', 'Cancel')}
+                      </button>
+                    )}
+                  </div>
                 </form>
 
                 <div className="ad-card-preview-col">

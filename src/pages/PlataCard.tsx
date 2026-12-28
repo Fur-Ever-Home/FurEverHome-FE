@@ -35,6 +35,7 @@ interface AccountSavedCard {
 const PRESET_AMOUNTS = [30, 50, 100, 200];
 const CARDS_STORAGE_KEY = "fureverhome_saved_cards";
 const CARDS_LIST_STORAGE_KEY = "fureverhome_saved_cards_list";
+const PENDING_INTENTS_STORAGE_KEY = "fureverhome_pending_intents";
 
 const DEFAULT_ANIMAL: CheckoutAnimalInfo = {
   id: "barika",
@@ -46,6 +47,49 @@ const DEFAULT_ANIMAL: CheckoutAnimalInfo = {
   monthlyGoal: 500,
   monthlyRaised: 0,
 };
+
+function saveDonationIntent(info: {
+  animalId: string | number;
+  animalName: string;
+  shelterName?: string;
+  animalImage?: string;
+  amount?: number;
+  frequency?: FrequencyType;
+}): void {
+  try {
+    const existing = getPendingIntents();
+    const idKey = String(info.animalId ?? "").replace(/^catalog-/, "").trim();
+    const nameKey = String(info.animalName ?? "").trim().toLowerCase();
+
+    const filtered = existing.filter((item: any) => {
+      if (item?.type !== "donation") return true;
+      const itemId = String(item?.animalId ?? "").replace(/^catalog-/, "").trim();
+      const itemName = String(item?.animalName ?? "").trim().toLowerCase();
+      if (idKey && itemId && idKey === itemId) return false;
+      if (nameKey && itemName && nameKey === itemName) return false;
+      return true;
+    });
+
+    const record = {
+      id: `donation-${idKey || nameKey || Date.now()}`,
+      type: "donation",
+      animalId: info.animalId,
+      animalName: info.animalName,
+      shelterName: info.shelterName || "Adăpost FurEverHome",
+      animalImage: info.animalImage || dogIcon,
+      amount: info.amount,
+      frequency: info.frequency || "monthly",
+      createdAt: new Date().toISOString(),
+    };
+
+    const next = [...filtered, record];
+    localStorage.setItem(PENDING_INTENTS_STORAGE_KEY, JSON.stringify(next));
+    sessionStorage.setItem(PENDING_INTENTS_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event("storage"));
+  } catch {
+    // ignoră erorile de storage
+  }
+}
 
 function readAccountSavedCards(): AccountSavedCard[] {
   const result: AccountSavedCard[] = [];
@@ -246,6 +290,17 @@ function formatExpiryInput(raw: string): string {
     return digitsOnly;
   }
   return `${digitsOnly.slice(0, 2)}/${digitsOnly.slice(2)}`;
+}
+
+function isValidFutureExpiry(value: string): boolean {
+  const match = value.trim().match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const year = 2000 + Number(match[2]);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  return year > currentYear || (year === currentYear && month >= currentMonth);
 }
 
 function detectCardBrand(cardNumber: string): "VISA" | "MASTERCARD" | "CARD" {
@@ -468,10 +523,6 @@ export default function PlataCard() {
   const [formError, setFormError] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  if (!user) {
-    return null;
-  }
-
   const parsedCustomAmount = parseFloat(customAmountInput.replace(",", "."));
   const activeAmount =
     customAmountInput.trim() !== "" &&
@@ -479,6 +530,22 @@ export default function PlataCard() {
     parsedCustomAmount > 0
       ? Math.round(parsedCustomAmount * 100) / 100
       : selectedPreset ?? 50;
+
+  useEffect(() => {
+    if (!user) return;
+    saveDonationIntent({
+      animalId: animalInfo.id,
+      animalName: animalInfo.name,
+      shelterName: animalInfo.shelter,
+      animalImage: animalInfo.imageUrl,
+      amount: activeAmount,
+      frequency,
+    });
+  }, [user, animalInfo.id, animalInfo.name, animalInfo.shelter, animalInfo.imageUrl, activeAmount, frequency]);
+
+  if (!user) {
+    return null;
+  }
 
   const breakdown = calculateDonationBreakdown(activeAmount);
   const impactMessage = getImpactQuoteWithoutEmoji(activeAmount, frequency);
@@ -550,8 +617,8 @@ export default function PlataCard() {
       setFormError("Introdu numele titularului exact cum apare pe card.");
       return;
     }
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiryDate.trim())) {
-      setFormError("Introdu data expirării în formatul LL/AA.");
+    if (!isValidFutureExpiry(expiryDate)) {
+      setFormError("Introdu o dată de expirare validă din prezent sau viitor (LL/AA).");
       return;
     }
     if (cvv.trim().length < 3) {
@@ -713,8 +780,8 @@ export default function PlataCard() {
                     const latestCards = readAccountSavedCards();
                     setSavedAccountCards(latestCards);
                     if (latestCards.length === 0) {
-                      navigate('/adoptii-distanta', {
-                        state: { initialTab: 'cards', from: 'plata-card' },
+                      navigate("/adoptii-distanta", {
+                        state: { initialTab: "cards", from: "plata-card" },
                       });
                       return;
                     }
@@ -725,12 +792,12 @@ export default function PlataCard() {
                     }
                   }}
                 >
-                  💳{' '}
+                  💳{" "}
                   {selectedAccountCard
                     ? `Card selectat (•••• ${selectedAccountCard.last4})`
                     : savedAccountCards.length > 0
-                      ? 'Selectează cardul din cont'
-                      : 'Selectează / Adaugă card din cont'}
+                      ? "Selectează cardul din cont"
+                      : "Selectează / Adaugă card din cont"}
                 </button>
               </div>
 

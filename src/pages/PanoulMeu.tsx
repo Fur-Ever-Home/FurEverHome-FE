@@ -79,10 +79,11 @@ const OPTIONAL_PROFILE_KEYS = new Set<string>([
   'experienceDetails',
 ]);
 
-function calculateProfileCompletion(
-  profile: AdopterProfile,
-  email?: string
-): number {
+function normalizeKey(v: unknown): string {
+  return String(v ?? '').replace(/^catalog-/, '').trim().toLowerCase();
+}
+
+function calculateProfileCompletion(profile: AdopterProfile, email?: string): number {
   const standardFields = sections
     .filter(({ id }) => id !== 'conditii-de-trai')
     .flatMap(({ fields }) => fields)
@@ -96,10 +97,7 @@ function calculateProfileCompletion(
   const standardAnswered = standardFields.filter(({ key }) => {
     if (key === 'email') return Boolean(email);
     if (key === 'speciesInterest') {
-      return (
-        Array.isArray(profile.speciesInterest) &&
-        profile.speciesInterest.length > 0
-      );
+      return Array.isArray(profile.speciesInterest) && profile.speciesInterest.length > 0;
     }
     const val = profile[key];
     return typeof val === 'string' && Boolean(val.trim());
@@ -113,9 +111,7 @@ function calculateProfileCompletion(
 
   if (email) {
     try {
-      const livingRaw = localStorage.getItem(
-        `fureverhome_living_conditions_${email}`
-      );
+      const livingRaw = localStorage.getItem(`fureverhome_living_conditions_${email}`);
       if (livingRaw) {
         const living = JSON.parse(livingRaw);
         livingAnswered = [
@@ -131,7 +127,6 @@ function calculateProfileCompletion(
 
   const totalRequired = standardFields.length + 3;
   if (totalRequired === 0) return 0;
-
   return Math.round(((standardAnswered + livingAnswered) * 100) / totalRequired);
 }
 
@@ -139,21 +134,15 @@ function readStoredProfileCompletion(user?: any): number {
   const email = user?.email;
   try {
     if (email) {
-      const savedPct = localStorage.getItem(
-        `fureverhome_profile_completion_${email}`
-      );
+      const savedPct = localStorage.getItem(`fureverhome_profile_completion_${email}`);
       if (savedPct !== null && !Number.isNaN(Number(savedPct))) {
         return Math.min(100, Math.max(0, Math.round(Number(savedPct))));
       }
-      const localRaw = localStorage.getItem(
-        `fureverhome_adopter_profile_${email}`
-      );
+      const localRaw = localStorage.getItem(`fureverhome_adopter_profile_${email}`);
       if (localRaw) {
-        const parsed = JSON.parse(localRaw) as AdopterProfile;
-        return calculateProfileCompletion(parsed, email);
+        return calculateProfileCompletion(JSON.parse(localRaw) as AdopterProfile, email);
       }
     }
-
     const fallbackPct = localStorage.getItem('fureverhome_profile_completion');
     if (fallbackPct !== null && !Number.isNaN(Number(fallbackPct))) {
       return Math.min(100, Math.max(0, Math.round(Number(fallbackPct))));
@@ -161,7 +150,6 @@ function readStoredProfileCompletion(user?: any): number {
   } catch {
     // ignoră erorile de storage
   }
-
   return user ? calculateProfileCompletion(emptyAdopterProfile(user), email) : 0;
 }
 
@@ -211,8 +199,9 @@ function readStoppedDonationIdsSet(): Set<string> {
 function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem: PendingIntent): void {
   try {
     const storages = [localStorage, sessionStorage];
-    const targetId = String(targetItem.animalId ?? '').trim();
-    const targetName = String(targetItem.animalName ?? '').trim().toLowerCase();
+    const targetId = normalizeKey(targetItem.animalId);
+    const targetName = normalizeKey(targetItem.animalName);
+    const targetIntentId = String((targetItem as any).id ?? '').trim();
 
     for (const store of storages) {
       for (let i = 0; i < store.length; i++) {
@@ -224,8 +213,9 @@ function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem:
         if (Array.isArray(parsed)) {
           const filtered = parsed.filter((entry: any) => {
             if (!entry || entry.type !== targetType) return true;
-            const entryId = String(entry.animalId ?? entry.id ?? '').trim();
-            const entryName = String(entry.animalName ?? entry.name ?? '').trim().toLowerCase();
+            if (targetIntentId && String(entry.id ?? '').trim() === targetIntentId) return false;
+            const entryId = normalizeKey(entry.animalId ?? entry.id);
+            const entryName = normalizeKey(entry.animalName ?? entry.name);
             const matchesId = targetId !== '' && entryId === targetId;
             const matchesName = targetName !== '' && entryName === targetName;
             return !(matchesId || matchesName);
@@ -234,12 +224,29 @@ function removeStoredPendingIntent(targetType: 'visit' | 'donation', targetItem:
         }
       }
     }
+    window.dispatchEvent(new Event('storage'));
   } catch {
     // ignoră erorile de storage
   }
 }
 
+function readStoredCardsList(): any[] {
+  try {
+    const raw =
+      localStorage.getItem('fureverhome_saved_cards') ??
+      localStorage.getItem('fureverhome_saved_cards_list') ??
+      sessionStorage.getItem('fureverhome_saved_cards_list');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function readStoredCardsCount(): number {
+  const list = readStoredCardsList();
+  if (list.length > 0) return list.length;
   try {
     const raw =
       localStorage.getItem(SAVED_CARDS_COUNT_KEY) ??
@@ -262,6 +269,14 @@ function writeStoredCardsCount(count: number): void {
 }
 
 function readStoredActiveCardLabel(): string {
+  const list = readStoredCardsList();
+  if (list.length > 0) {
+    const primary = list.find((c: any) => Boolean(c?.isPrimary ?? c?.isDefault)) || list[0];
+    if (primary?.last4) {
+      const brand = String(primary.brand || 'CARD').toUpperCase();
+      return `${brand} •••• ${String(primary.last4).slice(-4)}`;
+    }
+  }
   try {
     const raw =
       localStorage.getItem(ACTIVE_CARD_LABEL_KEY) ??
@@ -281,21 +296,15 @@ function writeStoredActiveCardLabel(label: string): void {
   }
 }
 
-function findAnimalInList(
-  list: any[],
-  intent: PendingIntent | null
-): any | null {
+function findAnimalInList(list: any[], intent: PendingIntent | null): any | null {
   if (!intent || !Array.isArray(list)) return null;
-
-  const targetId = String(intent.animalId ?? '').replace(/^catalog-/, '').trim();
-  const targetName = String(intent.animalName ?? '').trim().toLowerCase();
-
+  const targetId = normalizeKey(intent.animalId);
+  const targetName = normalizeKey(intent.animalName);
   return (
     list.find((item) => {
-      const itemId = String(item?.id ?? '').replace(/^catalog-/, '').trim();
+      const itemId = normalizeKey(item?.id);
       const sameId = targetId !== '' && itemId === targetId;
-      const sameName =
-        targetName !== '' && String(item?.name ?? '').trim().toLowerCase() === targetName;
+      const sameName = targetName !== '' && normalizeKey(item?.name) === targetName;
       return sameId || sameName;
     }) || null
   );
@@ -319,10 +328,7 @@ function normalizeImageSrc(raw?: string | null): string {
   return `${base}/${path}`;
 }
 
-function resolveAnimalPhoto(
-  intent: PendingIntent | null,
-  matchedAnimal: any | null
-): string {
+function resolveAnimalPhoto(intent: PendingIntent | null, matchedAnimal: any | null): string {
   const candidates = [
     Array.isArray(matchedAnimal?.images)
       ? matchedAnimal.images.find((img: any) => typeof img === 'string' && img.trim() !== '')
@@ -332,14 +338,10 @@ function resolveAnimalPhoto(
     (intent as any)?.animalImage,
     (intent as any)?.imageUrl,
   ];
-
   for (const cand of candidates) {
     const normalized = normalizeImageSrc(cand);
-    if (normalized && !normalized.endsWith('dog-icon.svg')) {
-      return normalized;
-    }
+    if (normalized && !normalized.endsWith('dog-icon.svg')) return normalized;
   }
-
   return dogIcon;
 }
 
@@ -368,9 +370,73 @@ export default function PanoulMeu() {
   const cancelRequestFromContext = requestsHook?.cancelRequest;
   const refreshRequests = requestsHook?.refreshRequests;
 
+  const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
+    readStoredDonations()
+  );
+
   useEffect(() => {
     refreshRequests?.();
   }, [refreshRequests]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch(`${API_BASE_URL}/api/donatii/mele`, {
+      credentials: 'include',
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((result) => {
+        if (controller.signal.aborted || !Array.isArray(result)) return;
+
+        const stoppedIds = readStoppedDonationIdsSet();
+        const remoteItems: DistanceDonationItem[] = result.map((d: any) => {
+          const id = String(d.id);
+          const freq: 'monthly' | 'once' = d.frequency === 'once' ? 'once' : 'monthly';
+          const isStopped = stoppedIds.has(id);
+          return {
+            id,
+            animalId: d.animalId ?? d.idAnimal ?? '',
+            animalName: d.animalName || d.numeAnimal || '',
+            animalImage: d.animalImage || d.imageUrl || d.urlPoza || '',
+            shelterName: d.shelterName || d.numeCentru || 'Adăpost FurEverHome',
+            amount: Number(d.amount ?? d.suma ?? 0),
+            currency: 'RON',
+            frequency: freq,
+            status: isStopped ? 'cancelled' : 'active',
+            statusBadge: isStopped
+              ? t('Anulată', 'Cancelled')
+              : freq === 'monthly'
+                ? t('Activă', 'Active')
+                : t('Înregistrată', 'Recorded'),
+            nextPaymentDate:
+              !isStopped && freq === 'monthly'
+                ? getNextMonthFormatted(en ? 'en-GB' : 'ro-RO')
+                : undefined,
+            totalDonated: Number(d.amount ?? d.suma ?? 0),
+          };
+        });
+
+        setExistingDonations((prev) => {
+          const remoteIds = new Set(remoteItems.map((r) => String(r.id)));
+          const prevById = new Map(prev.map((item) => [String(item.id), item]));
+          const syncedRemote = remoteItems.map((item) => ({
+            ...prevById.get(String(item.id)),
+            ...item,
+          }));
+          const keptCancelled = prev.filter(
+            (item) => !remoteIds.has(String(item.id)) && item.status === 'cancelled'
+          );
+          const merged = [...syncedRemote, ...keptCancelled];
+          writeStoredDonations(merged);
+          return merged;
+        });
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [location.key, en]);
 
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -409,14 +475,10 @@ export default function PanoulMeu() {
   const existingRequests: FeatureAdoptionRequestItem[] = contextActiveRequests.filter(
     (req) => !String(req.id).startsWith('intent-visit-')
   );
-
   const adoptedRequests: FeatureAdoptionRequestItem[] = contextHistoryRequests.filter(
     (req) => req.status === 'completed'
   );
 
-  const [existingDonations, setExistingDonations] = useState<DistanceDonationItem[]>(() =>
-    readStoredDonations()
-  );
   const [savedCardsCount, setSavedCardsCount] = useState<number>(() => readStoredCardsCount());
   const [activeCardLabel, setActiveCardLabel] = useState<string>(() => readStoredActiveCardLabel());
   const [profileCompletion, setProfileCompletion] = useState<number>(() =>
@@ -425,24 +487,16 @@ export default function PanoulMeu() {
 
   useEffect(() => {
     setProfileCompletion(readStoredProfileCompletion(user));
-
     if (!user?.email) return;
     const controller = new AbortController();
-
     fetchAdopterProfile(controller.signal)
       .then((remoteProfile) => {
         if (controller.signal.aborted) return;
-        const localRaw = localStorage.getItem(
-          `fureverhome_adopter_profile_${user.email}`
-        );
-        const merged = localRaw
-          ? { ...remoteProfile, ...JSON.parse(localRaw) }
-          : remoteProfile;
-        const pct = calculateProfileCompletion(merged, user.email);
-        setProfileCompletion(pct);
+        const localRaw = localStorage.getItem(`fureverhome_adopter_profile_${user.email}`);
+        const merged = localRaw ? { ...remoteProfile, ...JSON.parse(localRaw) } : remoteProfile;
+        setProfileCompletion(calculateProfileCompletion(merged, user.email));
       })
       .catch(() => {});
-
     return () => controller.abort();
   }, [user]);
 
@@ -464,29 +518,25 @@ export default function PanoulMeu() {
 
   useEffect(() => {
     setPendingIntents(getPendingIntents());
-  }, [selectedAnimal]);
+    setExistingDonations(readStoredDonations());
+    setSavedCardsCount(readStoredCardsCount());
+    setActiveCardLabel(readStoredActiveCardLabel());
+  }, [selectedAnimal, location.key]);
 
   useEffect(() => {
     const stateObj = (location.state as any) || {};
     const completedDonation = stateObj.latestDonation || stateObj.donationSummary;
-
-    if (!stateObj.donationCompleted || !completedDonation) {
-      return;
-    }
+    if (!stateObj.donationCompleted || !completedDonation) return;
 
     const dedupKey = String(
       completedDonation.id ||
         completedDonation.receiptNumber ||
         `${completedDonation.animalName || 'barika'}-${completedDonation.amount || 50}-${completedDonation.frequency || 'monthly'}`
     );
-
-    if (processedConfirmationRef.current === dedupKey) {
-      return;
-    }
+    if (processedConfirmationRef.current === dedupKey) return;
     processedConfirmationRef.current = dedupKey;
 
-    const freq: 'monthly' | 'once' =
-      completedDonation.frequency === 'once' ? 'once' : 'monthly';
+    const freq: 'monthly' | 'once' = completedDonation.frequency === 'once' ? 'once' : 'monthly';
     const amount = Number(completedDonation.amount) > 0 ? Number(completedDonation.amount) : 50;
     const animalName = completedDonation.animalName || 'Barika';
     const shelterName = completedDonation.shelterName || 'Fundația Sky';
@@ -538,47 +588,45 @@ export default function PanoulMeu() {
       });
     }
 
-    clearDonationIntent({
-      animalId: completedDonation.animalId,
-      animalName,
-    });
+    clearDonationIntent({ animalId: completedDonation.animalId, animalName });
     setPendingIntents(getPendingIntents());
-
     setActiveTab('distance');
     navigate(location.pathname, { replace: true, state: {} });
   }, [location.state, location.pathname, navigate, activeCardLabel, en]);
 
-  const firstName =
-    (user as any)?.firstName?.trim() ||
-    user?.email?.split('@')[0] ||
-    'Elena';
+  const firstName = (user as any)?.firstName?.trim() || user?.email?.split('@')[0] || 'Elena';
   const city = (user as any)?.city?.trim() || 'Iași';
 
-  const submittedAnimalIds = new Set(
-    existingRequests.map((req) => String(req.animalId ?? '').trim())
-  );
-  const submittedAnimalNames = new Set(
-    existingRequests.map((req) => String(req.animalName ?? '').trim().toLowerCase())
-  );
+  const submittedAnimalIds = new Set(existingRequests.map((req) => normalizeKey(req.animalId)));
+  const submittedAnimalNames = new Set(existingRequests.map((req) => normalizeKey(req.animalName)));
 
   const visitIntents = pendingIntents.filter((item) => {
     if (item.type !== 'visit') return false;
-    const id = String(item.animalId ?? '').trim();
-    const name = String(item.animalName ?? '').trim().toLowerCase();
+    const id = normalizeKey(item.animalId);
+    const name = normalizeKey(item.animalName);
     return !(id && submittedAnimalIds.has(id)) && !(name && submittedAnimalNames.has(name));
   });
-  const donationIntents = pendingIntents.filter((item) => item.type === 'donation');
 
   const stoppedDonationIds = readStoppedDonationIdsSet();
   const activeDonations = existingDonations.filter(
     (d) => d.status !== 'cancelled' && !stoppedDonationIds.has(String(d.id))
   );
 
+  const donatedAnimalIds = new Set(activeDonations.map((d) => normalizeKey(d.animalId)).filter(Boolean));
+  const donatedAnimalNames = new Set(activeDonations.map((d) => normalizeKey(d.animalName)).filter(Boolean));
+
+  const donationIntents = pendingIntents.filter((item) => {
+    if (item.type !== 'donation') return false;
+    const id = normalizeKey(item.animalId);
+    const name = normalizeKey(item.animalName);
+    return !(id && donatedAnimalIds.has(id)) && !(name && donatedAnimalNames.has(name));
+  });
+
   const hasExistingRequests = existingRequests.length > 0;
   const hasExistingDonations = activeDonations.length > 0;
 
   const physicalCount = existingRequests.length + visitIntents.length;
-  const distanceCount = hasExistingDonations ? activeDonations.length : donationIntents.length;
+  const distanceCount = activeDonations.length + donationIntents.length;
 
   const activeRecurringDonations = activeDonations.filter(
     (d) => d.frequency === 'monthly' && d.status === 'active'
@@ -691,10 +739,12 @@ export default function PanoulMeu() {
         writeStoredDonations(nextList);
         return nextList;
       });
-      clearDonationIntent({
+      clearDonationIntent({ animalId: targetDonation.animalId, animalName: targetDonation.animalName });
+      removeStoredPendingIntent('donation', {
+        type: 'donation',
         animalId: targetDonation.animalId,
         animalName: targetDonation.animalName,
-      });
+      } as any);
       setPendingIntents(getPendingIntents());
       setIsCancelling(false);
       setCancelSuccessName(targetDonation.animalName);
@@ -714,10 +764,7 @@ export default function PanoulMeu() {
     ) {
       const targetIntent = cancelTarget.intentItem;
       const targetIdx = cancelTarget.intentIndex;
-      clearDonationIntent({
-        animalId: targetIntent.animalId,
-        animalName: targetIntent.animalName,
-      });
+      clearDonationIntent({ animalId: targetIntent.animalId, animalName: targetIntent.animalName });
       removeStoredPendingIntent('donation', targetIntent);
       setPendingIntents((prev) => {
         let donationIdx = -1;
@@ -746,88 +793,43 @@ export default function PanoulMeu() {
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (carouselRef.current) {
-      const scrollAmount = 280;
       carouselRef.current.scrollBy({
-        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        left: direction === 'left' ? -280 : 280,
         behavior: 'smooth',
       });
     }
   };
 
-  const handleGoToMyRequestsPage = () => {
-    navigate('/cereri-adoptie', {
-      state: { from: 'panoul-meu' },
-    });
-  };
-
-  const handleGoToDistanceAdoptionsPage = () => {
-    navigate('/adoptii-distanta', {
-      state: { initialTab: 'animals', from: 'panoul-meu' },
-    });
-  };
+  const handleGoToMyRequestsPage = () => navigate('/cereri-adoptie', { state: { from: 'panoul-meu' } });
+  const handleGoToDistanceAdoptionsPage = () =>
+    navigate('/adoptii-distanta', { state: { initialTab: 'animals', from: 'panoul-meu' } });
 
   const handleCardClick = (animalId: number, animalDataForModal: any) => {
     if (window.innerWidth <= 768) {
-      navigate(`/animal/${animalId}`, {
-        state: { animal: animalDataForModal, from: 'panoul-meu' },
-      });
+      navigate(`/animal/${animalId}`, { state: { animal: animalDataForModal, from: 'panoul-meu' } });
     } else {
       setSelectedAnimal(animalDataForModal);
     }
   };
 
-  const handleGoToCardPage = () => {
-    navigate('/adoptii-distanta', {
-      state: {
-        initialTab: 'cards',
-        from: 'panoul-meu',
-      },
-    });
-  };
+  const handleGoToCardPage = () =>
+    navigate('/adoptii-distanta', { state: { initialTab: 'cards', from: 'panoul-meu' } });
 
-  const handleGoToCatalog = (adoptionType?: 'fizica' | 'distanta') => {
-    navigate('/catalog', {
-      state: {
-        ...(adoptionType ? { adoptionType } : {}),
-        from: 'panoul-meu',
-      },
-    });
-  };
+  const handleGoToCatalog = (adoptionType?: 'fizica' | 'distanta') =>
+    navigate('/catalog', { state: { ...(adoptionType ? { adoptionType } : {}), from: 'panoul-meu' } });
 
-  const handleOpenRequestDetails = (reqItem: FeatureAdoptionRequestItem) => {
+  const handleOpenRequestDetails = (reqItem: FeatureAdoptionRequestItem) =>
     navigate(`/detalii-cerere/${encodeURIComponent(String(reqItem.id))}`, {
-      state: {
-        request: reqItem,
-        from: 'panoul-meu',
-      },
+      state: { request: reqItem, from: 'panoul-meu' },
     });
-  };
 
-  const handleOpenAllDonationsDetails = () => {
+  const handleOpenAllDonationsDetails = () =>
     navigate('/adoptii-distanta', {
-      state: {
-        initialTab: 'animals',
-        donations: existingDonations,
-        from: 'panoul-meu',
-      },
+      state: { initialTab: 'animals', donations: existingDonations, from: 'panoul-meu' },
     });
-  };
 
   const formatUnfinishedCount = (count: number) =>
-    count === 1
-      ? t('1 nefinalizată', '1 unfinished')
-      : t(`${count} nefinalizate`, `${count} unfinished`);
-
-  const physicalEmptyText =
-    en ? 'No active request' : 'Nicio cerere activă';
-  const distanceEmptyText =
-    en ? 'No active donation' : 'Nicio donație activă';
-
-  const physicalSubtitleText =
-    en ? 'View requests →' : 'Vezi cererile →';
-
-  const distanceSubtitleText =
-    en ? 'View donations →' : 'Vezi donațiile →';
+    count === 1 ? t('1 nefinalizată', '1 unfinished') : t(`${count} nefinalizate`, `${count} unfinished`);
 
   return (
     <>
@@ -835,9 +837,7 @@ export default function PanoulMeu() {
         <main className="panoul-meu-container">
           <section className="dashboard-hero-card">
             <span className="dashboard-eyebrow">{p.eyebrow}</span>
-            <h1 className="dashboard-welcome">
-              {p.welcomeBack}, {firstName}!
-            </h1>
+            <h1 className="dashboard-welcome">{p.welcomeBack}, {firstName}!</h1>
 
             <div className="dashboard-stats-grid">
               <div
@@ -863,7 +863,7 @@ export default function PanoulMeu() {
                       ? `${physicalCount}`
                       : formatUnfinishedCount(physicalCount)}
                 </span>
-                <span className="stat-subtext">{physicalSubtitleText}</span>
+                <span className="stat-subtext">{en ? 'View requests →' : 'Vezi cererile →'}</span>
               </div>
 
               <div
@@ -889,13 +889,13 @@ export default function PanoulMeu() {
                       ? `${distanceCount}`
                       : formatUnfinishedCount(distanceCount)}
                 </span>
-                <span className="stat-subtext">{distanceSubtitleText}</span>
+                <span className="stat-subtext">{en ? 'View donations →' : 'Vezi donațiile →'}</span>
               </div>
 
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => handleGoToCardPage()}
+                onClick={handleGoToCardPage}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -905,9 +905,7 @@ export default function PanoulMeu() {
                 className="dashboard-stat-box"
                 style={{ cursor: 'pointer' }}
               >
-                <span className="stat-eyebrow">
-                  {t('METODE DE PLATĂ', 'PAYMENT METHODS')}
-                </span>
+                <span className="stat-eyebrow">{t('METODE DE PLATĂ', 'PAYMENT METHODS')}</span>
                 <span className="stat-number">
                   {savedCardsCount === 0
                     ? t('Niciun card', 'No card')
@@ -924,9 +922,7 @@ export default function PanoulMeu() {
 
               <Link to="/profilul-meu" className="dashboard-stat-box">
                 <div className="stat-top-row">
-                  <span className="stat-eyebrow">
-                    {t('PROFIL COMPLETAT', 'PROFILE COMPLETION')}
-                  </span>
+                  <span className="stat-eyebrow">{t('PROFIL COMPLETAT', 'PROFILE COMPLETION')}</span>
                   <span className="stat-percent">{profileCompletion}%</span>
                 </div>
                 <div className="profile-progress-track">
@@ -955,9 +951,7 @@ export default function PanoulMeu() {
                 onClick={() => setActiveTab('distance')}
                 className={`summary-tab-btn ${activeTab === 'distance' ? 'is-active' : ''}`}
               >
-                <span>
-                  {t('Adopție la distanță & Donații', 'Remote adoption & Donations')}
-                </span>
+                <span>{t('Adopție la distanță & Donații', 'Remote adoption & Donations')}</span>
                 <span className="summary-tab-count">{distanceCount}</span>
               </button>
 
@@ -993,13 +987,7 @@ export default function PanoulMeu() {
                 <button
                   type="button"
                   onClick={() => setCancelBannerMessage('')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'inherit',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
+                  style={{ background: 'none', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer' }}
                 >
                   {t('Închide', 'Close')}
                 </button>
@@ -1015,10 +1003,7 @@ export default function PanoulMeu() {
                       request={reqItem}
                       onOpenDetails={handleOpenRequestDetails}
                       onContactShelter={(item) =>
-                        setContactTarget({
-                          shelterName: item.shelterName,
-                          animalName: item.animalName,
-                        })
+                        setContactTarget({ shelterName: item.shelterName, animalName: item.animalName })
                       }
                     />
                   ))}
@@ -1035,11 +1020,7 @@ export default function PanoulMeu() {
                     )}
                   </p>
                   <div className="request-empty-actions">
-                    <button
-                      type="button"
-                      onClick={() => handleGoToCatalog('fizica')}
-                      className="request-cta-btn"
-                    >
+                    <button type="button" onClick={() => handleGoToCatalog('fizica')} className="request-cta-btn">
                       {t('Explorează animalele din catalog', 'Explore animals in catalog')}
                     </button>
                   </div>
@@ -1054,51 +1035,33 @@ export default function PanoulMeu() {
                       request={reqItem}
                       onOpenDetails={handleOpenRequestDetails}
                       onContactShelter={(item) =>
-                        setContactTarget({
-                          shelterName: item.shelterName,
-                          animalName: item.animalName,
-                        })
+                        setContactTarget({ shelterName: item.shelterName, animalName: item.animalName })
                       }
                       onRequestCancel={(item) => {
                         setCancelSuccessName(null);
-                        setCancelTarget({
-                          id: String(item.id),
-                          animalName: item.animalName,
-                          kind: 'request',
-                        });
+                        setCancelTarget({ id: String(item.id), animalName: item.animalName, kind: 'request' });
                       }}
                     />
                   ))}
 
                   {visitIntents.map((intentItem, index) => {
                     const matchedAnimal =
-                      findAnimalInList(animals, intentItem) ||
-                      findAnimalInList(animalsMock as any[], intentItem);
-
+                      findAnimalInList(animals, intentItem) || findAnimalInList(animalsMock as any[], intentItem);
                     const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
-                    const itemAnimalName =
-                      intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
+                    const itemAnimalName = intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
                     const itemShelterName =
-                      intentItem.shelterName ||
-                      matchedAnimal?.shelter ||
-                      matchedAnimal?.location ||
-                      'Adăpostul Lăbuțe din Copou';
+                      intentItem.shelterName || matchedAnimal?.shelter || matchedAnimal?.location || 'Adăpostul Lăbuțe din Copou';
                     const itemAnimalImage = resolveAnimalPhoto(intentItem, matchedAnimal);
                     const itemAnimalMeta = [
                       matchedAnimal?.species,
                       matchedAnimal?.age,
-                      matchedAnimal?.size
-                        ? `${t('Talie', 'Size')} ${String(matchedAnimal.size).toLowerCase()}`
-                        : null,
+                      matchedAnimal?.size ? `${t('Talie', 'Size')} ${String(matchedAnimal.size).toLowerCase()}` : null,
                     ]
                       .filter(Boolean)
                       .join(' · ');
 
                     return (
-                      <div
-                        key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`}
-                        className="request-tracker-card"
-                      >
+                      <div key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`} className="request-tracker-card">
                         <div className="request-card-header-row">
                           <div className="request-animal-info">
                             <img
@@ -1112,10 +1075,7 @@ export default function PanoulMeu() {
                             />
                             <div>
                               <h3 className="request-animal-name">
-                                {t(
-                                  `Continuă programarea vizitei pentru ${itemAnimalName}`,
-                                  `Continue visit scheduling for ${itemAnimalName}`
-                                )}
+                                {t(`Continuă programarea vizitei pentru ${itemAnimalName}`, `Continue visit scheduling for ${itemAnimalName}`)}
                               </h3>
                               <p className="request-shelter-name">
                                 {itemShelterName}
@@ -1141,7 +1101,6 @@ export default function PanoulMeu() {
                             >
                               {t('Anulează', 'Cancel')}
                             </button>
-
                             <button
                               type="button"
                               onClick={() =>
@@ -1158,34 +1117,8 @@ export default function PanoulMeu() {
                               }
                               className="request-cta-btn"
                             >
-                              {t(
-                                'Completează formularul de pre-adopție →',
-                                'Complete pre-adoption form →'
-                              )}
+                              {t('Completează formularul de pre-adopție →', 'Complete pre-adoption form →')}
                             </button>
-                          </div>
-                        </div>
-
-                        <div className="request-stepper">
-                          <div className="step-item">
-                            <span className="step-dot is-green">✓</span>
-                            <span className="step-label is-active">
-                              {t('Trimite cerere', 'Submit request')}
-                            </span>
-                          </div>
-                          <div className="step-connector" />
-                          <div className="step-item">
-                            <span className="step-dot">2</span>
-                            <span className="step-label">
-                              {t('În analiză', 'In review')}
-                            </span>
-                          </div>
-                          <div className="step-connector" />
-                          <div className="step-item">
-                            <span className="step-dot">3</span>
-                            <span className="step-label">
-                              {t('Vizitează', 'Visit')}
-                            </span>
                           </div>
                         </div>
                       </div>
@@ -1194,204 +1127,137 @@ export default function PanoulMeu() {
                 </div>
               ) : (
                 <div className="request-tracker-card request-empty-state">
-                  <h3 className="request-animal-name">
-                    {physicalEmptyText}.
-                  </h3>
-                  <p className="request-shelter-name">
-                    {t(
-                      'Când ești pregătit să iei un prieten acasă, poți programa rapid o vizită direct din catalogul de animale.',
-                      'When you are ready to bring a pet home, you can schedule a visit directly from the animal catalog.'
-                    )}
-                  </p>
+                  <h3 className="request-animal-name">{en ? 'No active request.' : 'Nicio cerere activă.'}</h3>
                   <div className="request-empty-actions">
-                    <button
-                      type="button"
-                      onClick={() => handleGoToCatalog('fizica')}
-                      className="request-cta-btn"
-                    >
+                    <button type="button" onClick={() => handleGoToCatalog('fizica')} className="request-cta-btn">
                       {t('Explorează animalele din catalog', 'Explore animals in catalog')}
                     </button>
                   </div>
                 </div>
               )
-            ) : hasExistingDonations ? (
-              <div className="donations-summary-card">
-                <div className="donations-summary-top">
-                  <div>
-                    <h3 className="donations-summary-title">
-                      {t(
-                        'Rezumat donații & adopții la distanță',
-                        'Donations & remote adoption summary'
-                      )}
-                    </h3>
-                  </div>
-
-                  {hasActiveRecurring && (
-                    <span className="recurring-active-pill">
-                      {t('Susținere recurentă activă', 'Active recurring support')}
-                    </span>
-                  )}
-                </div>
-
-                <div className="donations-kpis-grid">
-                  <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">
-                      {t('DONAȚIE LUNARĂ ACTIVĂ', 'ACTIVE MONTHLY DONATION')}
-                    </span>
-                    <span className="kpi-value">
-                      {monthlyActiveAmount} <span>{t('RON/lună', 'RON/mo')}</span>
-                    </span>
-                  </div>
-
-                  <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">
-                      {t('URMĂTOAREA DEBITARE', 'NEXT CHARGE')}
-                    </span>
-                    <span className="kpi-value">{nextDebitDate}</span>
-                  </div>
-
-                  <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">
-                      {t('TOTAL DONAT', 'TOTAL DONATED')}
-                    </span>
-                    <span className="kpi-value is-green">
-                      {totalDonatedAmount} <span>RON</span>
-                    </span>
-                  </div>
-
-                  <div className="donation-kpi-box">
-                    <span className="kpi-eyebrow">
-                      {t('CARD ACTIV', 'ACTIVE CARD')}
-                    </span>
-                    <span className="kpi-value">{activeCardLabel}</span>
-                  </div>
-                </div>
-
-                <div className="donations-animals-list">
-                  {activeDonations.map((donation) => {
-                    const currency = donation.currency || 'RON';
-                    const isMonthly = donation.frequency === 'monthly';
-                    const isActive = donation.status === 'active';
-                    const matchedAnimal =
-                      findAnimalInList(animals, donation as any) ||
-                      findAnimalInList(animalsMock as any[], donation as any);
-                    const avatarSrc = resolveAnimalPhoto(donation as any, matchedAnimal);
-
-                    return (
-                      <div key={donation.id} className="donation-animal-row">
-                        <div className="donation-row-left">
-                          <img
-                            src={avatarSrc || dogIcon}
-                            alt={donation.animalName}
-                            className="donation-row-avatar"
-                            onError={(e) => {
-                              e.currentTarget.onerror = null;
-                              e.currentTarget.src = dogIcon;
-                            }}
-                          />
-                          <div>
-                            <div className="donation-row-title-line">
-                              <strong className="donation-row-animal-name">
-                                {donation.animalName}
-                              </strong>
-                              <span className="donation-row-shelter">
-                                · {donation.shelterName}
-                              </span>
-                            </div>
-                            <p className="donation-row-meta">
-                              {isMonthly
-                                ? `${t('Recurent', 'Recurring')} ${donation.amount} ${currency}/${t('lună', 'mo')}`
-                                : `${t('Donație unică', 'One-time donation')} ${donation.amount} ${currency}`}
-                              {isMonthly && isActive && donation.nextPaymentDate
-                                ? ` · ${t('Următoarea plată', 'Next payment')}: ${donation.nextPaymentDate}`
-                                : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="donation-row-right">
-                          <span
-                            className={`donation-status-chip ${
-                              isActive ? 'is-active' : 'is-completed'
-                            }`}
-                          >
-                            {donation.statusBadge ||
-                              (isActive ? t('Activă', 'Active') : t('Finalizată', 'Completed'))}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelSuccessName(null);
-                              setCancelTarget({
-                                id: donation.id,
-                                animalName: donation.animalName,
-                                kind: 'donation',
-                                donationItem: donation,
-                              });
-                            }}
-                            className="cancel-action-btn cancel-action-btn--compact"
-                          >
-                            {t('Anulează', 'Cancel')}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="donations-summary-actions">
-                  <button
-                    type="button"
-                    onClick={handleOpenAllDonationsDetails}
-                    className="donations-primary-btn"
-                  >
-                    {t(
-                      'Vezi detalii donații & animale susținute →',
-                      'View donation details & supported animals →'
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleGoToCardPage()}
-                    className="donations-secondary-btn"
-                  >
-                    {t('Administrează cardurile bancare', 'Manage bank cards')}
-                  </button>
-                </div>
-              </div>
-            ) : donationIntents.length > 0 ? (
+            ) : (
               <div className="requests-list-stack">
+                {hasExistingDonations && (
+                  <div className="donations-summary-card">
+                    <div className="donations-summary-top">
+                      <h3 className="donations-summary-title">
+                        {t('Rezumat donații & adopții la distanță', 'Donations & remote adoption summary')}
+                      </h3>
+                      {hasActiveRecurring && (
+                        <span className="recurring-active-pill">
+                          {t('Susținere recurentă activă', 'Active recurring support')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="donations-kpis-grid">
+                      <div className="donation-kpi-box">
+                        <span className="kpi-eyebrow">{t('DONAȚIE LUNARĂ ACTIVĂ', 'ACTIVE MONTHLY DONATION')}</span>
+                        <span className="kpi-value">
+                          {monthlyActiveAmount} <span>{t('RON/lună', 'RON/mo')}</span>
+                        </span>
+                      </div>
+                      <div className="donation-kpi-box">
+                        <span className="kpi-eyebrow">{t('URMĂTOAREA DEBITARE', 'NEXT CHARGE')}</span>
+                        <span className="kpi-value">{nextDebitDate}</span>
+                      </div>
+                      <div className="donation-kpi-box">
+                        <span className="kpi-eyebrow">{t('TOTAL DONAT', 'TOTAL DONATED')}</span>
+                        <span className="kpi-value is-green">
+                          {totalDonatedAmount} <span>RON</span>
+                        </span>
+                      </div>
+                      <div className="donation-kpi-box">
+                        <span className="kpi-eyebrow">{t('CARD ACTIV', 'ACTIVE CARD')}</span>
+                        <span className="kpi-value">{activeCardLabel}</span>
+                      </div>
+                    </div>
+
+                    <div className="donations-animals-list">
+                      {activeDonations.map((donation) => {
+                        const currency = donation.currency || 'RON';
+                        const isMonthly = donation.frequency === 'monthly';
+                        const isActive = donation.status === 'active';
+                        const matchedAnimal =
+                          findAnimalInList(animals, donation as any) ||
+                          findAnimalInList(animalsMock as any[], donation as any);
+                        const avatarSrc = resolveAnimalPhoto(donation as any, matchedAnimal);
+
+                        return (
+                          <div key={donation.id} className="donation-animal-row">
+                            <div className="donation-row-left">
+                              <img
+                                src={avatarSrc || dogIcon}
+                                alt={donation.animalName}
+                                className="donation-row-avatar"
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = dogIcon;
+                                }}
+                              />
+                              <div>
+                                <div className="donation-row-title-line">
+                                  <strong className="donation-row-animal-name">{donation.animalName}</strong>
+                                  <span className="donation-row-shelter">· {donation.shelterName}</span>
+                                </div>
+                                <p className="donation-row-meta">
+                                  {isMonthly
+                                    ? `${t('Recurent', 'Recurring')} ${donation.amount} ${currency}/${t('lună', 'mo')}`
+                                    : `${t('Donație unică', 'One-time donation')} ${donation.amount} ${currency}`}
+                                  {isMonthly && isActive && donation.nextPaymentDate
+                                    ? ` · ${t('Următoarea plată', 'Next payment')}: ${donation.nextPaymentDate}`
+                                    : ''}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="donation-row-right">
+                              <span className={`donation-status-chip ${isActive ? 'is-active' : 'is-completed'}`}>
+                                {donation.statusBadge || (isActive ? t('Activă', 'Active') : t('Finalizată', 'Completed'))}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCancelSuccessName(null);
+                                  setCancelTarget({
+                                    id: donation.id,
+                                    animalName: donation.animalName,
+                                    kind: 'donation',
+                                    donationItem: donation,
+                                  });
+                                }}
+                                className="cancel-action-btn cancel-action-btn--compact"
+                              >
+                                {t('Anulează', 'Cancel')}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="donations-summary-actions">
+                      <button type="button" onClick={handleOpenAllDonationsDetails} className="donations-primary-btn">
+                        {t('Vezi detalii donații & animale susținute →', 'View donation details & supported animals →')}
+                      </button>
+                      <button type="button" onClick={handleGoToCardPage} className="donations-secondary-btn">
+                        {t('Administrează cardurile bancare', 'Manage bank cards')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {donationIntents.map((intentItem, index) => {
                   const matchedAnimal =
-                    findAnimalInList(animals, intentItem) ||
-                    findAnimalInList(animalsMock as any[], intentItem);
-
+                    findAnimalInList(animals, intentItem) || findAnimalInList(animalsMock as any[], intentItem);
                   const itemAnimalId = intentItem.animalId ?? matchedAnimal?.id ?? `animal-${index}`;
-                  const itemAnimalName =
-                    intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
+                  const itemAnimalName = intentItem.animalName || matchedAnimal?.name || t('Animăluț', 'Pet');
                   const itemShelterName =
-                    intentItem.shelterName ||
-                    matchedAnimal?.shelter ||
-                    matchedAnimal?.location ||
-                    'Adăpostul Lăbuțe din Copou';
+                    intentItem.shelterName || matchedAnimal?.shelter || matchedAnimal?.location || 'Fundația Sky';
                   const itemAnimalImage = resolveAnimalPhoto(intentItem, matchedAnimal);
-                  const itemAnimalMeta = [
-                    matchedAnimal?.species,
-                    matchedAnimal?.gender || matchedAnimal?.sex,
-                    matchedAnimal?.age,
-                    matchedAnimal?.size
-                      ? `${t('Talie', 'Size')} ${String(matchedAnimal.size).toLowerCase()}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
 
                   return (
-                    <div
-                      key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`}
-                      className="request-tracker-card"
-                    >
+                    <div key={(intentItem as any).id || `${String(itemAnimalId)}-${index}`} className="request-tracker-card">
                       <div className="request-card-header-row">
                         <div className="request-animal-info">
                           <img
@@ -1405,15 +1271,9 @@ export default function PanoulMeu() {
                           />
                           <div>
                             <h3 className="request-animal-name">
-                              {t(
-                                `Finalizează donația pentru ${itemAnimalName}`,
-                                `Complete donation for ${itemAnimalName}`
-                              )}
+                              {t(`Finalizează donația pentru ${itemAnimalName}`, `Complete donation for ${itemAnimalName}`)}
                             </h3>
-                            <p className="request-shelter-name">
-                              {itemShelterName}
-                              {itemAnimalMeta ? ` · ${itemAnimalMeta}` : ''}
-                            </p>
+                            <p className="request-shelter-name">{itemShelterName}</p>
                           </div>
                         </div>
 
@@ -1434,7 +1294,6 @@ export default function PanoulMeu() {
                           >
                             {t('Anulează', 'Cancel')}
                           </button>
-
                           <button
                             type="button"
                             onClick={() =>
@@ -1452,85 +1311,39 @@ export default function PanoulMeu() {
                             }
                             className="request-cta-btn request-cta-btn--accent"
                           >
-                            {t(
-                              'Continuă spre plată & adaugă cardul →',
-                              'Continue to payment & add card →'
-                            )}
+                            {t('Continuă spre plată & adaugă cardul →', 'Continue to payment & add card →')}
                           </button>
-                        </div>
-                      </div>
-
-                      <div className="request-stepper">
-                        <div className="step-item">
-                          <span className="step-dot is-green">✓</span>
-                          <span className="step-label is-active">
-                            {t('1. Cont creat', '1. Account created')}
-                          </span>
-                        </div>
-                        <div className="step-connector is-green" />
-                        <div className="step-item">
-                          <span className="step-dot is-green">2</span>
-                          <span className="step-label is-active">
-                            {t('2. Sumă & frecvență', '2. Amount & frequency')}
-                          </span>
-                        </div>
-                        <div className="step-connector" />
-                        <div className="step-item">
-                          <span className="step-dot">3</span>
-                          <span className="step-label">
-                            {t('3. Date card & plată', '3. Card details & payment')}
-                          </span>
                         </div>
                       </div>
                     </div>
                   );
                 })}
-              </div>
-            ) : (
-              <div className="request-tracker-card request-empty-state">
-                <h3 className="request-animal-name">
-                  {distanceEmptyText}.
-                </h3>
-                <p className="request-shelter-name">
-                  {t(
-                    'Poți susține oricând un animal senior sau cu nevoi medicale speciale prin o donație unică sau lunară, cu oprire în orice moment.',
-                    'You can support a senior animal or one with special medical needs through a one-time or monthly donation, with cancellation anytime.'
-                  )}
-                </p>
-                <div className="request-empty-actions">
-                  <button
-                    type="button"
-                    onClick={() => handleGoToCatalog('distanta')}
-                    className="request-cta-btn request-cta-btn--accent"
-                  >
-                    {t(
-                      'Vezi animalele pentru adopție la distanță',
-                      'View remote adoption animals'
-                    )}
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleGoToCardPage()}
-                    className="request-secondary-btn"
-                  >
-                    {t('+ Adaugă un card bancar', '+ Add a bank card')}
-                  </button>
-                </div>
+                {!hasExistingDonations && donationIntents.length === 0 && (
+                  <div className="request-tracker-card request-empty-state">
+                    <h3 className="request-animal-name">{en ? 'No active donation.' : 'Nicio donație activă.'}</h3>
+                    <div className="request-empty-actions">
+                      <button
+                        type="button"
+                        onClick={() => handleGoToCatalog('distanta')}
+                        className="request-cta-btn request-cta-btn--accent"
+                      >
+                        {t('Vezi animalele pentru adopție la distanță', 'View remote adoption animals')}
+                      </button>
+                      <button type="button" onClick={handleGoToCardPage} className="request-secondary-btn">
+                        {t('+ Adaugă un card bancar', '+ Add a bank card')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </section>
 
           <section className="recommendations-section">
             <div className="recommendations-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h2 className="section-heading">{p.recommendationsTitle(city)}</h2>
-              </div>
-              <button
-                type="button"
-                className="request-secondary-btn"
-                onClick={() => handleGoToCatalog()}
-              >
+              <h2 className="section-heading">{p.recommendationsTitle(city)}</h2>
+              <button type="button" className="request-secondary-btn" onClick={() => handleGoToCatalog()}>
                 {t('Toate →', 'All →')}
               </button>
             </div>
@@ -1552,8 +1365,8 @@ export default function PanoulMeu() {
                   animals
                     .filter(
                       (a) =>
-                        !submittedAnimalIds.has(String(a.id)) &&
-                        !submittedAnimalNames.has(String(a.name || '').trim().toLowerCase())
+                        !submittedAnimalIds.has(normalizeKey(a.id)) &&
+                        !submittedAnimalNames.has(normalizeKey(a.name))
                     )
                     .map((animal) => {
                       const animalDataForModal = {
@@ -1588,14 +1401,8 @@ export default function PanoulMeu() {
                             animal={
                               {
                                 ...animal,
-                                imageUrl:
-                                  animal.imageUrl && animal.imageUrl.trim() !== ''
-                                    ? animal.imageUrl
-                                    : dogIcon,
-                                image:
-                                  animal.imageUrl && animal.imageUrl.trim() !== ''
-                                    ? animal.imageUrl
-                                    : dogIcon,
+                                imageUrl: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
+                                image: animal.imageUrl && animal.imageUrl.trim() !== '' ? animal.imageUrl : dogIcon,
                               } as any
                             }
                           />
@@ -1604,6 +1411,7 @@ export default function PanoulMeu() {
                     })
                 )}
               </div>
+
               <button
                 type="button"
                 className="rec-arrow-btn rec-arrow-right dark"
@@ -1618,11 +1426,7 @@ export default function PanoulMeu() {
       </div>
 
       {selectedAnimal && (
-        <AnimalModal
-          animal={selectedAnimal}
-          source="panou"
-          onClose={() => setSelectedAnimal(null)}
-        />
+        <AnimalModal animal={selectedAnimal} source="panou" onClose={() => setSelectedAnimal(null)} />
       )}
 
       <CancelRequestModal

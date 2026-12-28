@@ -221,7 +221,6 @@ function LivingConditionsStep({
 
   return (
     <div className="living-step">
-      {/* Header cu bulina 4 */}
       <div className="adopter-profile-card-header">
         <div className="adopter-profile-card-heading-group">
           <span className="adopter-profile-step-circle is-complete">4</span>
@@ -247,7 +246,6 @@ function LivingConditionsStep({
         disabled={disabled}
         style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}
       >
-        {/* Rândul 1: 2 comutatoare Da / Nu */}
         <div className="living-top-toggles">
           <div className="living-toggle-group">
             <span className="living-field-label">
@@ -308,7 +306,6 @@ function LivingConditionsStep({
           </div>
         </div>
 
-        {/* Caseta condițională când userul alege „Da” la alte animale */}
         {value.hasOtherPets === 'yes' && (
           <div className="living-subcard living-pets-box">
             <div className="living-pets-box-top">
@@ -405,7 +402,6 @@ function LivingConditionsStep({
           </div>
         )}
 
-        {/* Cardul „Timpul petrecut singur acasă” */}
         <div className="living-subcard living-alone-card">
           <div className="living-alone-title-row">
             <span className="living-clock-icon" aria-hidden="true">
@@ -485,7 +481,6 @@ function LivingConditionsStep({
           </div>
         </div>
 
-        {/* Întrebările de sub card */}
         <div className="living-bottom-fields">
           <div className="living-text-field">
             <label htmlFor="living-where-alone" className="living-field-label">
@@ -1131,6 +1126,7 @@ function VisitForm({
   }));
   const [step, setStep] = useState(stored?.step ?? 0);
   const [notice, setNotice] = useState<'saved' | 'error'>();
+  const [submitError, setSubmitError] = useState<string>('');
   const [slotError, setSlotError] = useState<string>('');
   const [visitSlotAvailable, setVisitSlotAvailable] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1245,6 +1241,7 @@ function VisitForm({
     });
     setStepSavedNotice(null);
     setNotice(undefined);
+    setSubmitError('');
   }
   function update<K extends keyof AdopterProfile>(
     key: K,
@@ -1254,6 +1251,7 @@ function VisitForm({
     setProfile((current) => ({ ...current, [key]: value }));
     setStepSavedNotice(null);
     setNotice(undefined);
+    setSubmitError('');
   }
   function updateLiving(next: LivingConditionsData) {
     changedSource.current = true;
@@ -1261,6 +1259,7 @@ function VisitForm({
     setProfile((current) => withProfileLiving(current, next));
     setStepSavedNotice(null);
     setNotice(undefined);
+    setSubmitError('');
   }
 
   const isCurrentStepDirty = useMemo(() => {
@@ -1343,6 +1342,7 @@ function VisitForm({
     if (step !== 5 && next === 5) setVisitSlotAvailable(false);
     setStep(next);
     setNotice(undefined);
+    setSubmitError('');
     setStepSavedNotice(null);
     setProfileSaveFailed(false);
     setSlotError('');
@@ -1430,6 +1430,8 @@ function VisitForm({
 
   async function save() {
     if (submitting) return;
+    setNotice(undefined);
+    setSubmitError('');
     if (!visit.date || !visit.time) {
       goTo(5);
       setSlotError(visitSelectionRequired);
@@ -1474,9 +1476,38 @@ function VisitForm({
       const apiRes = await createAdoptionRequestOnApi(payload, csrfToken);
       if (!apiRes.ok) {
         if (apiRes.status === 409) {
-          setVisit((current) => ({ ...current, time: '' }));
-          goTo(5);
-          setSlotError(t(['Intervalul ales nu mai este liber. Alege o altă oră.', 'That time slot is no longer available. Choose another time.']));
+          const rawMsg = String(apiRes.message || apiRes.error || '').trim();
+          const lowerMsg = rawMsg.toLowerCase();
+          const isSlotConflict =
+            /slot|interval|ora|time|ocupat|booked|already booked|unavailable/i.test(
+              lowerMsg
+            );
+
+          if (isSlotConflict) {
+            setVisit((current) => ({ ...current, time: '' }));
+            goTo(5);
+            setSlotError(
+              t([
+                'Intervalul ales nu mai este liber. Alege o altă oră.',
+                'That time slot is no longer available. Choose another time.',
+              ])
+            );
+            return;
+          }
+
+          const hasFriendlyMessage =
+            rawMsg.length > 0 && lowerMsg !== 'conflict' && lowerMsg !== 'http 409';
+
+          setSubmitError(
+            t([
+              hasFriendlyMessage
+                ? rawMsg
+                : 'Ai atins limita maximă de cereri de adopție permise pe an (2 cereri/an).',
+              hasFriendlyMessage
+                ? rawMsg
+                : 'You have reached the maximum number of adoption requests allowed per year (2 requests/year).',
+            ])
+          );
           return;
         }
         setNotice('error');
@@ -1495,6 +1526,7 @@ function VisitForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSubmitError('');
     if (step === 5 && (!visit.date || !visit.time || !visitSlotAvailable)) {
       setSlotError(visitSelectionRequired);
       return;
@@ -1521,7 +1553,6 @@ function VisitForm({
       : '';
   const fallback = t(['—', '—']);
 
-  // Păstrează valoarea veche de județ dacă există și filtrează speciile de interes
   function normalizeFieldOptions(field: Field): Field {
     if (field.key === 'cityCounty' && field.options) {
       const currentVal = (profile.cityCounty || '').trim();
@@ -1949,10 +1980,14 @@ function VisitForm({
               </label>
             )}
 
-            {profileSaveFailed && <p className="preadoption-note" role="alert">
-              {t(['Datele nu au putut fi salvate în profil. Încearcă din nou sau debifează salvarea în profil.',
-                'The profile could not be saved. Try again or uncheck saving to your profile.'])}
-            </p>}
+            {profileSaveFailed && (
+              <p className="preadoption-note" role="alert">
+                {t([
+                  'Datele nu au putut fi salvate în profil. Încearcă din nou sau debifează salvarea în profil.',
+                  'The profile could not be saved. Try again or uncheck saving to your profile.',
+                ])}
+              </p>
+            )}
             <div className="preadoption-actions">
               {step > 0 && (
                 <button
@@ -1963,12 +1998,21 @@ function VisitForm({
                   {t(['Înapoi', 'Back'])}
                 </button>
               )}
-              <button type="submit" className="preadoption-primary" disabled={submitting || savingSection}>
+              <button
+                type="submit"
+                className="preadoption-primary"
+                disabled={submitting || savingSection}
+              >
                 {step < 6
                   ? t(['Pasul următor', 'Next step'])
                   : t(['Trimite cererea', 'Submit request'])}
               </button>
             </div>
+            {submitError && (
+              <p className="preadoption-note" role="alert">
+                {submitError}
+              </p>
+            )}
             {notice && (
               <p
                 className="preadoption-note"
