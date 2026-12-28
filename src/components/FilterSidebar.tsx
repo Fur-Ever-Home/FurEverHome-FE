@@ -74,16 +74,26 @@ const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
+  const normalizeVal = (val: string) =>
+    (val || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  const isSelected = (value: string) =>
+    selected.some((item) => normalizeVal(item) === normalizeVal(value));
+
   const toggleOption = (value: string) => {
-    if (selected.includes(value)) {
-      onChange(selected.filter((item) => item !== value));
+    if (isSelected(value)) {
+      onChange(selected.filter((item) => normalizeVal(item) !== normalizeVal(value)));
     } else {
       onChange([...selected, value]);
     }
   };
 
   const selectedLabels = options
-    .filter((opt) => selected.includes(opt.value))
+    .filter((opt) => isSelected(opt.value))
     .map((opt) => opt.label);
 
   const buttonText =
@@ -107,7 +117,7 @@ const MultiSelectDropdown: React.FC<MultiSelectDropdownProps> = ({
       {isOpen && (
         <div className="multi-select-menu" role="listbox" aria-multiselectable="true">
           {options.map((opt) => {
-            const isChecked = selected.includes(opt.value);
+            const isChecked = isSelected(opt.value);
             return (
               <label
                 key={opt.value}
